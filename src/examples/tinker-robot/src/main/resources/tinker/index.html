@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinker</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --ink: #e6edf3; --muted: #8b949e;
+    --shell: #c9d1d9; --shell-dark: #8b949e; --screen: #0b1a24;
+    --glow: #3ee0ff; --accent: #ffb347; --line: #30363d; color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #eef2f6; --panel: #ffffff; --ink: #1f2328; --muted: #59636e;
+      --shell: #d7dce2; --shell-dark: #9aa4ae; --screen: #0b1a24; --line: #d0d7de; color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+      --bg: #eef2f6; --panel: #ffffff; --ink: #1f2328; --muted: #59636e;
+      --shell: #d7dce2; --shell-dark: #9aa4ae; --screen: #0b1a24; --line: #d0d7de; color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 16px;
+  }
+  h1 { font-size: 1.1rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 4px 0 0; }
+  .stage { width: min(420px, 100%); }
+  svg.robot { width: 100%; height: auto; display: block; overflow: visible; }
+  .robot .head { transform-origin: 200px 230px; transition: transform .5s cubic-bezier(.3,1.6,.5,1); }
+  .robot.curious .head { transform: rotate(-7deg); }
+  .robot.excited .head { animation: bounce .45s ease-in-out 3; }
+  .robot.sad .head { transform: translateY(8px) rotate(3deg); }
+  .robot.proud .head { transform: translateY(-6px); }
+  @keyframes bounce { 50% { transform: translateY(-14px); } }
+  .eye { transition: transform .35s ease; transform-box: fill-box; transform-origin: center; }
+  .eyeball { fill: var(--glow); filter: drop-shadow(0 0 8px var(--glow)); transition: fill .4s; }
+  .robot.sad .eyeball { fill: #6ea8ff; }
+  .robot.excited .eyeball, .robot.proud .eyeball { fill: #7dffb2; }
+  .robot.surprised .eye { transform: scale(1.25); }
+  .robot.sleepy .eye { transform: scaleY(.35); }
+  .lid, .cheek { fill: var(--screen); transition: transform .35s ease; }
+  .lid { transform: translateY(-70px); }
+  .robot.sleepy .lid { transform: translateY(-10px); }
+  .robot.sad .lid.l { transform: translateY(-26px) rotate(-14deg); transform-origin: 150px 150px; }
+  .robot.sad .lid.r { transform: translateY(-26px) rotate(14deg); transform-origin: 250px 150px; }
+  .cheek { transform: translateY(70px); }
+  .robot.happy .cheek, .robot.proud .cheek, .robot.excited .cheek { transform: translateY(-14px); }
+  .pupils { transition: transform .4s ease; }
+  .robot.thinking .pupils { transform: translate(10px, -14px); }
+  .robot.curious .pupils { transform: translate(-8px, 0); }
+  .blink .eye { transform: scaleY(.08) !important; }
+  .antenna-tip { fill: var(--accent); }
+  .robot.busy .antenna-tip { animation: pulse .5s ease-in-out infinite alternate; }
+  @keyframes pulse { to { fill: #ff4d4d; filter: drop-shadow(0 0 10px #ff4d4d); } }
+  .bar { fill: var(--glow); opacity: .85; transform-box: fill-box; transform-origin: center; transition: transform .05s linear; }
+  .bubble {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 14px; min-height: 3.2em; margin: 6px 0 10px; position: relative;
+  }
+  .bubble small { display: block; color: var(--muted); margin-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: .78rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  form { display: flex; gap: 8px; }
+  input[type=text] {
+    flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: inherit;
+  }
+  button {
+    border: 0; border-radius: 12px; padding: 0 14px; min-height: 46px; font: inherit; font-weight: 600;
+    background: var(--glow); color: #00222b; cursor: pointer;
+  }
+  button.secondary { background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.listening { background: #ff4d4d; color: #fff; }
+  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .row button { flex: 1; }
+  .you { color: var(--muted); font-style: italic; margin: 0 0 4px; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<h1>Tinker · a talking robot on llm4j</h1>
+<div class="stage">
+  <svg class="robot happy" id="robot" viewBox="0 0 400 360" role="img" aria-label="Tinker the robot">
+    <g class="head">
+      <line x1="200" y1="38" x2="200" y2="70" stroke="var(--shell-dark)" stroke-width="6"/>
+      <circle class="antenna-tip" cx="200" cy="32" r="10"/>
+      <rect x="70" y="70" width="260" height="210" rx="46" fill="var(--shell)"/>
+      <rect x="52" y="140" width="22" height="70" rx="10" fill="var(--shell-dark)"/>
+      <rect x="326" y="140" width="22" height="70" rx="10" fill="var(--shell-dark)"/>
+      <rect x="96" y="94" width="208" height="112" rx="34" fill="var(--screen)"/>
+      <clipPath id="screen"><rect x="96" y="94" width="208" height="112" rx="34"/></clipPath>
+      <g clip-path="url(#screen)" id="eyes">
+        <g class="pupils">
+          <g class="eye"><ellipse class="eyeball" cx="150" cy="150" rx="24" ry="30"/></g>
+          <g class="eye"><ellipse class="eyeball" cx="250" cy="150" rx="24" ry="30"/></g>
+        </g>
+        <rect class="lid l" x="110" y="100" width="80" height="56"/>
+        <rect class="lid r" x="210" y="100" width="80" height="56"/>
+        <ellipse class="cheek" cx="150" cy="196" rx="44" ry="30"/>
+        <ellipse class="cheek" cx="250" cy="196" rx="44" ry="30"/>
+      </g>
+      <rect x="130" y="222" width="140" height="38" rx="14" fill="var(--screen)"/>
+      <g id="mouth"></g>
+    </g>
+    <rect x="150" y="286" width="100" height="22" rx="8" fill="var(--shell-dark)"/>
+    <rect x="110" y="304" width="180" height="50" rx="18" fill="var(--shell)"/>
+  </svg>
+</div>
+<div class="stage">
+  <p class="you" id="you"></p>
+  <div class="bubble" id="bubble">Bzzt! Hello. Ask me where the space station is, what the weather is doing, what's shaking, or for a joke.<div class="chips" id="chips"></div></div>
+  <form id="form">
+    <input type="text" id="text" autocomplete="off" placeholder="Say something to Tinker…" aria-label="Message to Tinker">
+    <button type="submit" id="send">Send</button>
+  </form>
+  <div class="row">
+    <button type="button" class="secondary" id="mic">🎙 Talk</button>
+    <button type="button" class="secondary" id="radio">📻 Orbit Report</button>
+  </div>
+</div>
+<script>
+(() => {
+  const robot = document.getElementById('robot');
+  const mouth = document.getElementById('mouth');
+  const bubble = document.getElementById('bubble');
+  const you = document.getElementById('you');
+  const buttons = [...document.querySelectorAll('button')];
+  const BARS = 9, MOODS = ['happy','curious','excited','thinking','surprised','sad','sleepy','proud'];
+  const SENSE_LABELS = {
+    where_is_the_iss: '🛰 ISS tracker', weather: '🌦 weather vane', earthquakes: '🌋 seismograph',
+    rocket_launches: '🚀 launch radar', space_news: '📡 news antenna', wikipedia: '📚 encyclopedia chip',
+    dad_joke: '🃏 joke module', ask_about_open_source_code: '🧩 code oracle (MCP)'
+  };
+  const bars = [];
+  for (let i = 0; i < BARS; i++) {
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('class', 'bar'); r.setAttribute('x', 142 + i * 14); r.setAttribute('y', 228);
+    r.setAttribute('width', 8); r.setAttribute('height', 26); r.setAttribute('rx', 4);
+    r.style.transform = 'scaleY(.15)'; mouth.appendChild(r); bars.push(r);
+  }
+
+  function setMood(mood) {
+    MOODS.forEach(m => robot.classList.remove(m));
+    robot.classList.add(MOODS.includes(mood) ? mood : 'happy');
+  }
+  function busy(on) {
+    robot.classList.toggle('busy', on);
+    buttons.forEach(b => { if (b.id !== 'mic' || !on) b.disabled = on; });
+    if (on) setMood('thinking');
+  }
+  setInterval(() => { robot.classList.add('blink'); setTimeout(() => robot.classList.remove('blink'), 140); }, 4200);
+
+  // Lip-sync: the mouth bars follow the loudness of the audio actually playing.
+  let ctx, analyser, data, playing = null;
+  function audioGraph() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser(); analyser.fftSize = 256;
+    data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.connect(ctx.destination);
+    (function frame() {
+      requestAnimationFrame(frame);
+      if (!playing) { bars.forEach(b => b.style.transform = 'scaleY(.15)'); return; }
+      analyser.getByteFrequencyData(data);
+      for (let i = 0; i < BARS; i++) {
+        const v = data[2 + i * 3] / 255;
+        const centre = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
+        bars[i].style.transform = 'scaleY(' + Math.max(.15, Math.min(1, v * 1.3 * centre + .1)).toFixed(2) + ')';
+      }
+    })();
+  }
+  async function say(base64) {
+    if (!base64) return;
+    audioGraph();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+    const buffer = await ctx.decodeAudioData(bytes.buffer);
+    if (playing) playing.stop();
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(analyser);
+    playing = src;
+    return new Promise(done => { src.onended = () => { if (playing === src) playing = null; done(); }; src.start(); });
+  }
+  function show(reply) {
+    setMood(reply.mood);
+    bubble.textContent = reply.words;
+    const chips = document.createElement('div'); chips.className = 'chips';
+    (reply.senses || []).forEach(s => {
+      const c = document.createElement('span'); c.className = 'chip'; c.textContent = SENSE_LABELS[s] || s; chips.appendChild(c);
+    });
+    bubble.appendChild(chips);
+  }
+
+  async function ask(path, body) {
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || ('HTTP ' + res.status));
+    return json;
+  }
+  async function converse(path, body) {
+    audioGraph(); if (ctx.state === 'suspended') ctx.resume();
+    busy(true);
+    try {
+      const reply = await ask(path, body);
+      busy(false); show(reply); await say(reply.audio);
+    } catch (e) {
+      busy(false); setMood('sad'); bubble.textContent = 'Bzzt… ' + e.message;
+    }
+  }
+
+  const input = document.getElementById('text');
+  document.getElementById('form').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    you.textContent = '“' + text + '”';
+    input.value = '';
+    converse('/api/talk', { text });
+  });
+  document.getElementById('radio').addEventListener('click', () => {
+    you.textContent = '📻 Tinker\'s Orbit Report';
+    converse('/api/radio');
+  });
+
+  // Ears: the browser's own speech recognition, where it has one (Chrome, Edge, Safari).
+  const mic = document.getElementById('mic');
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { mic.disabled = true; mic.title = 'This browser has no speech recognition'; }
+  else {
+    mic.addEventListener('click', () => {
+      const rec = new Recognition(); rec.lang = 'en-US'; rec.interimResults = true;
+      mic.classList.add('listening'); mic.textContent = '👂 Listening…'; setMood('curious');
+      let heard = '';
+      rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(''); you.textContent = '“' + heard + '”'; };
+      rec.onend = () => {
+        mic.classList.remove('listening'); mic.textContent = '🎙 Talk';
+        if (heard.trim()) converse('/api/talk', { text: heard.trim() }); else setMood('happy');
+      };
+      rec.start();
+    });
+  }
+})();
+</script>
+</body>
+</html>
