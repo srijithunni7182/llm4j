@@ -18,7 +18,7 @@ A small web application: a model reads an expense claim, Java policy decides, a 
 The code around llm4j's A2A support that you provide: a transport, a channel, a serving route, a runner per caller and a task store, in the JDK only. It compiles and need not run, and it marks every decision that is yours.
 
 ### [tinker-robot](./tinker-robot/) 🤖
-A talking robot with an animated, lip-synced face. A `ReActAgent` on Grok senses the world through eight instruments (the ISS, weather, earthquakes, rocket launches, space news, Wikipedia, jokes, and the DeepWiki MCP server), remembers the conversation, and answers out loud through xAI's voice. It also records a one-minute radio bulletin. Runs with `./run.sh` and `XAI_API_KEY`.
+A talking 3D robot (three.js) with an animated, lip-synced face. A `ReActAgent` on Grok senses the world through eight instruments (the ISS, weather, earthquakes, rocket launches, space news, Wikipedia, jokes, and the DeepWiki MCP server), remembers the conversation, and answers out loud through xAI's voice. It also records a one-minute radio bulletin. Runs with `./run.sh` and `XAI_API_KEY`.
 
 ### [gmail-mcp-app](./gmail-mcp-app/)
 Gmail integration using Model Context Protocol (MCP).

@@ -2,65 +2,44 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tinker</title>
 <style>
+  /* Layout: one column, the 3D robot on top, the conversation and controls below. */
   :root {
-    --bg: #0d1117; --panel: #161b22; --ink: #e6edf3; --muted: #8b949e;
-    --shell: #c9d1d9; --shell-dark: #8b949e; --screen: #0b1a24;
-    --glow: #3ee0ff; --accent: #ffb347; --line: #30363d; color-scheme: dark;
+    --bg: #0e1116; --panel: #171b22; --ink: #e6edf3; --muted: #8b949e;
+    --glow: #3ee0ff; --accent: #ffb347; --line: #2b313a; --on-glow: #00222b;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --display: "Space Grotesk", var(--font);
+    color-scheme: dark;
   }
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]) {
-      --bg: #eef2f6; --panel: #ffffff; --ink: #1f2328; --muted: #59636e;
-      --shell: #d7dce2; --shell-dark: #9aa4ae; --screen: #0b1a24; --line: #d0d7de; color-scheme: light;
+      --bg: #e9edf1; --panel: #ffffff; --ink: #1f2328; --muted: #57606a; --line: #d0d7de; color-scheme: light;
     }
   }
   :root[data-theme="light"] {
-      --bg: #eef2f6; --panel: #ffffff; --ink: #1f2328; --muted: #59636e;
-      --shell: #d7dce2; --shell-dark: #9aa4ae; --screen: #0b1a24; --line: #d0d7de; color-scheme: light;
+    --bg: #e9edf1; --panel: #ffffff; --ink: #1f2328; --muted: #57606a; --line: #d0d7de; color-scheme: light;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
-    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-    display: flex; flex-direction: column; align-items: center; padding: 16px;
+    font: 16px/1.45 var(--font);
+    display: flex; flex-direction: column; align-items: center;
+    padding-block: 12px 28px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
-  h1 { font-size: 1.1rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 4px 0 0; }
-  .stage { width: min(420px, 100%); }
-  svg.robot { width: 100%; height: auto; display: block; overflow: visible; }
-  .robot .head { transform-origin: 200px 230px; transition: transform .5s cubic-bezier(.3,1.6,.5,1); }
-  .robot.curious .head { transform: rotate(-7deg); }
-  .robot.excited .head { animation: bounce .45s ease-in-out 3; }
-  .robot.sad .head { transform: translateY(8px) rotate(3deg); }
-  .robot.proud .head { transform: translateY(-6px); }
-  @keyframes bounce { 50% { transform: translateY(-14px); } }
-  .eye { transition: transform .35s ease; transform-box: fill-box; transform-origin: center; }
-  .eyeball { fill: var(--glow); filter: drop-shadow(0 0 8px var(--glow)); transition: fill .4s; }
-  .robot.sad .eyeball { fill: #6ea8ff; }
-  .robot.excited .eyeball, .robot.proud .eyeball { fill: #7dffb2; }
-  .robot.surprised .eye { transform: scale(1.25); }
-  .robot.sleepy .eye { transform: scaleY(.35); }
-  .lid, .cheek { fill: var(--screen); transition: transform .35s ease; }
-  .lid { transform: translateY(-70px); }
-  .robot.sleepy .lid { transform: translateY(-10px); }
-  .robot.sad .lid.l { transform: translateY(-26px) rotate(-14deg); transform-origin: 150px 150px; }
-  .robot.sad .lid.r { transform: translateY(-26px) rotate(14deg); transform-origin: 250px 150px; }
-  .cheek { transform: translateY(70px); }
-  .robot.happy .cheek, .robot.proud .cheek, .robot.excited .cheek { transform: translateY(-14px); }
-  .pupils { transition: transform .4s ease; }
-  .robot.thinking .pupils { transform: translate(10px, -14px); }
-  .robot.curious .pupils { transform: translate(-8px, 0); }
-  .blink .eye { transform: scaleY(.08) !important; }
-  .antenna-tip { fill: var(--accent); }
-  .robot.busy .antenna-tip { animation: pulse .5s ease-in-out infinite alternate; }
-  @keyframes pulse { to { fill: #ff4d4d; filter: drop-shadow(0 0 10px #ff4d4d); } }
-  .bar { fill: var(--glow); opacity: .85; transform-box: fill-box; transform-origin: center; transition: transform .05s linear; }
+  h1 { font: 600 .85rem/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin: 4px 0 0; text-align: center; }
+  .column { width: min(460px, 100%); }
+  .stage { position: relative; width: 100%; aspect-ratio: 1 / 1.02; touch-action: pan-y; }
+  .stage canvas { display: block; width: 100% !important; height: 100% !important; }
+  .stage .fallback { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 24px; }
+  .status { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 500 .75rem var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .bubble {
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    padding: 12px 14px; min-height: 3.2em; margin: 6px 0 10px; position: relative;
+    padding: 12px 14px; min-height: 3.2em; margin: 4px 0 10px;
   }
-  .bubble small { display: block; color: var(--muted); margin-top: 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chip { font-size: .78rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
   form { display: flex; gap: 8px; }
@@ -70,48 +49,33 @@
   }
   button {
     border: 0; border-radius: 12px; padding: 0 14px; min-height: 46px; font: inherit; font-weight: 600;
-    background: var(--glow); color: #00222b; cursor: pointer;
+    background: var(--glow); color: var(--on-glow); cursor: pointer;
   }
   button.secondary { background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
   button:disabled { opacity: .5; cursor: wait; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   button.listening { background: #ff4d4d; color: #fff; }
   .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .row button { flex: 1; }
   .you { color: var(--muted); font-style: italic; margin: 0 0 4px; min-height: 1.4em; }
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <h1>Tinker · a talking robot on llm4j</h1>
-<div class="stage">
-  <svg class="robot happy" id="robot" viewBox="0 0 400 360" role="img" aria-label="Tinker the robot">
-    <g class="head">
-      <line x1="200" y1="38" x2="200" y2="70" stroke="var(--shell-dark)" stroke-width="6"/>
-      <circle class="antenna-tip" cx="200" cy="32" r="10"/>
-      <rect x="70" y="70" width="260" height="210" rx="46" fill="var(--shell)"/>
-      <rect x="52" y="140" width="22" height="70" rx="10" fill="var(--shell-dark)"/>
-      <rect x="326" y="140" width="22" height="70" rx="10" fill="var(--shell-dark)"/>
-      <rect x="96" y="94" width="208" height="112" rx="34" fill="var(--screen)"/>
-      <clipPath id="screen"><rect x="96" y="94" width="208" height="112" rx="34"/></clipPath>
-      <g clip-path="url(#screen)" id="eyes">
-        <g class="pupils">
-          <g class="eye"><ellipse class="eyeball" cx="150" cy="150" rx="24" ry="30"/></g>
-          <g class="eye"><ellipse class="eyeball" cx="250" cy="150" rx="24" ry="30"/></g>
-        </g>
-        <rect class="lid l" x="110" y="100" width="80" height="56"/>
-        <rect class="lid r" x="210" y="100" width="80" height="56"/>
-        <ellipse class="cheek" cx="150" cy="196" rx="44" ry="30"/>
-        <ellipse class="cheek" cx="250" cy="196" rx="44" ry="30"/>
-      </g>
-      <rect x="130" y="222" width="140" height="38" rx="14" fill="var(--screen)"/>
-      <g id="mouth"></g>
-    </g>
-    <rect x="150" y="286" width="100" height="22" rx="8" fill="var(--shell-dark)"/>
-    <rect x="110" y="304" width="180" height="50" rx="18" fill="var(--shell)"/>
-  </svg>
-</div>
-<div class="stage">
+<div class="column">
+  <div class="stage" id="stage" aria-label="Tinker the robot, in 3D" role="img">
+    <div class="status" id="status">booting…</div>
+  </div>
   <p class="you" id="you"></p>
-  <div class="bubble" id="bubble">Bzzt! Hello. Ask me where the space station is, what the weather is doing, what's shaking, or for a joke.<div class="chips" id="chips"></div></div>
+  <div class="bubble" id="bubble">Bzzt! Hello. Ask me where the space station is, what the weather is doing, what's shaking, or for a joke.</div>
+  <!-- controls -->
   <form id="form">
     <input type="text" id="text" autocomplete="off" placeholder="Say something to Tinker…" aria-label="Message to Tinker">
     <button type="submit" id="send">Send</button>
@@ -120,128 +84,386 @@
     <button type="button" class="secondary" id="mic">🎙 Talk</button>
     <button type="button" class="secondary" id="radio">📻 Orbit Report</button>
   </div>
+  <!-- /controls -->
 </div>
-<script>
-(() => {
-  const robot = document.getElementById('robot');
-  const mouth = document.getElementById('mouth');
-  const bubble = document.getElementById('bubble');
-  const you = document.getElementById('you');
-  const buttons = [...document.querySelectorAll('button')];
-  const BARS = 9, MOODS = ['happy','curious','excited','thinking','surprised','sad','sleepy','proud'];
-  const SENSE_LABELS = {
-    where_is_the_iss: '🛰 ISS tracker', weather: '🌦 weather vane', earthquakes: '🌋 seismograph',
-    rocket_launches: '🚀 launch radar', space_news: '📡 news antenna', wikipedia: '📚 encyclopedia chip',
-    dad_joke: '🃏 joke module', ask_about_open_source_code: '🧩 code oracle (MCP)'
-  };
+<script type="module">
+const stage = document.getElementById('stage');
+const statusLine = document.getElementById('status');
+const bubble = document.getElementById('bubble');
+const you = document.getElementById('you');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const SENSE_LABELS = {
+  where_is_the_iss: '🛰 ISS tracker', weather: '🌦 weather vane', earthquakes: '🌋 seismograph',
+  rocket_launches: '🚀 launch radar', space_news: '📡 news antenna', wikipedia: '📚 encyclopedia chip',
+  dad_joke: '🃏 joke module', ask_about_open_source_code: '🧩 code oracle (MCP)'
+};
+
+/* ---------- the face's expressions: what the LED eyes and the head do for each mood ---------- */
+const MOODS = {
+  happy:     { size: 1.0,  open: 1.0,  lid: 0.0,  tilt: 0,     cheek: 0.55, px: 0,     py: 0,    color: [62, 224, 255],  tiltHead: 0,     nod: 0 },
+  curious:   { size: 1.05, open: 1.0,  lid: 0.0,  tilt: 0,     cheek: 0.0,  px: -0.35, py: -0.1, color: [62, 224, 255],  tiltHead: 0.22,  nod: 0, lopsided: 0.18 },
+  excited:   { size: 1.15, open: 1.0,  lid: 0.0,  tilt: 0,     cheek: 0.45, px: 0,     py: 0,    color: [125, 255, 178], tiltHead: 0,     nod: 0, bounce: 1 },
+  thinking:  { size: 0.9,  open: 1.0,  lid: 0.22, tilt: 0,     cheek: 0.0,  px: 0.45,  py: -0.5, color: [62, 224, 255],  tiltHead: -0.1,  nod: -0.12 },
+  surprised: { size: 1.32, open: 1.0,  lid: 0.0,  tilt: 0,     cheek: 0.0,  px: 0,     py: 0,    color: [255, 236, 140], tiltHead: 0,     nod: -0.08 },
+  sad:       { size: 0.95, open: 0.9,  lid: 0.38, tilt: 0.38,  cheek: 0.0,  px: 0,     py: 0.35, color: [110, 168, 255], tiltHead: 0.08,  nod: 0.22 },
+  sleepy:    { size: 1.0,  open: 0.35, lid: 0.45, tilt: 0,     cheek: 0.0,  px: 0,     py: 0.3,  color: [120, 160, 200], tiltHead: 0.1,   nod: 0.15 },
+  proud:     { size: 1.0,  open: 1.0,  lid: 0.2,  tilt: -0.15, cheek: 0.6,  px: 0,     py: 0,    color: [125, 255, 178], tiltHead: 0,     nod: -0.15 }
+};
+let mood = 'happy', busyNow = false;
+const face = { ...MOODS.happy, lopsided: 0, color: [...MOODS.happy.color] };
+function setMood(name) { mood = MOODS[name] ? name : 'happy'; statusLine.textContent = busyNow ? 'thinking…' : mood; }
+
+/* ---------- lip-sync from the loudness of the audio actually playing ---------- */
+const BARS = 9;
+const levels = new Float32Array(BARS);
+let ctx, analyser, data, playing = null;
+function audioGraph() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = ctx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.6;
+  data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.connect(ctx.destination);
+}
+function readLevels() {
+  if (!playing || !analyser) { levels.fill(0); return 0; }
+  analyser.getByteFrequencyData(data);
+  let sum = 0;
+  for (let i = 0; i < BARS; i++) {
+    const centre = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
+    levels[i] = Math.min(1, (data[2 + i * 3] / 255) * 1.35 * centre);
+    sum += levels[i];
+  }
+  return sum / BARS;
+}
+async function say(arrayBuffer) {
+  audioGraph();
+  if (ctx.state === 'suspended') await ctx.resume();
+  const buffer = await ctx.decodeAudioData(arrayBuffer);
+  if (playing) playing.stop();
+  const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(analyser);
+  playing = src;
+  return new Promise(done => { src.onended = () => { if (playing === src) playing = null; done(); }; src.start(); });
+}
+
+/* ---------- the 3D robot ---------- */
+try {
+  await buildRobot();
+  statusLine.textContent = 'happy';
+} catch (e) {
+  console.warn('3D view unavailable', e);
+  const note = document.createElement('div'); note.className = 'fallback';
+  note.textContent = 'Tinker’s 3D body could not load here (no WebGL, or no connection to the 3D library), but it can still talk.';
+  stage.appendChild(note); statusLine.textContent = '';
+}
+
+async function buildRobot() {
+  const THREE = await import('three');
+  const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.95;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+  camera.position.set(0, 0.15, 8.2);
+  camera.lookAt(0, -0.35, 0);
+
+  // Light: a warm key with soft shadows, a cool rim from behind, and the room for reflections.
+  const key = new THREE.DirectionalLight(0xfff1e0, 1.5);
+  key.position.set(1.6, 7, 3.5); key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 10;
+  Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x7fdcff, 1.1); rim.position.set(-4, 3, -5); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x20242c, 0.2));
+
+  // Materials: pearl-white clearcoat shell, brushed gunmetal trim, black glass visor.
+  const brushed = brushedTexture(THREE);
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xd9dee4, roughness: 0.4, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.18, sheen: 0.2 });
+  const gunmetal = new THREE.MeshStandardMaterial({ color: 0x4a515b, roughness: 0.42, metalness: 0.92, roughnessMap: brushed, bumpMap: brushed, bumpScale: 0.6 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1b1f25, roughness: 0.5, metalness: 0.8 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x03060a, roughness: 0.06, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, reflectivity: 0.7 });
+  const shadowed = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
+
+  // The neck is the pivot, so the head turns and nods like a head.
+  const robotGroup = new THREE.Group(); scene.add(robotGroup);
+  const head = new THREE.Group(); head.position.y = -0.95; robotGroup.add(head);
+  const skull = new THREE.Group(); skull.position.y = 0.95; head.add(skull);
+
+  skull.add(shadowed(new THREE.Mesh(new RoundedBoxGeometry(2.5, 1.95, 1.7, 8, 0.42), shell)));
+  const band = shadowed(new THREE.Mesh(new RoundedBoxGeometry(2.56, 0.16, 1.76, 4, 0.08), gunmetal));
+  band.position.y = -0.62; skull.add(band);
+
+  // Visor: an inset bezel, the black glass, and the LED matrix behind it.
+  const bezel = shadowed(new THREE.Mesh(new RoundedBoxGeometry(2.05, 1.08, 0.2, 6, 0.1), darkMetal));
+  bezel.position.set(0, 0.22, 0.78); skull.add(bezel);
+  const visor = new THREE.Mesh(new RoundedBoxGeometry(1.92, 0.96, 0.16, 8, 0.07), glass);
+  visor.position.set(0, 0.22, 0.83); skull.add(visor);
+  const eyeCanvas = document.createElement('canvas'); eyeCanvas.width = 1024; eyeCanvas.height = 512;
+  const eyeTexture = new THREE.CanvasTexture(eyeCanvas); eyeTexture.colorSpace = THREE.SRGBColorSpace;
+  const eyeMaterial = new THREE.MeshBasicMaterial({ map: eyeTexture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  
+  const eyes = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 0.87), eyeMaterial);
+  eyes.position.set(0, 0.22, 0.915); skull.add(eyes);
+
+  // Screws in the bezel's corners.
+  const screwGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 16); screwGeo.rotateX(Math.PI / 2);
+  for (const [x, y] of [[-0.94, 0.68], [0.94, 0.68], [-0.94, -0.24], [0.94, -0.24]]) {
+    const s = new THREE.Mesh(screwGeo, gunmetal); s.position.set(x, y, 0.89); skull.add(s);
+  }
+
+  // Mouth: a speaker slot with glowing bars behind three metal slats.
+  const slot = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.34, 0.12, 4, 0.06), darkMetal);
+  slot.position.set(0, -0.52, 0.82); skull.add(slot);
   const bars = [];
   for (let i = 0; i < BARS; i++) {
-    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    r.setAttribute('class', 'bar'); r.setAttribute('x', 142 + i * 14); r.setAttribute('y', 228);
-    r.setAttribute('width', 8); r.setAttribute('height', 26); r.setAttribute('rx', 4);
-    r.style.transform = 'scaleY(.15)'; mouth.appendChild(r); bars.push(r);
+    const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.2, 4, 10), new THREE.MeshBasicMaterial({ toneMapped: false }));
+    bar.position.set(-0.46 + i * 0.115, -0.52, 0.86); skull.add(bar); bars.push(bar);
+  }
+  for (let i = 0; i < 3; i++) {
+    const slat = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.08, 8), gunmetal);
+    slat.rotation.z = Math.PI / 2; slat.position.set(0, -0.6 + i * 0.08, 0.905); skull.add(slat);
   }
 
-  function setMood(mood) {
-    MOODS.forEach(m => robot.classList.remove(m));
-    robot.classList.add(MOODS.includes(mood) ? mood : 'happy');
-  }
-  function busy(on) {
-    robot.classList.toggle('busy', on);
-    buttons.forEach(b => { if (b.id !== 'mic' || !on) b.disabled = on; });
-    if (on) setMood('thinking');
-  }
-  setInterval(() => { robot.classList.add('blink'); setTimeout(() => robot.classList.remove('blink'), 140); }, 4200);
-
-  // Lip-sync: the mouth bars follow the loudness of the audio actually playing.
-  let ctx, analyser, data, playing = null;
-  function audioGraph() {
-    if (ctx) return;
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    analyser = ctx.createAnalyser(); analyser.fftSize = 256;
-    data = new Uint8Array(analyser.frequencyBinCount);
-    analyser.connect(ctx.destination);
-    (function frame() {
-      requestAnimationFrame(frame);
-      if (!playing) { bars.forEach(b => b.style.transform = 'scaleY(.15)'); return; }
-      analyser.getByteFrequencyData(data);
-      for (let i = 0; i < BARS; i++) {
-        const v = data[2 + i * 3] / 255;
-        const centre = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
-        bars[i].style.transform = 'scaleY(' + Math.max(.15, Math.min(1, v * 1.3 * centre + .1)).toFixed(2) + ')';
-      }
-    })();
-  }
-  async function say(base64) {
-    if (!base64) return;
-    audioGraph();
-    if (ctx.state === 'suspended') await ctx.resume();
-    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-    const buffer = await ctx.decodeAudioData(bytes.buffer);
-    if (playing) playing.stop();
-    const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(analyser);
-    playing = src;
-    return new Promise(done => { src.onended = () => { if (playing === src) playing = null; done(); }; src.start(); });
-  }
-  function show(reply) {
-    setMood(reply.mood);
-    bubble.textContent = reply.words;
-    const chips = document.createElement('div'); chips.className = 'chips';
-    (reply.senses || []).forEach(s => {
-      const c = document.createElement('span'); c.className = 'chip'; c.textContent = SENSE_LABELS[s] || s; chips.appendChild(c);
-    });
-    bubble.appendChild(chips);
+  // Ears: gunmetal pods with an LED ring that glows when Tinker speaks.
+  const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
+  for (const side of [-1, 1]) {
+    const pod = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.3, 40), gunmetal));
+    pod.rotation.z = Math.PI / 2; pod.position.set(side * 1.32, 0.05, 0); skull.add(pod);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 32), shell);
+    cap.rotation.z = Math.PI / 2; cap.position.set(side * 1.48, 0.05, 0); skull.add(cap);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.022, 12, 48), ringMaterial);
+    ring.rotation.y = Math.PI / 2; ring.position.set(side * 1.475, 0.05, 0); skull.add(ring);
   }
 
-  async function ask(path, body) {
-    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || ('HTTP ' + res.status));
-    return json;
-  }
-  async function converse(path, body) {
-    audioGraph(); if (ctx.state === 'suspended') ctx.resume();
-    busy(true);
-    try {
-      const reply = await ask(path, body);
-      busy(false); show(reply); await say(reply.audio);
-    } catch (e) {
-      busy(false); setMood('sad'); bubble.textContent = 'Bzzt… ' + e.message;
-    }
-  }
+  // Antenna: a stalk and an LED bulb (amber; red and pulsing while thinking).
+  const stalk = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.55, 12), gunmetal));
+  stalk.position.set(0.55, 1.22, 0); skull.add(stalk);
+  const socket = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.08, 24), gunmetal));
+  socket.position.set(0.55, 0.98, 0); skull.add(socket);
+  const bulbMaterial = new THREE.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), bulbMaterial);
+  bulb.position.set(0.55, 1.54, 0); skull.add(bulb);
+  const haloMaterial = new THREE.SpriteMaterial({ map: haloTexture(THREE), color: 0xffb347, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  const halo = new THREE.Sprite(haloMaterial); halo.scale.setScalar(0.7);
+  halo.position.copy(bulb.position); skull.add(halo);
 
-  const input = document.getElementById('text');
-  document.getElementById('form').addEventListener('submit', ev => {
-    ev.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    you.textContent = '“' + text + '”';
-    input.value = '';
-    converse('/api/talk', { text });
-  });
-  document.getElementById('radio').addEventListener('click', () => {
-    you.textContent = '📻 Tinker\'s Orbit Report';
-    converse('/api/radio');
+  // Neck and shoulders, with three status LEDs on the chest.
+  const neck = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.5, 32), gunmetal));
+  neck.position.y = -1.2; robotGroup.add(neck);
+  for (let i = 0; i < 3; i++) {
+    const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.025, 8, 40), darkMetal);
+    ridge.rotation.x = Math.PI / 2; ridge.position.y = -1.08 - i * 0.12; robotGroup.add(ridge);
+  }
+  const torso = shadowed(new THREE.Mesh(new RoundedBoxGeometry(2.9, 1.2, 1.6, 8, 0.45), shell));
+  torso.position.y = -2.0; robotGroup.add(torso);
+  const chest = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.34, 0.08, 4, 0.04), darkMetal);
+  chest.position.set(0, -1.85, 0.8); robotGroup.add(chest);
+  const leds = [0xff5f56, 0xffbd2e, 0x27c93f].map((c, i) => {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+    led.position.set(-0.24 + i * 0.24, -1.85, 0.85); robotGroup.add(led); return led;
   });
 
-  // Ears: the browser's own speech recognition, where it has one (Chrome, Edge, Safari).
-  const mic = document.getElementById('mic');
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) { mic.disabled = true; mic.title = 'This browser has no speech recognition'; }
-  else {
-    mic.addEventListener('click', () => {
-      const rec = new Recognition(); rec.lang = 'en-US'; rec.interimResults = true;
-      mic.classList.add('listening'); mic.textContent = '👂 Listening…'; setMood('curious');
-      let heard = '';
-      rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(''); you.textContent = '“' + heard + '”'; };
-      rec.onend = () => {
-        mic.classList.remove('listening'); mic.textContent = '🎙 Talk';
-        if (heard.trim()) converse('/api/talk', { text: heard.trim() }); else setMood('happy');
-      };
-      rec.start();
-    });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.4 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -2.6; floor.receiveShadow = true; scene.add(floor);
+
+
+  function paintBackground() {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0e1116';
+    scene.background = new THREE.Color(bg);
+    floor.material.opacity = scene.background.getHSL({}).l > 0.5 ? 0.22 : 0.3;
   }
-})();
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage); resize();
+  paintBackground();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBackground);
+  new MutationObserver(paintBackground).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // The head follows the pointer (or a finger) across the page.
+  const look = { x: 0, y: 0 };
+  addEventListener('pointermove', e => {
+    const r = stage.getBoundingClientRect();
+    look.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+    look.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+  });
+
+  let blinkUntil = 0, nextBlink = performance.now() + 2500, saccade = { x: 0, y: 0 }, nextSaccade = 0;
+  const clock = new THREE.Clock();
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  function frame() {
+    requestAnimationFrame(frame);
+    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
+    const target = MOODS[mood], k = 1 - Math.pow(0.0015, dt);
+    for (const p of ['size', 'open', 'lid', 'tilt', 'cheek', 'px', 'py', 'tiltHead', 'nod']) face[p] = lerp(face[p], target[p], k);
+    face.lopsided = lerp(face.lopsided, target.lopsided || 0, k);
+    for (let i = 0; i < 3; i++) face.color[i] = lerp(face.color[i], target.color[i], k);
+    if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + 2500 + Math.random() * 3500; }
+    if (now > nextSaccade) { saccade = { x: (Math.random() - .5) * 0.25, y: (Math.random() - .5) * 0.15 }; nextSaccade = now + 900 + Math.random() * 2200; }
+    const blink = now < blinkUntil ? 0.08 : 1;
+    const loudness = readLevels();
+    drawEyes(eyeCanvas, face, blink, calm ? { x: 0, y: 0 } : saccade);
+    eyeTexture.needsUpdate = true;
+
+    bars.forEach((bar, i) => {
+      const v = playing ? levels[i] : 0.06 + (busyNow ? 0.05 * (1 + Math.sin(t * 6 + i)) : 0);
+      bar.scale.y = lerp(bar.scale.y, 0.25 + v * 1.25, 0.5);
+      bar.material.color.setRGB(face.color[0] / 255, face.color[1] / 255, face.color[2] / 255).multiplyScalar(0.55 + v * 0.45);
+    });
+    ringMaterial.color.setRGB(1, 0.7, 0.28).multiplyScalar(0.55 + Math.min(loudness * 4, 0.45));
+    if (busyNow) { bulbMaterial.color.setRGB(1, 0.25, 0.2); haloMaterial.color.setRGB(1, 0.2, 0.15); halo.scale.setScalar(0.75 + Math.sin(t * 9) * 0.25); }
+    else { bulbMaterial.color.setRGB(1, 0.75, 0.35); haloMaterial.color.setRGB(1, 0.6, 0.2); halo.scale.setScalar(0.6); }
+    leds.forEach((led, i) => { led.visible = busyNow ? Math.sin(t * 8 - i * 1.4) > 0 : i === 2; });
+
+    const sway = calm ? 0 : 1;
+    const bounce = (target.bounce && !calm) ? Math.abs(Math.sin(t * 7)) * 0.06 : 0;
+    head.rotation.y = lerp(head.rotation.y, look.x * 0.42 + Math.sin(t * 0.5) * 0.05 * sway, 0.06);
+    head.rotation.x = lerp(head.rotation.x, look.y * 0.22 + face.nod + loudness * 0.12 * Math.sin(t * 18) * sway, 0.08);
+    head.rotation.z = lerp(head.rotation.z, face.tiltHead - look.x * 0.05, 0.06);
+    head.position.y = -0.95 + Math.sin(t * 1.6) * 0.025 * sway + bounce;
+    robotGroup.rotation.y = lerp(robotGroup.rotation.y, look.x * 0.12, 0.04);
+    renderer.render(scene, camera);
+  }
+  frame();
+}
+
+/* LED eyes, drawn as a dot-matrix display each frame and shown through the visor glass. */
+function drawEyes(canvas, f, blink, saccade) {
+  const out = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  // the eyes are drawn sharp on a layer of their own, then composited with a blurred copy as glow
+  const eyeLayer = drawEyes.layer || (drawEyes.layer = Object.assign(document.createElement('canvas'), { width: W, height: H }));
+  const g = eyeLayer.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const [r, gr, b] = f.color.map(Math.round);
+  g.fillStyle = `rgba(${r},${gr},${b},0.06)`;
+  for (let y = 12; y < H; y += 24) for (let x = 12; x < W; x += 24) g.fillRect(x - 2, y - 2, 4, 4);
+  for (const side of [-1, 1]) {
+    const scale = f.size * (1 + side * f.lopsided);
+    const rx = 92 * scale, ry = Math.max(118 * scale * f.open * blink, 4);
+    const cx = W / 2 + side * 230 + (f.px + saccade.x) * 70, cy = H / 2 + (f.py + saccade.y) * 70;
+    g.save();
+    g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.clip();
+    g.fillStyle = `rgb(${r},${gr},${b})`; g.fillRect(cx - rx, cy - ry - 4, rx * 2, ry * 2 + 8);
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath(); g.ellipse(cx - rx * 0.35, cy - ry * 0.4, rx * 0.18, ry * 0.14, -0.5, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    g.save(); g.translate(cx, cy); g.rotate(-side * f.tilt);
+    g.fillRect(-rx * 2, -ry - 400, rx * 4, 400 + f.lid * 2 * ry); g.restore();
+    g.beginPath(); g.ellipse(cx, cy + ry * (2.05 - 2 * f.cheek), rx * 1.7, ry, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  // a pixel grid over the light, like a real LED panel
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = 'rgba(0,0,0,0.55)';
+  for (let y = 0; y < H; y += 8) g.fillRect(0, y, W, 2);
+  for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 2, H);
+  g.globalCompositeOperation = 'source-over';
+  out.clearRect(0, 0, W, H);
+  out.filter = 'blur(22px)'; out.globalAlpha = 0.9; out.drawImage(eyeLayer, 0, 0);
+  out.filter = 'none'; out.globalAlpha = 1; out.drawImage(eyeLayer, 0, 0);
+}
+
+/* A soft round glow, for the antenna bulb's halo. */
+function haloTexture(THREE) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.25, 'rgba(255,255,255,0.35)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+/* A procedural brushed-metal texture for the gunmetal parts. */
+function brushedTexture(THREE) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = '#777'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i++) {
+    const y = Math.random() * 256, v = 100 + Math.random() * 90;
+    g.strokeStyle = `rgba(${v},${v},${v},0.35)`; g.lineWidth = Math.random() * 1.2;
+    g.beginPath(); g.moveTo(Math.random() * 256 - 40, y); g.lineTo(Math.random() * 256 + 40, y); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
+  return tex;
+}
+
+/* ---------- conversation ---------- */
+function busy(on) {
+  busyNow = on;
+  document.querySelectorAll('button').forEach(b => { if (b.id !== 'mic' || !on) b.disabled = on; });
+  if (on) { setMood('thinking'); statusLine.textContent = 'thinking…'; }
+}
+function show(reply) {
+  setMood(reply.mood);
+  bubble.textContent = reply.words;
+  const chips = document.createElement('div'); chips.className = 'chips';
+  (reply.senses || []).forEach(s => {
+    const c = document.createElement('span'); c.className = 'chip'; c.textContent = SENSE_LABELS[s] || s; chips.appendChild(c);
+  });
+  bubble.appendChild(chips);
+}
+
+// ---- live wiring ----
+function base64Bytes(base64) { return Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer; }
+async function ask(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || ('HTTP ' + res.status));
+  return json;
+}
+async function converse(path, body) {
+  audioGraph(); if (ctx.state === 'suspended') ctx.resume();
+  busy(true);
+  try {
+    const reply = await ask(path, body);
+    busy(false); show(reply);
+    if (reply.audio) await say(base64Bytes(reply.audio));
+  } catch (e) {
+    busy(false); setMood('sad'); bubble.textContent = 'Bzzt… ' + e.message;
+  }
+}
+const input = document.getElementById('text');
+document.getElementById('form').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  you.textContent = '“' + text + '”';
+  input.value = '';
+  converse('/api/talk', { text });
+});
+document.getElementById('radio').addEventListener('click', () => {
+  you.textContent = '📻 Tinker\'s Orbit Report';
+  converse('/api/radio');
+});
+// Ears: the browser's own speech recognition, where it has one (Chrome, Edge, Safari).
+const mic = document.getElementById('mic');
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!Recognition) { mic.disabled = true; mic.title = 'This browser has no speech recognition'; }
+else {
+  mic.addEventListener('click', () => {
+    const rec = new Recognition(); rec.lang = 'en-US'; rec.interimResults = true;
+    mic.classList.add('listening'); mic.textContent = '👂 Listening…'; setMood('curious');
+    let heard = '';
+    rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(''); you.textContent = '“' + heard + '”'; };
+    rec.onend = () => {
+      mic.classList.remove('listening'); mic.textContent = '🎙 Talk';
+      if (heard.trim()) converse('/api/talk', { text: heard.trim() }); else setMood('happy');
+    };
+    rec.start();
+  });
+}
+// ---- end wiring ----
 </script>
 </body>
 </html>

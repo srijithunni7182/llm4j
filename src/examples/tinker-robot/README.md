@@ -70,11 +70,18 @@ rather than inventing a reading.
 
 ## How the face works
 
+Tinker's body is a three.js scene (loaded from jsDelivr, so the browser needs internet): a
+clearcoat shell and brushed-metal trim lit by a room environment map, with soft shadows. Its
+eyes are an LED panel drawn on a canvas every frame and shown through a glossy black visor.
+
 The model starts every answer with a mood tag such as `[excited]`. `Mood.Spoken` takes the tag
-off, so the voice never reads it, and the page sets the face from it: arcs for happy, wide eyes
-for surprised, drooping lids for sad, eyes glancing up while thinking. The mouth is nine bars
+off, so the voice never reads it, and the page sets the face from it: smiling arcs for happy, wide
+yellow eyes for surprised, drooping lids and a lowered head for sad, eyes glancing up while
+thinking, a bounce when excited. The mouth is nine glowing bars behind the speaker grille,
 driven by a Web Audio `AnalyserNode` on the MP3 as it plays, so the lip-sync follows the real
-voice rather than a canned animation.
+voice; the ear rings brighten with the loudness. The antenna turns red and pulses while it
+thinks, the head follows your pointer or finger, and it blinks and glances around on its own.
+With reduced motion turned on, it holds still.
 
 ## Security
 
