@@ -18,7 +18,7 @@ Sixteen purpose-built tools in two groups: twelve **light tools** in one module 
 | 🗄️ | [`sql`](#-sql) | Read-only queries and schema lookup | No (reads only) |
 | 🧮 | [`compute`](#-compute) | Exact arithmetic, dates, JSON and CSV figures | No (reaches nothing) |
 | ✅ | [`verify`](#-verify) | A test report or schema check, as typed counts | No (runs nothing) |
-| 🕵️ | [`scan`](#-scan) | Find secrets and personal data: where, never what | No (changes nothing) |
+| 🕵️ | [`scan`](#-scan) | Find secrets, personal data and (with `rules: injection`) prompt injection: where, never what | No (changes nothing) |
 | 🛠️ | [`workspace`](#-workspace) | Read, patch, search and snapshot a directory | When it can write |
 | 📦 | [`sandbox`](#-sandbox) | Run allow-listed programs on a workspace, isolated | Yes, or `unattended: true` |
 | 🎛️ | [`command`](#-command) | A command line you wrote, with typed holes the model fills | Yes (it always changes something) |
@@ -209,6 +209,7 @@ alt (result.failed > 0) { halt "{result.failed} tests failed" }
 
 - Secret rules for known shapes (private keys, AWS, GitHub, Slack and Google keys, JWTs, `password = ...`) plus a high-entropy detector that doesn't flag a hex hash.
 - Personal data: email, phone, SSN, credit card, IP address and URL, as you choose.
+- With `rules: injection`, prompt injection in text an agent is about to read: hidden Unicode text, "ignore previous instructions", chat-model control tokens, instructions hidden in HTML, markdown images that carry data out, and base64 that decodes to one of those.
 - **The matched text appears nowhere**, not in the result, journal, trace or an error, so a secret it finds never reaches a model's context.
 - Versioned rules (`rules_version`), so a finding is reproducible. A net, not a proof: a clean result means nothing the rules know was found.
 

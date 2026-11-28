@@ -137,6 +137,16 @@ Entries are grouped by area, newest areas first within each group where a date a
 
 ## Loom language and runtime
 
+### `scan` rules
+
+**New**
+
+- `rules: injection` on `scan`, with the rules `injection_tag_characters`, `injection_zero_width`, `injection_override`, `injection_chat_token`, `injection_image_exfil`, `injection_hidden_html` and `injection_encoded`.
+
+**Changed**
+
+- `rules_version` is `scan-2`. The secret and personal-data rules are unchanged.
+
 ### Values, models and the script's folder
 
 **New**

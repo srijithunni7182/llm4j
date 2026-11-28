@@ -2,6 +2,10 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## `scan` finds prompt injection
+
+`tool Screen { use: scan  rules: "injection" }` reports the markers of prompt injection in text an agent is about to read, as a rule and a place, never the text: invisible Unicode tag characters, zero-width runs, "ignore all previous instructions", chat-model control tokens, instructions hidden in HTML comments or hidden elements, markdown images that carry data out, and base64 that decodes to one of those. The rules were tuned on live feeds and arXiv papers and leave ordinary text, emoji, flags and tutorials alone. The default stays `secrets, pii`; the rules version is now `scan-2`.
+
 ## Small things a script used to need Java for
 
 - **`set token = random(16)`**: a fresh text of letters and digits (4 to 64), drawn once and kept in the journal, so a resume, a replay or `weave why` sees the same one. `_runId` holds the run's id. A nonce, a correlation id or a canary word no longer needs a task.

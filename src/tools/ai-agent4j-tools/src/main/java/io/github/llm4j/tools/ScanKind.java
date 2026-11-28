@@ -34,12 +34,12 @@ public final class ScanKind extends GenericKind {
         return Set.of("root", "rules", "pii", "max_bytes", "max_files", "max_findings");
     }
 
-    /** {@code rules:} secrets, pii or both (the default). */
+    /** {@code rules:} secrets, pii, injection; secrets and pii when not given. */
     static Set<String> rules(Options o) {
         List<String> rules = o.has("rules") ? o.list("rules") : List.of("secrets", "pii");
         for (String r : rules)
-            if (!r.equals("secrets") && !r.equals("pii"))
-                throw new OptionException("rules: takes secrets and pii, not " + r);
+            if (!r.equals("secrets") && !r.equals("pii") && !r.equals("injection"))
+                throw new OptionException("rules: takes secrets, pii and injection, not " + r);
         return new LinkedHashSet<>(rules);
     }
 
@@ -79,6 +79,7 @@ public final class ScanKind extends GenericKind {
                 root,
                 rules.contains("secrets"),
                 rules.contains("pii") ? pii(o) : Set.of(),
+                rules.contains("injection"),
                 o.integer("max_files", DEFAULT_MAX_FILES, 1, MAX_FILES_CEILING),
                 o.integer("max_findings", DEFAULT_MAX_FINDINGS, 1, MAX_FINDINGS_CEILING),
                 context);
@@ -89,7 +90,7 @@ public final class ScanKind extends GenericKind {
         String net = "; reports a rule and a place, never the match; a net, not a proof";
         String root = options.get("root");
         return root == null
-                ? ToolProfile.pure("scans text it is given for secrets and personal data" + net)
+                ? ToolProfile.pure("scans text it is given for secrets, personal data and, with rules: injection, hidden or injected instructions" + net)
                 : ToolProfile.of(false, true, false, false, "scans files in " + root + net);
     }
 

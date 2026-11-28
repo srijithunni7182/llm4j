@@ -84,7 +84,7 @@ agent <AgentName> {
     tool Db     { use: sql  url: env.DB_URL  user: env.DB_USER  password: env.DB_PASSWORD }   // read-only: one SELECT per call
     tool Calc   { use: compute }                                                          // calc (exact decimals), date, json, csv; reaches nothing
     tool Check  { use: verify  root: "out" }                                              // junit report or schema check -> counts (failed > 0 means it failed)
-    tool Scan   { use: scan }                                                             // secrets and personal data: a rule and a place, never the match
+    tool Scan   { use: scan }                                                             // secrets and personal data: a rule and a place, never the match; rules: "injection" also finds prompt injection in text an agent will read
     tool Code   { use: workspace  root: "project"  allow: "**"  mode: readwrite  protect: "tests/**" }   // read, patch, find, grep, snapshot, restore
     tool Tests  { use: sandbox  workspace: Code  isolation: container  image: "python:3.12-slim"  allow: "python3" }   // isolation has no default; network: none unless allow/hosts
     tool Resize { use: command  isolation: container  image: "dpokidov/imagemagick:7"  workspace: Code  run: "convert {input} -resize {percent}% {output}"  param.input: "path in"  param.output: "path out"  param.percent: "int 1..400" }   // the command is yours; the agent fills typed holes; each value is one argument, never a shell

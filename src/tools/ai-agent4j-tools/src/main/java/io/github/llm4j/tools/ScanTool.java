@@ -22,6 +22,7 @@ final class ScanTool extends GenericTool {
     private final Path root;
     private final boolean secrets;
     private final Set<String> pii;
+    private final boolean injection;
     private final int maxFiles;
     private final int maxFindings;
 
@@ -31,13 +32,16 @@ final class ScanTool extends GenericTool {
             Path root,
             boolean secrets,
             Set<String> pii,
+            boolean injection,
             int maxFiles,
             int maxFindings,
             EffectContext context) {
         super(
                 name,
                 "scan",
-                "Looks for credentials and personal data and says where, never what: text: the text"
+                "Looks for credentials, personal data"
+                        + (injection ? ", hidden or injected instructions" : "")
+                        + " and says where, never what: text: the text"
                         + (files.enabled() ? ", or path: a file or directory" : "")
                         + ". A clean result means nothing the rules know was found.",
                 new Redactor(List.of()),
@@ -46,6 +50,7 @@ final class ScanTool extends GenericTool {
         this.root = root;
         this.secrets = secrets;
         this.pii = pii;
+        this.injection = injection;
         this.maxFiles = maxFiles;
         this.maxFindings = maxFindings;
     }
@@ -59,7 +64,7 @@ final class ScanTool extends GenericTool {
         boolean truncated;
 
         void scan(String text, String file) {
-            for (ScanRules.Hit h : ScanRules.scan(text, secrets, pii)) {
+            for (ScanRules.Hit h : ScanRules.scan(text, secrets, pii, injection)) {
                 count++;
                 if (kept.size() >= maxFindings) {
                     truncated = true;
