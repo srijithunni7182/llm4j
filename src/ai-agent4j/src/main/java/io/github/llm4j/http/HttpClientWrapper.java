@@ -77,6 +77,55 @@ public class HttpClientWrapper {
         return executeWithRetry(request);
     }
 
+    /** A binary reply: its bytes and its {@code Content-Type}, or null when it sent none. */
+    public record Binary(byte[] body, String contentType) {
+        public Binary {
+            body = body.clone();
+        }
+
+        @Override
+        public byte[] body() {
+            return body.clone();
+        }
+    }
+
+    /**
+     * Executes an HTTP POST request with retry logic and returns the reply as bytes, such as audio.
+     *
+     * @param url the request URL
+     * @param jsonBody the JSON request body
+     * @param headers additional headers to include
+     * @param maxBytes the largest reply accepted
+     * @return the response body and its content type
+     * @throws LLMException if the request fails after all retries, or the reply is larger than
+     *     {@code maxBytes}
+     */
+    public Binary postForBytes(String url, String jsonBody, Headers headers, long maxBytes) {
+        RequestBody body = RequestBody.create(jsonBody, JSON);
+        Request request = new Request.Builder().url(url).headers(headers).post(body).build();
+        return send(
+                request,
+                client,
+                response -> {
+                    try (response) {
+                        ResponseBody responseBody = response.body();
+                        if (responseBody == null) return new Binary(new byte[0], null);
+                        byte[] bytes =
+                                responseBody
+                                        .byteStream()
+                                        .readNBytes(
+                                                (int) Math.min(Integer.MAX_VALUE, maxBytes + 1));
+                        if (bytes.length > maxBytes) {
+                            throw new io.github.llm4j.exception.ProviderException(
+                                    providerOf(request),
+                                    "the reply was larger than " + maxBytes + " bytes");
+                        }
+                        MediaType type = responseBody.contentType();
+                        return new Binary(bytes, type == null ? null : type.toString());
+                    }
+                });
+    }
+
     /**
      * Executes an HTTP GET request with retry logic.
      *
