@@ -2280,8 +2280,19 @@ public class LoomParser {
             consume(TokenType.RBRACE, "Expect '}' to close the object.");
             return new io.github.llm4j.loom.ast.ValueExpr.Obj(fields);
         }
+        if ("random".equals(t.getValue()) && peekAt(1).getType() == TokenType.LPAREN) {
+            advance();
+            advance();
+            Token n = consume(TokenType.NUMBER_LITERAL, "Write random(12): how many random letters and digits.");
+            consume(TokenType.RPAREN, "Expect ')' after random(" + n.getValue());
+            try {
+                return new io.github.llm4j.loom.ast.ValueExpr.Random((int) Double.parseDouble(n.getValue()));
+            } catch (IllegalArgumentException e) {
+                throw error(n, e.getMessage());
+            }
+        }
         if (isNameToken(t)
-                || (t.getValue() != null && t.getValue().matches("[A-Za-z][A-Za-z0-9_.-]*"))) {
+                || (t.getValue() != null && t.getValue().matches("[A-Za-z_][A-Za-z0-9_.-]*"))) {
             advance();
             if ("true".equals(t.getValue()))
                 return new io.github.llm4j.loom.ast.ValueExpr.Bool(true);

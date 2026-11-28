@@ -413,6 +413,7 @@ public final class ScriptExplainer {
     private static String say(io.github.llm4j.loom.ast.ValueExpr v) {
         if (v instanceof io.github.llm4j.loom.ast.ValueExpr.Text t) return quote(t.text());
         if (v instanceof io.github.llm4j.loom.ast.ValueExpr.Num n) return n.literal();
+        if (v instanceof io.github.llm4j.loom.ast.ValueExpr.Random r) return "a random text of " + r.length() + " letters and digits";
         if (v instanceof io.github.llm4j.loom.ast.ValueExpr.Bool b)
             return String.valueOf(b.value());
         if (v instanceof io.github.llm4j.loom.ast.ValueExpr.Ref r) return r.path();

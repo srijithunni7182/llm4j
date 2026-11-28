@@ -2,6 +2,14 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## Small things a script used to need Java for
+
+- **`set token = random(16)`**: a fresh text of letters and digits (4 to 64), drawn once and kept in the journal, so a resume, a replay or `weave why` sees the same one. `_runId` holds the run's id. A nonce, a correlation id or a canary word no longer needs a task.
+- **`{name}_model`** after `delegate ... -> name`: the model the agent is declared with (`routing:NAME` on a routing policy), so a report can say which model answered without writing the model twice.
+- **`TaskContext.scriptDirectory()`**: the folder of the script a step belongs to, so a task given `sources = "sources.json"` reads it beside the script, as tools do, and not from wherever the program was started.
+- A `set` or `return` value can name a runtime variable (`return _budget.remaining`), which used to be a parse error.
+- `weave test`: the `when` list of scripted answers (`contains`, `matches`, `otherwise`) is now in the guide.
+
 ## Fixed: five things the tools said wrongly
 
 - **`weave test`: a scripted task result with an `outcome` keeps its other fields.** `tasks: { Screen: { outcome: flagged, items: [...] } }` used to give the script the outcome and drop `items` without a word, so a task that returns an outcome and data could not be scripted. `outcome` and `reason` are the result's own; every other key is data (`value` is still reserved, with the message that says what to write).

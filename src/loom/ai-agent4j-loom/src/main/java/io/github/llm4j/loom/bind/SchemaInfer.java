@@ -91,6 +91,7 @@ public final class SchemaInfer {
     private static Type typeOf(LoomScript script, Map<String, String> classifierOf, ValueExpr v) {
         if (v instanceof ValueExpr.Num) return new Type(Type.Kind.NUMBER, null, List.of());
         if (v instanceof ValueExpr.Bool) return new Type(Type.Kind.BOOL, null, List.of());
+        if (v instanceof ValueExpr.Random) return new Type(Type.Kind.TEXT, null, List.of());
         if (v instanceof ValueExpr.Ref ref) {
             String[] parts = ref.path().split("\\.", 2);
             String classifier = classifierOf.get(parts[0]);

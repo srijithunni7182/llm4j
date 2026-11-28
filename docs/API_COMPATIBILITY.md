@@ -137,6 +137,14 @@ Entries are grouped by area, newest areas first within each group where a date a
 
 ## Loom language and runtime
 
+### Values, models and the script's folder
+
+**New**
+
+- `ValueExpr.Random(int length)`, a new permitted type of the sealed `ValueExpr` (`random(n)` in a script). A reader that switches over the types should handle it.
+- `_runId`, bound when a workflow starts, and `{name}_model` after a delegate.
+- `TaskContext.scriptDirectory()` (default empty) and `TaskContext.of(args, variables, stepId, idempotencyKey, model, scriptDirectory)`; the other `of` methods are unchanged.
+
 ### Spend, tests and keys
 
 **New**

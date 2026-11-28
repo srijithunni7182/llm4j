@@ -222,7 +222,7 @@ final class TaskRunner {
         io.github.llm4j.LLMClient model =
                 stmt.getModel() == null ? null : executor.clientForTask(name, stmt.getModel());
         TaskContext context =
-                TaskContext.of(args, executor.view().getAll(), stepId, idempotencyKey, model);
+                TaskContext.of(args, executor.view().getAll(), stepId, idempotencyKey, model, executor.baseDir());
         Map<String, Object> startData = data(name, effect, null, 0);
         String shownArgs =
                 executor.maskPii(

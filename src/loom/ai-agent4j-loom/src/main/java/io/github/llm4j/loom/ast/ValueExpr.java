@@ -10,7 +10,7 @@ import java.util.function.Consumer;
  * var.path} and keeps its type; an object holds more values.
  */
 public sealed interface ValueExpr
-        permits ValueExpr.Text, ValueExpr.Num, ValueExpr.Bool, ValueExpr.Ref, ValueExpr.Obj {
+        permits ValueExpr.Text, ValueExpr.Num, ValueExpr.Bool, ValueExpr.Ref, ValueExpr.Obj, ValueExpr.Random {
 
     /** A quoted string. */
     record Text(String text) implements ValueExpr {}
@@ -23,6 +23,21 @@ public sealed interface ValueExpr
 
     /** A variable or a path into one ({@code request.amount}); its value keeps its type. */
     record Ref(String path) implements ValueExpr {}
+
+    /**
+     * {@code random(12)}: a fresh text of that many random letters and digits, drawn once and kept
+     * in the run's journal, so a resumed or replayed run has the same one. For a nonce, a
+     * correlation id or a canary word.
+     */
+    record Random(int length) implements ValueExpr {
+        /** The shortest and longest text {@code random(n)} makes. */
+        public static final int MIN = 4, MAX = 64;
+
+        public Random {
+            if (length < MIN || length > MAX)
+                throw new IllegalArgumentException("random(n) takes " + MIN + " to " + MAX + ", not " + length);
+        }
+    }
 
     /** {@code { key: value, ... }}, in the order written. */
     record Obj(Map<String, ValueExpr> fields) implements ValueExpr {

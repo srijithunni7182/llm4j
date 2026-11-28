@@ -137,4 +137,16 @@ class TaskContextTest {
         self.put("me", self);
         assertThrows(IllegalArgumentException.class, () -> ctx(Map.of(), Map.of("loop", self)));
     }
+
+    @Test
+    void aContextKnowsTheScriptsFolderOnlyWhenGivenOne() {
+        assertTrue(
+                TaskContext.of(java.util.Map.of(), java.util.Map.of()).scriptDirectory().isEmpty());
+        java.nio.file.Path dir = java.nio.file.Path.of("flows", "..", "flows");
+
+        assertEquals(
+                java.util.Optional.of(dir.toAbsolutePath().normalize()),
+                TaskContext.of(java.util.Map.of(), java.util.Map.of(), "Main/s1", "k", null, dir)
+                        .scriptDirectory());
+    }
 }

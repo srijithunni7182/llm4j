@@ -12,8 +12,14 @@ record SimpleTaskContext(
         Map<String, Object> variables,
         String stepId,
         String idempotencyKey,
-        LLMClient model)
+        LLMClient model,
+        java.nio.file.Path scriptDir)
         implements TaskContext {
+
+    @Override
+    public java.util.Optional<java.nio.file.Path> scriptDirectory() {
+        return java.util.Optional.ofNullable(scriptDir);
+    }
 
     @Override
     public LLMClient llm() {

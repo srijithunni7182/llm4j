@@ -341,6 +341,19 @@ cases:
 
 `expect.final` is how the run ended: `completed` (the default), `failed`, `suspended`, `stopped`, `budget` or `halted` (a `halt` statement). A classifier's `models:` entry is one map for every call, or a list of maps, one per call in order (the last one repeats).
 
+**An answer that depends on the task: a `when` list.** When one agent is asked twice and the order is not fixed (two calls in a `parallel` block, a `for each`), give rules instead of a list in order. The first rule whose `contains` is in the task text, or whose `matches` (a regular expression) finds something in it, gives the reply; `otherwise` answers anything else. A case with no rule that matches, and no `otherwise`, fails and names the agent and the task.
+
+```yaml
+    models:
+      Reviewer:
+        when:
+          - { contains: "POSITIVE REVIEW", reply: { recommendation: accept, weaknesses: 0 } }
+          - { matches: "refund #[0-9]+", reply: "A refund question." }
+          - { otherwise: { recommendation: weak_reject, weaknesses: 3 } }
+```
+
+A task's scripted result (`tasks:`) is a text (its value) or a map: `outcome` and `reason` are the result's own, every other key is data, so `{ outcome: flagged, items: [a, b] }` gives `x.outcome` and `x.items`.
+
 **Strict by default.** A model call nobody scripted fails the case and names the agent, the call number and the task; `--lenient` lets it answer neutrally and says so in the report.
 
 **Everything a real run meets can be scripted:**
@@ -2705,7 +2718,8 @@ workflow Refund(order, amount) {
 ```
 
 - **`halt "reason"`** ends the whole run, from any depth (a `call`, a loop, an `alt`, a `parallel` branch), and says why (placeholders are filled in). It is not a failure: nothing retries it, `on_failure` and a loop's `on_exhausted` do not run, a `rewind` does not go back past it. The run's status is `halted` (the exit code is `6`; `RunHalted` from Java), the reason is in the journal, the trace (`halt`), the audit log and the Fabric run list, and a resumed run halts again at once without running anything. Use it when a stage cannot go on and the later stages must not work on something broken.
-- **`set name = value`** gives a variable a value. A value is a quoted text (with `{placeholders}`), a number, `true` or `false`, another variable or `var.path` (copied with its type; it is an error if it has no value), or an object `{ key: value, ... }`. Names starting with `_` are the runtime's.
+- **`set name = value`** gives a variable a value. A value is a quoted text (with `{placeholders}`), a number, `true` or `false`, another variable or `var.path` (copied with its type; it is an error if it has no value), or an object `{ key: value, ... }`, or `random(12)`: a fresh text of that many letters and digits (4 to 64), drawn once and kept in the journal, so a resumed or replayed run gets the same one (a nonce, a correlation id, a canary word). Names starting with `_` are the runtime's: `_runId` is the run's id (the host's, or the session's when it gave none).
+- **`{name}_model`**: after `delegate ... to Agent -> name`, the model the agent is declared with (`routing:NAME` for an agent on a routing policy, whose serving model can change between calls), for a report that says which model answered.
 - **`return value`** is `set result = value` followed by the end of the workflow, so a `call` hands the value back: `call Fix(...) -> got`, then `got.verdict`. A `return` inside `parallel` or `for each` is refused (which branch's value?).
 - **`x is ok` / `x is not ok`** asks whether a `run` step did what it was for. A task says which of its outcomes are ok (`Task.okOutcomes()`, default `{ok}`; a task that reports `passed` and `failed` says `{passed}`). It **fails closed**: a step that never ran, a variable that is not a run result, an outcome the task does not call ok, an unexpected word, all mean *not ok*. The one thing that counts as ok without being checked is a step that was only *described* in a simulated run (`weave eval --mock`, a fork with simulated effects), because nothing ran that could have failed; a real run never produces one, so this cannot weaken it. `x.outcome == "passed"` keeps meaning exactly that, and is false in a simulated run. `is ok` on anything but the result of a `run` step (an agent's answer, a person's reply, a parameter) is a load error naming the line.
 

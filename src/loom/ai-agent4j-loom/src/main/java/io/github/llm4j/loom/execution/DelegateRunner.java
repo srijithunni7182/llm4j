@@ -266,6 +266,7 @@ final class DelegateRunner {
                     return;
                 }
                 host.bind(variableName, entry.value(), answerOrigin(del, agentDef));
+                host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
                 host.journal()
                         .get(stepId + "#audio")
                         .ifPresent(
@@ -347,6 +348,7 @@ final class DelegateRunner {
             if (known != null) {
                 host.journal().put(stepId, new RunJournal.Entry("delegate", known));
                 host.bind(variableName, known, answerOrigin(del, agentDef));
+                host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
                 host.onDelegateReplayed(del, agentDef, known);
                 host.trace(
                         TraceEvent.DELEGATE_REPLAYED,
@@ -629,6 +631,7 @@ final class DelegateRunner {
                     HarnessExecutor.DelegateSuccessHandler successHandler =
                             (agentResult, value) -> {
                                 host.bind(variableName, value, answerOrigin(del, agentDef));
+                                host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
                                 host.journal().put(stepId, new RunJournal.Entry("delegate", value));
                                 if (!agentResult.getCitations().isEmpty()) {
                                     List<Map<String, Object>> sources = citationsOf(agentResult);
@@ -824,6 +827,15 @@ final class DelegateRunner {
             payload = "";
         }
         return new Ask(stepId, "delegate", agentName, payload, configOf(agentDef));
+    }
+
+    /**
+     * What {@code {name}_model} holds: the model the agent is declared with, or {@code routing:NAME}
+     * for an agent on a routing policy, whose serving model can change between calls.
+     */
+    static String declaredModel(AgentDef agent) {
+        if (agent.getModel() != null && !agent.getModel().isBlank()) return agent.getModel();
+        return agent.getRoutingPolicy() != null ? "routing:" + agent.getRoutingPolicy() : "";
     }
 
     /** The model and prompts an agent is asked with, as one string. */
