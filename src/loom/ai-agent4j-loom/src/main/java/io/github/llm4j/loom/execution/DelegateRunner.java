@@ -266,7 +266,7 @@ final class DelegateRunner {
                     return;
                 }
                 host.bind(variableName, entry.value(), answerOrigin(del, agentDef));
-                host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
+                bindModel(variableName, agentDef);
                 host.journal()
                         .get(stepId + "#audio")
                         .ifPresent(
@@ -348,7 +348,7 @@ final class DelegateRunner {
             if (known != null) {
                 host.journal().put(stepId, new RunJournal.Entry("delegate", known));
                 host.bind(variableName, known, answerOrigin(del, agentDef));
-                host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
+                bindModel(variableName, agentDef);
                 host.onDelegateReplayed(del, agentDef, known);
                 host.trace(
                         TraceEvent.DELEGATE_REPLAYED,
@@ -631,7 +631,7 @@ final class DelegateRunner {
                     HarnessExecutor.DelegateSuccessHandler successHandler =
                             (agentResult, value) -> {
                                 host.bind(variableName, value, answerOrigin(del, agentDef));
-                                host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
+                                bindModel(variableName, agentDef);
                                 host.journal().put(stepId, new RunJournal.Entry("delegate", value));
                                 if (!agentResult.getCitations().isEmpty()) {
                                     List<Map<String, Object>> sources = citationsOf(agentResult);
@@ -833,6 +833,11 @@ final class DelegateRunner {
      * What {@code {name}_model} holds: the model the agent is declared with, or {@code routing:NAME}
      * for an agent on a routing policy, whose serving model can change between calls.
      */
+    /** Binds {@code name_model}; not for a keyed target such as {@code results[k]}, which no path could read. */
+    private void bindModel(String variableName, AgentDef agentDef) {
+        if (variableName.indexOf('[') < 0) host.bind(variableName + "_model", declaredModel(agentDef), Provenance.NOT_MODEL);
+    }
+
     static String declaredModel(AgentDef agent) {
         if (agent.getModel() != null && !agent.getModel().isBlank()) return agent.getModel();
         return agent.getRoutingPolicy() != null ? "routing:" + agent.getRoutingPolicy() : "";

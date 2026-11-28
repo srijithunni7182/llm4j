@@ -176,4 +176,12 @@ class BudgetReportingTest {
         assertThat(lines[2]).matches("Critic\\s+1\\s+100\\s+50\\s+no price");
         assertThat(lines[3]).matches("total\\s+2\\s+200\\s+100\\s+no price");
     }
+
+    @Test
+    void aLineWithNoModelDoesNotBreakTheTable() {
+        SpendReport report =
+                new SpendReport(List.of(new SpendReport.Line("Main/s0", "Tool", null, new io.github.llm4j.budget.Charge(1, 1, 1, null, false))));
+
+        assertThat(report.table()).contains("Tool");
+    }
 }

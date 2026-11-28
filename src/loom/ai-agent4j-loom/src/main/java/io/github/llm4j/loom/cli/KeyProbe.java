@@ -2,9 +2,6 @@ package io.github.llm4j.loom.cli;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -60,25 +57,40 @@ final class KeyProbe {
         this.http = Objects.requireNonNull(http, "http");
     }
 
-    /** A probe over the JDK's HTTP client, through the system proxy, with a timeout. */
+    /**
+     * A probe through llm4j's guarded HTTP layer: each request may reach only its provider's fixed
+     * host, over HTTPS, with a timeout and a small cap on the reply (only its status is read).
+     */
     static KeyProbe system() {
-        HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build();
         return new KeyProbe((url, headers) -> {
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT).GET();
-            headers.forEach(b::header);
-            return client.send(b.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+            String host = URI.create(url).getHost();
+            io.github.llm4j.tools.HttpSupport http = io.github.llm4j.tools.HttpSupport.forHosts(TIMEOUT, 64 * 1024, host);
+            try {
+                return http.get(url, headers).status();
+            } catch (io.github.llm4j.tools.ToolRefusal e) {
+                throw new IOException(e.getMessage(), e);
+            }
         });
     }
 
-    /** Whether the provider accepts the key held in {@code variable}. */
-    Answer probe(String variable, String value) {
+    /**
+     * Whether the provider accepts the key {@code key} names (held in the variable {@code
+     * variable}). The key is resolved for the provider's host only, just before the request.
+     */
+    Answer probe(String variable, io.github.llm4j.secret.SecretRef key) {
         Optional<Endpoint> e = Optional.ofNullable(ENDPOINTS.get(variable));
         if (e.isEmpty()) return new Answer(Verdict.NOT_PROBED, "not probed: this provider has no free request to ask with");
-        if (value == null || value.isBlank()) return new Answer(Verdict.NOT_PROBED, "not probed: not set");
         Endpoint end = e.get();
+        String host = URI.create(end.url()).getHost();
+        String value;
+        try {
+            value = key.resolveFor(host);
+        } catch (io.github.llm4j.secret.SecretException notThere) {
+            value = null;
+        }
+        if (value == null || value.isBlank()) return new Answer(Verdict.NOT_PROBED, "not probed: not set");
         Map<String, String> headers = new LinkedHashMap<>(end.extra());
         headers.put(end.header(), end.prefix() + value.strip());
-        String host = URI.create(end.url()).getHost();
         int status;
         try {
             status = http.get(end.url(), headers);

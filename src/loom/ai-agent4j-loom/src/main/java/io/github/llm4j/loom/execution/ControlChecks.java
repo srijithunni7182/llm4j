@@ -58,6 +58,32 @@ final class ControlChecks {
     }
 
     /**
+     * {@code delegate ... -> answer} binds {@code answer_model}; a parameter or a variable the
+     * workflow sets under that name would be overwritten without a word, so it is an error.
+     */
+    private static void modelNamesThatClash(ScriptValidator.Checker c, WorkflowDef w) {
+        List<Statement> all = new java.util.ArrayList<>();
+        StatementWalker.walk(w.getStatements(), all::add);
+        Set<String> theirs = new HashSet<>(w.getParameters());
+        for (Statement s : all) {
+            if (s instanceof io.github.llm4j.loom.ast.DelegateStmt) continue;
+            String name = WorkflowLint.assignedName(s);
+            if (name != null) theirs.add(name);
+            if (s instanceof RunStmt r && r.getVariableName() != null) theirs.add(r.getVariableName());
+        }
+        for (Statement s : all) {
+            if (!(s instanceof io.github.llm4j.loom.ast.DelegateStmt d) || d.getVariableName() == null || d.getVariableName().contains("[")) continue;
+            String model = d.getVariableName() + "_model";
+            if (!theirs.contains(model)) continue;
+            c.error(
+                    s.getLine(),
+                    "-> " + d.getVariableName(),
+                    model + " is where Loom keeps the model of the agent that answered into " + d.getVariableName()
+                            + ", and workflow " + w.getName() + " also uses it for a value of its own, which this step would overwrite. Rename that variable.");
+        }
+    }
+
+    /**
      * A bare word where a value goes is a word ({@code kind == BILLING}). When it is also the name of
      * a variable the workflow sets, the writer almost certainly meant the variable, and the branch
      * would compare with the word instead, silently: an error, naming both ways to write it.
@@ -132,6 +158,7 @@ final class ControlChecks {
                         }
                     });
             bareWordsThatNameVariables(c, w);
+            modelNamesThatClash(c, w);
             StatementWalker.walk(
                     w.getStatements(),
                     s -> {

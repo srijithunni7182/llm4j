@@ -111,7 +111,7 @@ class ConditionExpressionTest {
 
     @Test
     void anExpressionIsKeptAsItsCanonicalTextInBrackets() {
-        assertThat(stored("a > 4 and not (b == \"x\" or b == y)")).isEqualTo("(a > 4 and not (b == \"x\" or b == \"y\"))");
+        assertThat(stored("a > 4 and not (b == \"x\" or b == y)")).isEqualTo("(a > 4 and not (b == \"x\" or b == y))");
         assertThat(ConditionEvaluator.display(stored("a > 4 and b < {a}"))).isEqualTo("a > 4 and b < {a}");
         assertThat(ConditionEvaluator.operands(stored("a > 4 and size(b) < {limit}"))).containsExactly("a", "b", "limit");
     }
@@ -224,5 +224,21 @@ class ConditionExpressionTest {
         var problems = check("workflow Main() {\n    set answer = \"x\"\n    alt (answer is ok and 1 == 1) { note \"y\" }\n}\n");
 
         assertThat(problems).anySatisfy(p -> assertThat(p.message()).contains("\"is ok\" asks about the result of a run step"));
+    }
+
+    // ---------------------------------------------------------------- review of PR 133
+
+    @Test
+    void missingKeepsItsMeaningInsideACompoundCondition() {
+        Map<String, Object> invoice = Map.of("invoice", Map.of("total", 10));
+        assertThat(holds("invoice.po == missing and invoice.total > 5", invoice)).isTrue();
+        assertThat(holds("invoice.po != missing or invoice.total > 100", invoice)).isFalse();
+        assertThat(holds("flag == true and n == 1", Map.of("flag", "true", "n", 1))).isTrue();
+    }
+
+    @Test
+    void aBracedVariableAloneIsATrueFalseVariable() {
+        assertThat(holds("{ready}", Map.of("ready", "true"))).isTrue();
+        assertThat(holds("{ready}", Map.of("ready", "false"))).isFalse();
     }
 }

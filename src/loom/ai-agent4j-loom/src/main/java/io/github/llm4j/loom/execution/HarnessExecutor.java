@@ -3255,6 +3255,11 @@ public class HarnessExecutor implements LoomEngine {
      * keeps the type of what it names.
      */
     Object valueOf(io.github.llm4j.loom.ast.ValueExpr value, String where) {
+        return valueOf(value, where, where);
+    }
+
+    /** As {@link #valueOf(io.github.llm4j.loom.ast.ValueExpr, String)}; {@code path} names a random(n) uniquely in the journal. */
+    private Object valueOf(io.github.llm4j.loom.ast.ValueExpr value, String where, String path) {
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Text t)
             return resolvePayload(t.text());
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Num n) {
@@ -3263,7 +3268,7 @@ public class HarnessExecutor implements LoomEngine {
                     : (Object) Double.parseDouble(n.literal());
         }
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Bool b) return b.value();
-        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Random r) return random(r.length(), where);
+        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Random r) return random(r.length(), path);
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Ref r) {
             Object found = ConditionEvaluator.resolvePath(r.path(), view());
             touch(r.path());
@@ -3280,9 +3285,8 @@ public class HarnessExecutor implements LoomEngine {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, io.github.llm4j.loom.ast.ValueExpr> f :
                 ((io.github.llm4j.loom.ast.ValueExpr.Obj) value).fields().entrySet()) {
-            // two random(n) in one object are two values, so each is kept under its own field
-            String at = f.getValue() instanceof io.github.llm4j.loom.ast.ValueExpr.Random ? where + "." + f.getKey() : where;
-            out.put(f.getKey(), valueOf(f.getValue(), at));
+            // every random(n) is kept under its own path, nested objects included
+            out.put(f.getKey(), valueOf(f.getValue(), where, path + "." + f.getKey()));
         }
         return out;
     }

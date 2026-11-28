@@ -40,7 +40,7 @@ src/examples/loom-context/research.loom	89a5b680002690f5	8f58c6f988490ccc	970156
 src/examples/newsletter/main.loom	c11cd416dc44f865	e1a2fa5667d623da	e3b0c44298fc1c14
 src/examples/nirmaan-yantra/nirmaan-yantra-server/src/main/resources/agents/crew.loom	85617f6c75916afb	d22b1944f9106f76	6e505797d999ecac
 src/examples/nirmaan-yantra/nirmaan-yantra-server/src/main/resources/flows/fix.loom	80155783cb50859c	ac1a667ad1cbeef4	fcd4379c832e84bd
-src/examples/nirmaan-yantra/nirmaan-yantra-server/src/main/resources/main.loom	c0f57416e0203cc3	d195ddadb9757956	84c4530aa925bab9
+src/examples/nirmaan-yantra/nirmaan-yantra-server/src/main/resources/main.loom	6b9654d5f04f30de	d195ddadb9757956	84c4530aa925bab9
 src/examples/no-agent-router/router.loom	7b2d1c0d6d7b71bf	8a356e070a6c124e	e3b0c44298fc1c14
 src/examples/provider-switching/switch.loom	ec539f0cd6a9eae3	483d7200b5e1ff9d	e3b0c44298fc1c14
 src/examples/ticket-triage/triage.loom	35d3b26e3d1a41c8	c13606e534fa6abf	e3b0c44298fc1c14

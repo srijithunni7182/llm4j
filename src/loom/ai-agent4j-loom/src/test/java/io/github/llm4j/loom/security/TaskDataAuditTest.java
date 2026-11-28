@@ -130,4 +130,14 @@ class TaskDataAuditTest {
         assertThat(helper(audit(script("FetchFeeds", loop))).untrusted()).containsExactly("data from task FetchFeeds");
         assertThat(helper(audit(script("RefundPolicy", loop))).untrusted()).isEmpty();
     }
+
+    @Test
+    void aCopyOfATasksResultCarriesItsContent() {
+        assertThat(helper(audit(script("FetchFeeds", "set body = feed.items\n    delegate \"Summarise {body}\" to Helper -> r"))).untrusted())
+                .containsExactly("data from task FetchFeeds");
+        assertThat(helper(audit(script("FetchFeeds", "set note = \"From {feed.title}\"\n    set again = note\n    delegate \"{again}\" to Helper -> r"))).untrusted())
+                .containsExactly("data from task FetchFeeds");
+        assertThat(helper(audit(script("FetchFeeds", "set fixed = \"feed\"\n    delegate \"{fixed}\" to Helper -> r"))).untrusted()).as("the word feed is not the variable").isEmpty();
+        assertThat(helper(audit(script("FetchFeeds", "set wrapped = { body: feed.items }\n    delegate \"{wrapped}\" to Helper -> r"))).untrusted()).isNotEmpty();
+    }
 }

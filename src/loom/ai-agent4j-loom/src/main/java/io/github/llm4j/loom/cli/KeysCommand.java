@@ -161,7 +161,9 @@ final class KeysCommand implements Callable<Integer> {
         env.out().println("What each provider says of the key (one free request each; values never shown):");
         boolean ok = true;
         for (String name : names) {
-            KeyProbe.Answer a = prober.probe(name, env.env().apply(name));
+            io.github.llm4j.secret.SecretRef key =
+                    io.github.llm4j.secret.SecretRef.of(io.github.llm4j.secret.EnvSecretStore.of(env.env()), name);
+            KeyProbe.Answer a = prober.probe(name, key);
             env.out().printf("  %-24s %s%n", name, a.words());
             if (a.verdict() == KeyProbe.Verdict.REJECTED) ok = false;
         }

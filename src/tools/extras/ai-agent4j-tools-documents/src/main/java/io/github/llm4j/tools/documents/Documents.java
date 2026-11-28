@@ -2,7 +2,6 @@ package io.github.llm4j.tools.documents;
 
 import io.github.llm4j.tools.ToolRefusal;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +40,8 @@ public final class Documents {
     public static Extracted pdf(byte[] pdf, Limits limits) {
         Objects.requireNonNull(pdf, "pdf");
         Objects.requireNonNull(limits, "limits");
+        if (pdf.length > DocumentsKind.MAX_BYTES)
+            throw new ToolRefusal("the PDF is " + pdf.length + " bytes, over the most a document may be (" + DocumentsKind.MAX_BYTES + ")");
         try {
             return PdfText.read(pdf, limits.maxPages(), limits.maxChars()).cut(limits.maxChars());
         } catch (IOException e) {
@@ -52,13 +53,17 @@ public final class Documents {
      * The text of a file, by its extension: {@code .pdf}, {@code .docx}, {@code .html}/{@code
      * .htm}, or {@code .txt}/{@code .md}/{@code .csv}.
      *
-     * @throws ToolRefusal for another extension, or a file that cannot be read as its kind
+     * @throws ToolRefusal for another extension, a file over {@code DocumentsKind.MAX_BYTES}, or a
+     *     file that cannot be read as its kind
      */
     public static Extracted read(Path file, Limits limits) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(limits, "limits");
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         try {
+            long size = Files.size(file);
+            if (size > DocumentsKind.MAX_BYTES)
+                throw new ToolRefusal(file.getFileName() + " is " + size + " bytes, over the most a document may be (" + DocumentsKind.MAX_BYTES + ")");
             Extracted e;
             if (name.endsWith(".pdf")) e = PdfText.read(file, limits.maxPages(), limits.maxChars());
             else if (name.endsWith(".docx")) e = DocxText.read(file, DocumentsKind.MAX_BYTES, limits.maxChars());
@@ -67,8 +72,8 @@ public final class Documents {
                 e = new Extracted("text", Files.readString(file, StandardCharsets.UTF_8), List.of(), false);
             else throw new ToolRefusal("only PDF, DOCX, HTML and text files are read (.pdf, .docx, .html, .htm, .txt, .md, .csv)");
             return e.cut(limits.maxChars());
-        } catch (IOException e) {
-            throw new UncheckedIOException("could not read " + file, e);
+        } catch (IOException | java.io.UncheckedIOException e) {
+            throw new ToolRefusal(file.getFileName() + " could not be read as " + name.replaceAll(".*\\.", "") + ": " + e.getMessage(), e);
         }
     }
 }

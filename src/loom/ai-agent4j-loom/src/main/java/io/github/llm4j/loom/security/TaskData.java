@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
 /**
  * Which tasks hand an agent content from outside the program: a {@code run} step whose result the
  * script then writes into the agent's task as {@code {name}} or {@code {name.field}}, or an item of a
- * list it returned ({@code for each item in feed.items}, then {@code {item.text}}). A task counts
+ * list it returned ({@code for each item in feed.items}, then {@code {item.text}}), or a copy of either
+ * ({@code set body = page.text}). A task counts
  * unless it says its result is the program's own ({@link Task#returnsOutsideContent()} false), and
  * a task whose class the audit cannot see counts too: the audit fails closed.
  */
@@ -48,7 +49,7 @@ final class TaskData {
             boolean grew = true;
             while (grew) {
                 grew = false;
-                for (Statement s : all)
+                for (Statement s : all) {
                     if (s instanceof io.github.llm4j.loom.ast.ForEachStmt f
                             && f.getCollectionPath() != null
                             && taskOf.containsKey(head(f.getCollectionPath()))
@@ -56,6 +57,15 @@ final class TaskData {
                         taskOf.put(f.getItemName(), taskOf.get(head(f.getCollectionPath())));
                         grew = true;
                     }
+                    // a copy carries what it copies: set body = page.text, set note = "From {page.title}"
+                    if (s instanceof io.github.llm4j.loom.ast.SetStmt set && !taskOf.containsKey(set.getName())) {
+                        String from = copiedFrom(set.getValue(), taskOf);
+                        if (from != null) {
+                            taskOf.put(set.getName(), from);
+                            grew = true;
+                        }
+                    }
+                }
             }
             for (Statement s : all) {
                 String payload = payloadFor(s, agent);
@@ -68,6 +78,22 @@ final class TaskData {
             }
         }
         return List.copyOf(found);
+    }
+
+    /** The task a value's references lead to, or null: a variable it names or a {placeholder} in its text. */
+    private static String copiedFrom(io.github.llm4j.loom.ast.ValueExpr value, Map<String, String> taskOf) {
+        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Ref r) return taskOf.get(head(r.path()));
+        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Text t) {
+            Matcher m = PLACEHOLDER.matcher(t.text());
+            while (m.find()) if (taskOf.containsKey(m.group(1))) return taskOf.get(m.group(1));
+            return null;
+        }
+        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Obj o)
+            for (io.github.llm4j.loom.ast.ValueExpr field : o.fields().values()) {
+                String found = copiedFrom(field, taskOf);
+                if (found != null) return found;
+            }
+        return null;
     }
 
     private static String payloadFor(Statement s, String agent) {

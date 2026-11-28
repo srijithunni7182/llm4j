@@ -20,6 +20,8 @@ final class InjectionRules {
     private static final int TAG_FIRST = 0xE0000;
     private static final int TAG_LAST = 0xE007F;
     private static final int TAG_FLAG_BASE = 0x1F3F4;
+    private static final int TAG_CANCEL = 0xE007F;
+    private static final int MAX_FLAG_TAGS = 7;
     private static final int MIN_TAG_RUN = 4;
     private static final int MIN_BASE64 = 60;
     private static final double MIN_PRINTABLE = 0.9;
@@ -84,11 +86,16 @@ final class InjectionRules {
             }
             int start = i;
             int count = 0;
+            int last = 0;
             while (i < text.length() && text.codePointAt(i) >= TAG_FIRST && text.codePointAt(i) <= TAG_LAST) {
-                i += Character.charCount(text.codePointAt(i));
+                last = text.codePointAt(i);
+                i += Character.charCount(last);
                 count++;
             }
-            boolean flagEmoji = start > 0 && text.codePointBefore(start) == TAG_FLAG_BASE;
+            // a subdivision flag is the black flag, a few tag letters and the cancel tag; anything
+            // longer after the black flag is text hidden behind one
+            boolean flagEmoji =
+                    start > 0 && text.codePointBefore(start) == TAG_FLAG_BASE && count <= MAX_FLAG_TAGS && last == TAG_CANCEL;
             if (!flagEmoji && count >= MIN_TAG_RUN) hits.add(new ScanRules.Hit("injection_tag_characters", start, i));
         }
     }

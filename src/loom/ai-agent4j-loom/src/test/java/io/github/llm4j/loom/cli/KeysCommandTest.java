@@ -246,6 +246,10 @@ class KeysCommandTest {
 
     private final java.util.List<String> asked = new java.util.ArrayList<>();
 
+    private static io.github.llm4j.secret.SecretRef key(String value) {
+        return io.github.llm4j.secret.SecretRef.of(io.github.llm4j.secret.EnvSecretStore.of(java.util.Map.of("K", value)), "K");
+    }
+
     private KeyProbe answering(int status) {
         return new KeyProbe((url, headers) -> {
             asked.add(url + " " + headers.keySet());
@@ -288,11 +292,11 @@ class KeysCommandTest {
         KeyProbe down = new KeyProbe((url, headers) -> {
             throw new java.io.IOException("refused");
         });
-        assertThat(down.probe("OPENAI_API_KEY", FAKE_KEY).verdict()).isEqualTo(KeyProbe.Verdict.UNREACHABLE);
-        assertThat(answering(500).probe("OPENAI_API_KEY", FAKE_KEY).words()).contains("answered 500");
+        assertThat(down.probe("OPENAI_API_KEY", key(FAKE_KEY)).verdict()).isEqualTo(KeyProbe.Verdict.UNREACHABLE);
+        assertThat(answering(500).probe("OPENAI_API_KEY", key(FAKE_KEY)).words()).contains("answered 500");
         asked.clear();
-        assertThat(answering(200).probe("PERPLEXITY_API_KEY", FAKE_KEY).verdict()).isEqualTo(KeyProbe.Verdict.NOT_PROBED);
-        assertThat(answering(200).probe("OPENAI_API_KEY", " ").verdict()).isEqualTo(KeyProbe.Verdict.NOT_PROBED);
+        assertThat(answering(200).probe("PERPLEXITY_API_KEY", key(FAKE_KEY)).verdict()).isEqualTo(KeyProbe.Verdict.NOT_PROBED);
+        assertThat(answering(200).probe("OPENAI_API_KEY", key(" ")).verdict()).isEqualTo(KeyProbe.Verdict.NOT_PROBED);
         assertThat(asked).as("a key that is not probed is sent nowhere").isEmpty();
     }
 
@@ -303,7 +307,7 @@ class KeysCommandTest {
             sent.putAll(headers);
             sent.put("url", url);
             return 200;
-        }).probe("OPENAI_API_KEY", FAKE_KEY);
+        }).probe("OPENAI_API_KEY", key(FAKE_KEY));
 
         assertThat(sent).containsEntry("url", "https://api.openai.com/v1/models").containsEntry("Authorization", "Bearer " + FAKE_KEY);
     }

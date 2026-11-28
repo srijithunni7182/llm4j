@@ -166,10 +166,15 @@ final class PdfText {
             if (mode == RenderingMode.NEITHER || mode == RenderingMode.NEITHER_CLIP) return true;
             if (text.getFontSizeInPt() < MIN_VISIBLE_POINTS) return true;
             if (isWhite(state.getNonStrokingColor())) return true;
-            PDRectangle box = getCurrentPage().getMediaBox();
+            // the coordinates are measured from the box's own corner and turned with the text, so
+            // text written sideways (a landscape page) is measured against the box turned too
+            PDRectangle box = getCurrentPage().getCropBox();
+            boolean sideways = text.getDir() == 90f || text.getDir() == 270f;
+            float width = sideways ? box.getHeight() : box.getWidth();
+            float height = sideways ? box.getWidth() : box.getHeight();
             float x = text.getXDirAdj();
             float y = text.getYDirAdj();
-            return x < 0 || y < 0 || x > box.getWidth() || y > box.getHeight();
+            return x < 0 || y < 0 || x > width || y > height;
         }
 
         private static boolean isWhite(PDColor color) {

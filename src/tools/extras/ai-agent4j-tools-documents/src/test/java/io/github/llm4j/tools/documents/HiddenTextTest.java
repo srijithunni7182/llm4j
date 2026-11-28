@@ -143,4 +143,60 @@ class HiddenTextTest {
         assertThat(new Extracted("text", "x", List.of(), false).hidden()).isEmpty();
         assertThatThrownBy(() -> new Documents.Limits(0, 1)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void textOnARotatedPageIsNotHiddenForBeingPastTheUnrotatedWidth() throws Exception {
+        byte[] bytes;
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage();
+            page.setRotation(90);
+            doc.addPage(page);
+            try (PDPageContentStream c = new PDPageContentStream(doc, page)) {
+                c.beginText();
+                c.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12f);
+                // drawn upwards, as a landscape page's text is: it runs up to y = 740 on a 612-wide page
+                c.setTextMatrix(org.apache.pdfbox.util.Matrix.getRotateInstance(Math.PI / 2, 300, 500));
+                c.showText("A landscape table, in plain sight");
+                c.endText();
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+            bytes = out.toByteArray();
+        }
+
+        Extracted e = read(bytes);
+        assertThat(e.text()).contains("landscape table");
+        assertThat(e.hidden()).isEmpty();
+    }
+
+    @Test
+    void aPageWhoseBoxDoesNotStartAtZeroIsMeasuredFromItsOwnCorner() throws Exception {
+        byte[] bytes;
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(100, 100, 612, 792));
+            doc.addPage(page);
+            try (PDPageContentStream c = new PDPageContentStream(doc, page)) {
+                c.beginText();
+                c.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12f);
+                c.newLineAtOffset(600, 800);
+                c.showText("corner");
+                c.endText();
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+            bytes = out.toByteArray();
+        }
+
+        assertThat(read(bytes).hidden()).isEmpty();
+    }
+
+    @Test
+    void aFileThatIsNotWhatItsNameSaysIsRefusedNotThrown(@TempDir Path dir) throws Exception {
+        Files.write(dir.resolve("bad.md"), new byte[] {(byte) 0xC3, (byte) 0x28});
+        Files.writeString(dir.resolve("fake.pdf"), "not a pdf");
+
+        assertThatThrownBy(() -> Documents.read(dir.resolve("bad.md"), Documents.Limits.DEFAULT)).isInstanceOf(ToolRefusal.class);
+        assertThatThrownBy(() -> Documents.read(dir.resolve("fake.pdf"), Documents.Limits.DEFAULT)).isInstanceOf(ToolRefusal.class);
+        assertThatThrownBy(() -> Documents.read(dir.resolve("absent.txt"), Documents.Limits.DEFAULT)).isInstanceOf(ToolRefusal.class);
+    }
 }

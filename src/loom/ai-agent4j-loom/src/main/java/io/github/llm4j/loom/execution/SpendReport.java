@@ -90,7 +90,7 @@ public final class SpendReport {
                         "%-24s %7s %10s %12s %12s%n",
                         "agent", "calls", "prompt", "completion", "cost"));
         java.util.Set<String> unpricedAgents = new java.util.HashSet<>();
-        for (Line l : lines) if (unpriced.contains(l.model())) unpricedAgents.add(l.agent());
+        for (Line l : lines) if (l.model() != null && unpriced.contains(l.model())) unpricedAgents.add(l.agent());
         byAgent().forEach((agent, t) -> out.append(row(agent, t, unpricedAgents.contains(agent))));
         out.append(row("total", total(), !unpricedAgents.isEmpty()));
         List<String> estimated =

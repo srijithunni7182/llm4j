@@ -1705,6 +1705,9 @@ public class LoomParser {
         java.util.List<String> words = io.github.llm4j.loom.runtime.ConditionExpression.bareWords(expr);
         if (!io.github.llm4j.loom.runtime.ConditionExpression.isSimple(expr))
             return new ReadCondition(io.github.llm4j.loom.runtime.ConditionExpression.canonical(expr), words);
+        // a true/false variable is kept as its path, so {ready} and ready are the same flag
+        if (expr instanceof io.github.llm4j.loom.runtime.ConditionExpression.Flag flag)
+            return new ReadCondition(flag.path(), words);
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < tokens.size(); i++) {
             if (text.length() > 0 && "is".equals(tokens.get(i).getValue()) && tokens.get(i).getType() == TokenType.IDENTIFIER) {

@@ -87,4 +87,45 @@ class RandomAndRunIdTest {
                     .isEqualTo(Map.of("a", "xai/grok-4.20-0309-non-reasoning", "b", "routing:Cheap"));
         }
     }
+
+    @Test
+    void randomValuesInSiblingNestedObjectsAreDifferent() {
+        String script = "workflow Main() {\n    set ids = { a: { id: random(12) }, b: { id: random(12) } }\n    return ids\n}\n";
+        RunJournal journal = RunJournal.inMemory();
+        HarnessExecutor e = new HarnessExecutor(new LoomParser(new Lexer(script).tokenize()).parseScript(), new ToolRegistry(), new io.github.llm4j.loom.eval.MockModels());
+        e.setJournal(journal);
+        e.executeWorkflow("Main", Map.of());
+        Map<?, ?> ids = (Map<?, ?>) e.getContext().getVariable("result");
+
+        assertThat(((Map<?, ?>) ids.get("a")).get("id")).isNotEqualTo(((Map<?, ?>) ids.get("b")).get("id"));
+    }
+
+    private static java.util.List<ScriptValidator.Problem> errors(String source) {
+        var script = new LoomParser(new Lexer(source).tokenize()).parseScript();
+        var executor = new HarnessExecutor(script, new ToolRegistry(), new io.github.llm4j.loom.eval.MockModels());
+        return new ScriptValidator().validate(script, executor.validationContext()).stream()
+                .filter(p -> p.severity() == ScriptValidator.Severity.ERROR)
+                .toList();
+    }
+
+    @Test
+    void aVariableThatWouldBeOverwrittenByAModelNameIsRefused() {
+        String agent = "agent A { model: \"ollama/llama3\" system: \"s\" }\n";
+
+        assertThat(errors(agent + "workflow Main(answer_model) {\n    delegate \"x\" to A -> answer\n    return answer\n}\n"))
+                .anySatisfy(p -> assertThat(p.message()).contains("answer_model").contains("model of the agent"));
+        assertThat(errors(agent + "workflow Main() {\n    set answer_model = \"mine\"\n    delegate \"x\" to A -> answer\n    return answer\n}\n"))
+                .anySatisfy(p -> assertThat(p.message()).contains("answer_model"));
+        assertThat(errors(agent + "workflow Main() {\n    delegate \"x\" to A -> answer\n    return answer_model\n}\n")).isEmpty();
+    }
+
+    @Test
+    void aKeyedResultGetsNoModelVariable() {
+        String script = "agent A { model: \"m1\" system: \"s\" }\nworkflow Main() {\n    set k = \"x\"\n    delegate \"hi\" to A -> out[k]\n    return out\n}\n";
+        HarnessExecutor e = new HarnessExecutor(new LoomParser(new Lexer(script).tokenize()).parseScript(), new ToolRegistry(), new io.github.llm4j.loom.eval.MockModels());
+        e.initialize();
+        e.executeWorkflow("Main", Map.of());
+
+        assertThat(e.getContext().getAll().keySet()).noneMatch(k -> k.endsWith("_model") && k.contains("["));
+    }
 }

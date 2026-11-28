@@ -356,7 +356,8 @@ public final class ConditionExpression {
         if (o instanceof Var v) return "{" + v.path() + "}";
         if (o instanceof Text t) return quote(t.text());
         if (o instanceof Num n) return n.text();
-        if (o instanceof Word w) return quote(w.word());
+        // bare, so it is read back as a word: `missing` keeps its meaning when the text is parsed again
+        if (o instanceof Word w) return w.word();
         return "size(" + ((Size) o).path() + ")";
     }
 

@@ -329,12 +329,16 @@ public final class InjectionScreen {
                 boolean flagEmoji = start > 0 && text.codePointBefore(start) == TAG_FLAG_BASE;
                 StringBuilder run = new StringBuilder();
                 int count = 0;
+                int last = 0;
                 while (i < text.length() && isTag(text.codePointAt(i))) {
-                    int c = text.codePointAt(i) - TAG_FIRST;
+                    last = text.codePointAt(i);
+                    int c = last - TAG_FIRST;
                     if (c >= 0x20 && c <= 0x7E) run.append((char) c);
                     count++;
-                    i += Character.charCount(text.codePointAt(i));
+                    i += Character.charCount(last);
                 }
+                // only a short run ending in the cancel tag is a subdivision flag
+                flagEmoji = flagEmoji && count <= 7 && last == TAG_LAST;
                 if (!flagEmoji && count >= MIN_TAG_RUN) {
                     if (firstAt < 0) firstAt = start;
                     decoded.append(run);
