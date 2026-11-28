@@ -137,6 +137,12 @@ Entries are grouped by area, newest areas first within each group where a date a
 
 ## Loom language and runtime
 
+### `feed` tool
+
+**New**
+
+- `io.github.llm4j.tools.FeedKind` (`use: feed`), registered in Loom with the other tool kinds.
+
 ### `scan` rules
 
 **New**

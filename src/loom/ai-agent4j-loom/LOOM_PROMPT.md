@@ -84,6 +84,7 @@ agent <AgentName> {
     tool Db     { use: sql  url: env.DB_URL  user: env.DB_USER  password: env.DB_PASSWORD }   // read-only: one SELECT per call
     tool Calc   { use: compute }                                                          // calc (exact decimals), date, json, csv; reaches nothing
     tool Check  { use: verify  root: "out" }                                              // junit report or schema check -> counts (failed > 0 means it failed)
+    tool News   { use: feed  url: "https://example.com/feed.xml"  max_items: 20 }        // an RSS or Atom feed's newest items as plain text: {title, link, published, text}; untrusted content
     tool Scan   { use: scan }                                                             // secrets and personal data: a rule and a place, never the match; rules: "injection" also finds prompt injection in text an agent will read
     tool Code   { use: workspace  root: "project"  allow: "**"  mode: readwrite  protect: "tests/**" }   // read, patch, find, grep, snapshot, restore
     tool Tests  { use: sandbox  workspace: Code  isolation: container  image: "python:3.12-slim"  allow: "python3" }   // isolation has no default; network: none unless allow/hosts

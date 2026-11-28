@@ -2,6 +2,10 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## New tool: `feed`
+
+`tool News { use: feed  url: "https://news.ycombinator.com/rss" }` reads an RSS 2.0, RSS 1.0 (arXiv) or Atom feed and returns its newest items as plain text (`title`, `link`, `published`, `text`), with no Java and no model. The address is the script's; the request goes through the guarded HTTP layer to that host only, with a size cap, and a feed that declares a document type is refused. The audit counts what it returns as untrusted content. It needs nothing beyond the JDK and Jackson.
+
 ## `scan` finds prompt injection
 
 `tool Screen { use: scan  rules: "injection" }` reports the markers of prompt injection in text an agent is about to read, as a rule and a place, never the text: invisible Unicode tag characters, zero-width runs, "ignore all previous instructions", chat-model control tokens, instructions hidden in HTML comments or hidden elements, markdown images that carry data out, and base64 that decodes to one of those. The rules were tuned on live feeds and arXiv papers and leave ordinary text, emoji, flags and tutorials alone. The default stays `secrets, pii`; the rules version is now `scan-2`.

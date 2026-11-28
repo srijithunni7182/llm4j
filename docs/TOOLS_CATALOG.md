@@ -18,6 +18,7 @@ Sixteen purpose-built tools in two groups: twelve **light tools** in one module 
 | 🗄️ | [`sql`](#-sql) | Read-only queries and schema lookup | No (reads only) |
 | 🧮 | [`compute`](#-compute) | Exact arithmetic, dates, JSON and CSV figures | No (reaches nothing) |
 | ✅ | [`verify`](#-verify) | A test report or schema check, as typed counts | No (runs nothing) |
+| 📰 | [`feed`](#-feed) | Read an RSS or Atom feed's newest items | No (reads) |
 | 🕵️ | [`scan`](#-scan) | Find secrets, personal data and (with `rules: injection`) prompt injection: where, never what | No (changes nothing) |
 | 🛠️ | [`workspace`](#-workspace) | Read, patch, search and snapshot a directory | When it can write |
 | 📦 | [`sandbox`](#-sandbox) | Run allow-listed programs on a workspace, isolated | Yes, or `unattended: true` |
@@ -202,6 +203,21 @@ alt (result.failed > 0) { halt "{result.failed} tests failed" }
 ```
 
 📖 [Reference](../src/tools/ai-agent4j-tools/docs/verify.md)
+
+### 📰 `feed`
+
+**Public news, papers and release notes, with no Java.** Reads one RSS or Atom feed whose address the script gives and returns its newest items as plain text.
+
+- RSS 2.0, RSS 1.0 (arXiv) and Atom; `title`, `link`, `published` and `text` per item.
+- Through the guarded HTTP layer to that host only, with a size cap; a feed that declares a document type is refused.
+- What it returns is written by someone else: the audit counts it as untrusted content. Screen it with `scan` and `rules: injection` before an agent reads it.
+
+```text
+use News() -> feed
+delegate "Summarise these headlines: {feed.items}" to Writer -> digest
+```
+
+📖 [Reference](../src/tools/ai-agent4j-tools/docs/feed.md)
 
 ### 🕵️ `scan`
 

@@ -459,6 +459,7 @@ When you declare nothing, Loom assumes an effect from the kind of tool and says 
 | `skill_registry` | `url`, `api_key?` (env) |
 | `compute` | `max_bytes?`, `max_rows?` (see [Tools that compute and check](#tools-that-compute-and-check-compute-verify-scan)) |
 | `verify` | `root?`, `max_bytes?`, `max_items?` |
+| `feed` | `url`, `max_items?`, `max_text?`, `max_bytes?` |
 | `scan` | `root?`, `rules?`, `pii?`, `max_bytes?`, `max_files?`, `max_findings?` |
 | `workspace` | `allow`, `root?`, `mode?`, `overwrite?`, `protect?`, `ignore?`, `store?`, size and count caps (see [Editing files and trying again](#editing-files-and-trying-again-workspace)) |
 
@@ -875,6 +876,7 @@ give `verify` or `scan` a `root:` directory to read):
 |---|---|---|
 | `compute` | Exact arithmetic (`calc`), dates on the run's clock (`date`), a value out of JSON (`json`), figures over CSV (`csv`) | [compute](../../tools/ai-agent4j-tools/docs/compute.md) |
 | `verify` | A JUnit XML report, or a JSON document checked against a JSON Schema, as one record of counts | [verify](../../tools/ai-agent4j-tools/docs/verify.md) |
+| `feed` | The newest items of one RSS or Atom feed, as plain text; untrusted content to the audit | [feed](../../tools/ai-agent4j-tools/docs/feed.md) |
 | `scan` | Secrets and personal data in text or files, and with `rules: "injection"` prompt injection, reported as a rule and a place, never the match | [scan](../../tools/ai-agent4j-tools/docs/scan.md) |
 
 ```loom

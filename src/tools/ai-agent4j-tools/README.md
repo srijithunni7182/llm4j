@@ -16,6 +16,7 @@ chooses the arguments, so each one limits what a hostile or mistaken model can d
 | [`workspace`](docs/workspace.md) | Reads and edits a directory, with snapshots to try again | `allow` required; links never followed; `.git` never written, keys never read; protected paths read only |
 | [`compute`](docs/compute.md) | Exact arithmetic, dates, JSON and CSV figures | Computes from its arguments only; exact decimals; every input bounded |
 | [`verify`](docs/verify.md) | Turns a test report or a schema check into typed counts | Runs nothing; a report it cannot read is a failure; names and messages stay unchecked |
+| [`feed`](docs/feed.md) | Reads an RSS or Atom feed | One fixed https address; the items are untrusted content |
 | [`scan`](docs/scan.md) | Finds secrets and personal data | Reports a rule and a place, never the match; a net, not a proof |
 | [`command`](docs/command.md) | Runs one command line you wrote, with typed holes the model fills | One argument per value, no shell; paths stay in the workspace; isolation required |
 
