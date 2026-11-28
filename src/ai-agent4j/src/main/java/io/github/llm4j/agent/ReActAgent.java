@@ -196,6 +196,7 @@ public class ReActAgent {
     private final boolean validateToolArguments;
     private final String ttsLanguage;
     private final String ttsModel;
+    private final String ttsVoice;
 
     private ReActAgent(Builder builder) {
         // ... (constructor remains the same)
@@ -252,8 +253,7 @@ public class ReActAgent {
         this.approvalCallback = builder.approvalCallback;
 
         this.sttProvider = builder.sttProvider;
-        this.audioPlayer =
-                builder.audioPlayer != null ? builder.audioPlayer : new JavaAudioPlayer();
+        this.audioPlayer = builder.audioPlayer; // null: a JavaAudioPlayer, made on first play
         this.autoPlayAudio = builder.autoPlayAudio;
         this.streaming = builder.streaming;
         this.reasoning = builder.reasoning;
@@ -267,6 +267,7 @@ public class ReActAgent {
         this.validateToolArguments = builder.validateToolArguments;
         this.ttsLanguage = builder.ttsLanguage;
         this.ttsModel = builder.ttsModel;
+        this.ttsVoice = builder.ttsVoice;
     }
 
     private static boolean usesRegistryTemplate(Builder builder) {
@@ -2086,10 +2087,13 @@ public class ReActAgent {
     // calculateConfidence, toBuilder, builder)
 
     /**
-     * Speaks the given text using the configured TTS provider.
+     * Speaks the given text using the configured TTS provider, with the {@link Builder#ttsLanguage
+     * language}, {@link Builder#ttsModel model} and {@link Builder#ttsVoice voice} set on the
+     * builder; any not set is left to the provider's own default. The audio is played on this
+     * machine only when {@link Builder#autoPlayAudio(boolean)} is on.
      *
      * @param text The text to speak.
-     * @return The audio data as byte array.
+     * @return The audio data as byte array, in the provider's format (WAV, MP3, ...).
      */
     public byte[] speak(String text) {
         if (ttsProvider == null) {
@@ -2107,17 +2111,17 @@ public class ReActAgent {
                 requestBuilder.targetLanguageCode(languageCode);
             }
 
-            // Default to bulbul:v2 if not specified, but only if we are using Sarvam
-            // (implied by this logic being generic but we want smart defaults)
-            String modelToUse = ttsModel != null ? ttsModel : "bulbul:v2";
-            requestBuilder.model(modelToUse);
+            // No model or voice set: the provider uses its own default.
+            if (ttsModel != null) requestBuilder.model(ttsModel);
+            if (ttsVoice != null) requestBuilder.speaker(ttsVoice);
 
             TextToSpeechRequest request = requestBuilder.build();
             TextToSpeechResponse response = ttsProvider.generateSpeech(request);
             byte[] audioData = response.getAudioData();
 
-            if (autoPlayAudio && audioPlayer != null) {
-                audioPlayer.play(audioData, this.sessionId);
+            if (autoPlayAudio) {
+                AudioPlayer player = audioPlayer != null ? audioPlayer : new JavaAudioPlayer();
+                player.play(audioData, this.sessionId);
             }
             return audioData;
         } catch (Exception e) {
@@ -2460,7 +2464,7 @@ public class ReActAgent {
         private ApprovalCallback approvalCallback;
         private SpeechToTextProvider sttProvider;
         private AudioPlayer audioPlayer;
-        private boolean autoPlayAudio = true;
+        private boolean autoPlayAudio;
         private boolean streaming;
         private boolean reasoning;
         private EffectClassifier effectClassifier;
@@ -2470,6 +2474,7 @@ public class ReActAgent {
         private boolean validateToolArguments;
         private String ttsLanguage;
         private String ttsModel;
+        private String ttsVoice;
         private Budget budget;
         private Integer maxTokensPerCall;
         private BudgetPolicy budgetPolicy = BudgetPolicy.RETURN_PARTIAL;
@@ -2534,6 +2539,7 @@ public class ReActAgent {
             this.validateToolArguments = agent.validateToolArguments;
             this.ttsLanguage = agent.ttsLanguage;
             this.ttsModel = agent.ttsModel;
+            this.ttsVoice = agent.ttsVoice;
             this.toolCalling = agent.toolCalling;
             this.inheritedPrompt = !agent.customPrompt;
             this.inheritedNativePrompt = agent.nativePrompt;
@@ -2769,6 +2775,7 @@ public class ReActAgent {
             return this;
         }
 
+        /** The voice {@link ReActAgent#speak} uses. Not set: the agent cannot speak. */
         public Builder ttsProvider(TextToSpeechProvider ttsProvider) {
             this.ttsProvider = ttsProvider;
             return this;
@@ -2788,11 +2795,16 @@ public class ReActAgent {
             return this;
         }
 
+        /** The ears {@link ReActAgent#listen} uses. Not set: the agent cannot listen. */
         public Builder sttProvider(SpeechToTextProvider sttProvider) {
             this.sttProvider = sttProvider;
             return this;
         }
 
+        /**
+         * Plays what {@link ReActAgent#speak} says when {@link #autoPlayAudio(boolean)} is on. Not
+         * set: a {@link JavaAudioPlayer}, made only when something is first played.
+         */
         public Builder audioPlayer(AudioPlayer audioPlayer) {
             this.audioPlayer = audioPlayer;
             return this;
@@ -2871,18 +2883,40 @@ public class ReActAgent {
             return this;
         }
 
+        /**
+         * Plays each spoken answer on this machine's speakers as well as returning it. Off by
+         * default: a library on a server has no business making sound, and the audio is returned by
+         * {@link ReActAgent#speak} either way.
+         */
         public Builder autoPlayAudio(boolean autoPlayAudio) {
             this.autoPlayAudio = autoPlayAudio;
             return this;
         }
 
+        /**
+         * The language to speak, by name or code ({@code "Hindi"}, {@code "hi-IN"}). Not set: the
+         * provider's default.
+         */
         public Builder ttsLanguage(String ttsLanguage) {
             this.ttsLanguage = ttsLanguage;
             return this;
         }
 
+        /**
+         * The speech model, such as {@code "bulbul:v3"} or {@code "gpt-4o-mini-tts"}. Not set: the
+         * provider's default.
+         */
         public Builder ttsModel(String ttsModel) {
             this.ttsModel = ttsModel;
+            return this;
+        }
+
+        /**
+         * The voice to speak in, as the provider names it ({@code "anushka"}, {@code "alloy"},
+         * {@code "eve"}). Not set: the provider's default.
+         */
+        public Builder ttsVoice(String ttsVoice) {
+            this.ttsVoice = ttsVoice;
             return this;
         }
 

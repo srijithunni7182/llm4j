@@ -11,14 +11,13 @@ public class TextToSpeechResponse {
     private final String contentType; // e.g., "audio/wav", "audio/mp3"
 
     public TextToSpeechResponse(byte[] audioData, String contentType) {
-        this.audioData = Objects.requireNonNull(audioData, "Audio data cannot be null");
+        this.audioData = Objects.requireNonNull(audioData, "Audio data cannot be null").clone();
         this.contentType = contentType;
     }
 
+    /** The audio, as a copy: changing it does not change this response. */
     public byte[] getAudioData() {
-        return audioData; // Consider returning a copy if immutability is strict, but usually fine
-        // for
-        // perf
+        return audioData.clone();
     }
 
     public Optional<String> getContentType() {
