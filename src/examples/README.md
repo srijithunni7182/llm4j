@@ -20,6 +20,9 @@ The code around llm4j's A2A support that you provide: a transport, a channel, a 
 ### [tinker-robot](./tinker-robot/) 🤖
 A talking 3D robot (three.js) with an animated, lip-synced face. A `ReActAgent` on Grok senses the world through eight instruments (the ISS, weather, earthquakes, rocket launches, space news, Wikipedia, jokes, and the DeepWiki MCP server), remembers the conversation, and answers out loud through xAI's voice. It also records a one-minute radio bulletin. Runs with `./run.sh` and `XAI_API_KEY`.
 
+### [injection-weather](./injection-weather/) 🌦️
+A daily report on the prompt injection hidden in public feeds and new arXiv papers, and on which models obey it. A scheduled Loom workflow: Java tasks fetch feeds and PDFs (reading the text a person can't see) and screen them with fixed rules, a classifier labels what was found, two Grok reviewers read each flagged paper with and without its hidden prompt, and code scores the difference. Its [`FRAMEWORK_GAPS.md`](./injection-weather/FRAMEWORK_GAPS.md) logs where llm4j fell short while it was built. Runs with `./run.sh` and `XAI_API_KEY`.
+
 ### [gmail-mcp-app](./gmail-mcp-app/)
 Gmail integration using Model Context Protocol (MCP).
 

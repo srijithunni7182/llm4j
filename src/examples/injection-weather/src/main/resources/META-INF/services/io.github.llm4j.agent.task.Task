@@ -1,0 +1,6 @@
+io.github.llm4j.examples.injectionweather.FetchFeeds
+io.github.llm4j.examples.injectionweather.FetchPapers
+io.github.llm4j.examples.injectionweather.Screen
+io.github.llm4j.examples.injectionweather.ScorePaper
+io.github.llm4j.examples.injectionweather.ScorePost
+io.github.llm4j.examples.injectionweather.Publish

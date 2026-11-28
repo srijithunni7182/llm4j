@@ -95,7 +95,8 @@ final class ExtractorChecks {
         }
     }
 
-    private static Set<String> definedNames(WorkflowDef w, List<Statement> all) {
+    /** The names a workflow gives values to: its parameters and every variable a step sets. */
+    static Set<String> definedNames(WorkflowDef w, List<Statement> all) {
         Set<String> names = new java.util.LinkedHashSet<>(w.getParameters());
         for (Statement s : all) {
             String name = WorkflowLint.assignedName(s);

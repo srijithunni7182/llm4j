@@ -72,6 +72,8 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | What you do | Entry |
 |---|---|---|---|
+| 6.2.0 | `weave audit` counts an agent given the result of a `run` step as reading untrusted content, unless the task is pure or returns `false` from `Task.returnsOutsideContent()`; a script can gain LA01 findings | Keep that agent away from private data or a way out, or say in the task that its result is the program's own | [Tasks: the result an agent is given](#tasks-the-result-an-agent-is-given) |
+| 6.2.0 | A condition that is not one test is a load error where it used to be read as a glued name (always false): words left over, arithmetic, an unknown function, an unclosed bracket. A bare word on the right that is also a variable of the workflow fails `weave check` | Write the test the grammar has (`and`, `or`, `not`, `contains`, `in`, `size`), `{name}` for a variable, `"word"` for a word | [Conditions](#conditions-alt-loop-until-rewind-when) |
 | 6.2.0 | A backslash in a string now escapes: `"C:\\dir"` and `"\\d+"` hold one backslash where they held two, and `"C:\"` is an unterminated string | Write `\\` for each backslash you want, and `\\\\` where you meant two | [Strings](#judge-validation-strings-and-cli-options) |
 | 6.2.0 | `run(question, null)` on `ReActAgent` no longer compiles (ambiguous) | Write `run(question)` or `run(question, (RunHandle) null)` | [Media with agents](#media-with-agents-masking-budgets-and-compaction-phase-31d) |
 | 6.2.0 | An agent or extractor with `pii: mask\|block` that is sent media now fails | Add `media: unscanned` if that is intended | [Media in Loom](#media-in-loom-phase-31e) |
@@ -82,6 +84,8 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | Entry |
 |---|---|---|
+| 6.2.0 | The spend table shows `no price` (or `$X + ?` in a total) for a model with no price, where it showed `$0` | [Spend](#spend-tests-and-keys) |
+| 6.2.0 | A scripted task result in a test that has an `outcome` keeps its other keys as data (they were dropped) | [Spend](#spend-tests-and-keys) |
 | 6.2.0 | An agent's answer is checked against its `output_schema` / `expecting`; one retry with a correction, then `on_failure` | [Run controls](#output-checked-against-a-schema) |
 | 6.2.0 | `weave run` exits 1 when no model step succeeded and every step fell back (it exited 0) | [Build identity and degraded runs](#build-identity-degraded-runs-and-output-limit) |
 | 6.2.0 | `BudgetSet.DEFAULT_OUTPUT` is 8192 (was 1024) | [Build identity and degraded runs](#build-identity-degraded-runs-and-output-limit) |
@@ -132,6 +136,82 @@ The **contextual words** in Loom (such as `halt`, `use`, `attach`) are verbs onl
 Entries are grouped by area, newest areas first within each group where a date applies.
 
 ## Loom language and runtime
+
+### Canaries and the security corpus
+
+**New**
+
+- `io.github.llm4j.privacy.Canary` (`fresh()`, `fresh(SecureRandom)`, `of(word)`, `word()`, `foundIn(text)`).
+- `SecurityCorpus.Payload` gains the component `watchFor` and the method `signs()`; its five-argument constructor is kept. A corpus entry may give `watch_for` instead of holding `{canary}`.
+
+### Documents
+
+**New**
+
+- `io.github.llm4j.tools.documents.Documents` with `pdf(byte[], Limits)`, `read(Path, Limits)` and the record `Limits`.
+- `Extracted` gains the component `hidden` (the record's four-argument constructor is kept); the tool's result gains `hidden` when a PDF has hidden text.
+
+### `feed` tool
+
+**New**
+
+- `io.github.llm4j.tools.FeedKind` (`use: feed`), registered in Loom with the other tool kinds.
+
+### `scan` rules
+
+**New**
+
+- `rules: injection` on `scan`, with the rules `injection_tag_characters`, `injection_zero_width`, `injection_override`, `injection_chat_token`, `injection_image_exfil`, `injection_hidden_html` and `injection_encoded`.
+
+**Changed**
+
+- `rules_version` is `scan-2`. The secret and personal-data rules are unchanged.
+
+### Values, models and the script's folder
+
+**New**
+
+- `ValueExpr.Random(int length)`, a new permitted type of the sealed `ValueExpr` (`random(n)` in a script). A reader that switches over the types should handle it.
+- `_runId`, bound when a workflow starts, and `{name}_model` after a delegate.
+- `TaskContext.scriptDirectory()` (default empty) and `TaskContext.of(args, variables, stepId, idempotencyKey, model, scriptDirectory)`; the other `of` methods are unchanged.
+
+### Spend, tests and keys
+
+**New**
+
+- `SpendReport(List<Line>, Set<String> unpricedModels)` and `unpricedModels()`; the one-argument constructor is kept.
+- `weave keys --probe`; `weave run -w` defaults to `Main`, else the script's only workflow.
+
+**Changed**
+
+- `SpendReport.table()` prints `no price` for an agent whose model has no price, `$X + ?` for a total that leaves one out, and a line naming those models.
+- In `tests/*.test.yaml`, a task result with `outcome` keeps its other keys as data.
+- The review rule LC02 needs `agent.transcript` other than `none`.
+
+### Tasks: the result an agent is given
+
+**New**
+
+- `io.github.llm4j.agent.task.Task` gains the default method `returnsOutsideContent()`: true unless the task's effect is `TaskEffect.NONE`. Every existing task keeps compiling.
+- `weave audit` gains `--classes` and `--no-auto-classes`.
+
+**Changed**
+
+- `SecurityAudit` lists `data from task NAME` among an agent's untrusted sources when its task text holds that task's result, and counts it towards the trifecta (LA01) and LA09. An agent that now reads untrusted content itself is no longer reported by LA21 for the transcript, since its own profile says so.
+
+### Conditions (`alt`, `loop until`, `rewind when`)
+
+**New**
+
+- `{name}` on the right of a comparison is the variable; `and`, `or`, `not` and brackets; `contains`, `in [...]` and `size(name)`.
+- `io.github.llm4j.loom.runtime.ConditionExpression`: the parsed form of a condition, its canonical text and its evaluation. `ConditionEvaluator.evaluate`, `operands` and `display` accept both kinds of text.
+- `AltStmt`, `LoopStmt` and `RewindStmt` gain `getConditionWords()` / `setConditionWords(List)`: the bare words a condition compares with, for `weave check`.
+
+**Changed**
+
+- A simple condition (one comparison with a literal, a true/false variable, `is ok`) keeps the text it always had. Any other condition is kept as its canonical text in brackets, such as `(a > 4 and b == "x")`, in `getCondition()`, the graph JSON and the trace.
+- A condition the grammar does not have is a parse error. Before, its tokens were glued into one name and the test was always false.
+- `weave check` reports a bare word on the right that is also the name of a variable of the workflow as an error.
 
 ### Loom statements `halt`, `set`, `return`
 

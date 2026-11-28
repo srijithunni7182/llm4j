@@ -19,6 +19,14 @@ weave audit briefing.loom --format json --out audit.json
 weave audit briefing.loom --fail-on medium         # stricter gate for CI (high, medium, low, info or none)
 ```
 
+**Where untrusted content comes from.** An agent reads untrusted content when one of its tools reads the outside world
+(web, http, browser, an MCP server), when it has `grounding: web`, when it is sent attachments chosen at run time, when
+it serves an exposed workflow, when it receives the transcript after such an agent (LA21), and when its task text
+holds the result of a `run` step whose task returns outside content (`data from task FetchFeeds` in the table). A task
+returns outside content unless it is pure (`TaskEffect.NONE`) or says otherwise (`Task.returnsOutsideContent()`
+false, for a result that is only the program's own data). The audit sees a task's class when it is on the class path
+(`weave audit` adds the project's `target/classes`, or `--classes`); a task it cannot see counts as outside.
+
 An excerpt of a report on a script that gives one agent web search, a data folder and an email tool:
 
 ```text

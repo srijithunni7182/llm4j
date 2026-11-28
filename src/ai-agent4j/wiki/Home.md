@@ -27,6 +27,7 @@ calls tools, and the building blocks around them: memory, RAG, knowledge graphs,
 | **[🛠️ Custom Tools](Creating-Custom-Tools.md)** | Extend an agent with your own logic, including approvals. |
 | **[🛠️ Native Tool Calling](Native-Tool-Calling.md)** | Agents use Gemini and Claude's structured tool calls instead of parsing text, with the text protocol as the fallback. |
 | **[🔐 Secret Store](Secret-Store.md)** | Keep API keys in an encrypted file or in memory; providers and tools fetch them per request. You choose the path and the master key. |
+| **[🐤 Canaries](Canaries.md)** | A confidential word to give a model, and a check of whether its answer told it: how to see that a page or a prompt made a model leak. |
 | **[⚙️ Tasks](Creating-Tasks.md)** | Deterministic steps with no model: the code a workflow runs for the parts too important to leave to an LLM. |
 | **[🌐 OpenAPI Tool](OpenAPI-Tool.md)** | Turn any REST API's spec into a tool. |
 | **[🔗 MCP Integration](MCP-Integration.md)** | Use tools from any Model Context Protocol server. |

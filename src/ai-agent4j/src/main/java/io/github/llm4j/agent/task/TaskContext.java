@@ -45,6 +45,15 @@ public interface TaskContext {
                 "this step has no model: write model \"...\" on the run statement (in a test, pass a client to TaskContext.of)");
     }
 
+    /**
+     * The folder of the script this step belongs to, so a task given a relative path ({@code
+     * sources = "sources.json"}) reads it beside the script, as tools do, and not from wherever the
+     * program was started. Empty outside a script.
+     */
+    default java.util.Optional<java.nio.file.Path> scriptDirectory() {
+        return java.util.Optional.empty();
+    }
+
     /** An argument, or null when absent. */
     default Object arg(String name) {
         return args().get(name);
@@ -118,12 +127,27 @@ public interface TaskContext {
             String stepId,
             String idempotencyKey,
             LLMClient model) {
+        return of(args, variables, stepId, idempotencyKey, model, null);
+    }
+
+    /**
+     * A context that also knows the folder of the script the step belongs to ({@link
+     * #scriptDirectory()}); null for none.
+     */
+    static TaskContext of(
+            Map<String, ?> args,
+            Map<String, ?> variables,
+            String stepId,
+            String idempotencyKey,
+            LLMClient model,
+            java.nio.file.Path scriptDirectory) {
         return new SimpleTaskContext(
                 TaskValues.freezeMap(args),
                 TaskValues.freezeMap(variables),
                 stepId == null ? "" : stepId,
                 idempotencyKey == null ? "" : idempotencyKey,
-                model);
+                model,
+                scriptDirectory == null ? null : scriptDirectory.toAbsolutePath().normalize());
     }
 
     /** Converts a value for the typed accessors; {@link TaskNotPerformed} when it cannot be. */

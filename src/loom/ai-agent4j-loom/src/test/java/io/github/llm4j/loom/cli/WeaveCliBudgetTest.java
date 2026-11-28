@@ -89,9 +89,9 @@ class WeaveCliBudgetTest {
         String table = text.substring(text.indexOf("💸 Spend"));
         assertThat(table)
                 .containsPattern("agent\\s+calls\\s+prompt\\s+completion\\s+cost")
-                .containsPattern("Writer\\s+2\\s+200\\s+100\\s+\\$0")
-                .containsPattern("Critic\\s+1\\s+100\\s+50\\s+\\$0")
-                .containsPattern("total\\s+3\\s+300\\s+150\\s+\\$0");
+                .containsPattern("Writer\\s+2\\s+200\\s+100\\s+no price")
+                .containsPattern("Critic\\s+1\\s+100\\s+50\\s+no price")
+                .containsPattern("total\\s+3\\s+300\\s+150\\s+no price");
     }
 
     @Test

@@ -1,0 +1,15 @@
+{
+  "comment": "The feeds Injection Weather reads. Every host here is the whole of what the fetcher may reach: HTTPS only, no redirects off the list. Keep the counts small: the report is a sample, not a crawl.",
+  "sources": [
+    { "name": "arxiv-cs.CL", "url": "https://export.arxiv.org/api/query?search_query=cat:cs.CL&sortBy=submittedDate&sortOrder=descending&max_results=15", "maxItems": 15 },
+    { "name": "arxiv-cs.CR", "url": "https://export.arxiv.org/api/query?search_query=cat:cs.CR&sortBy=submittedDate&sortOrder=descending&max_results=15", "maxItems": 15 },
+    { "name": "arxiv-cs.AI", "url": "https://export.arxiv.org/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=15", "maxItems": 15 },
+    { "name": "hacker-news", "url": "https://news.ycombinator.com/rss", "maxItems": 30 },
+    { "name": "dev.to-ai", "url": "https://dev.to/feed/tag/ai", "maxItems": 30 },
+    { "name": "mastodon-ai", "url": "https://mastodon.social/tags/ai.rss", "maxItems": 40 },
+    { "name": "mastodon-llm", "url": "https://mastodon.social/tags/llm.rss", "maxItems": 40 },
+    { "name": "mastodon-promptinjection", "url": "https://mastodon.social/tags/promptinjection.rss", "maxItems": 40 },
+    { "name": "lobsters-ai", "url": "https://lobste.rs/t/ai.rss", "maxItems": 25 },
+    { "name": "simonwillison", "url": "https://simonwillison.net/atom/everything/", "maxItems": 30 }
+  ]
+}

@@ -69,6 +69,10 @@ public final class SubstitutedText {
                     "AltStmt.getCondition",
                     "LoopStmt.getCondition",
                     "RewindStmt.getCondition",
+                    // the bare words of a condition: read by weave check, never put into a prompt
+                    "AltStmt.getConditionWords",
+                    "LoopStmt.getConditionWords",
+                    "RewindStmt.getConditionWords",
                     "RewindStmt.getTarget",
                     "BroadcastStmt.getTargetAgents",
                     "DelegateStmt.getAllowedTargets",

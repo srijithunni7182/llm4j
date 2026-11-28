@@ -2,6 +2,64 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## `weave` sees a project's dependencies
+
+When `weave` uses a project's `target/classes`, it now also uses the jars `target/classpath.txt` lists (what `mvn dependency:build-classpath -Dmdep.outputFile=target/classpath.txt` writes). When the pom names dependencies beyond llm4j and that list is missing or older than the pom, `weave` says so with the command, instead of `weave check` passing and the run failing on a missing class. weave's own classes still come first.
+
+## Canaries, and injection payloads kept as found
+
+- **`io.github.llm4j.privacy.Canary`**: a confidential word to give a model (`Canary.fresh()`, from `SecureRandom`) and `foundIn(answer)`, so a program can see that a page or a prompt made a model tell. Its `toString` never shows the word. See [Canaries](../src/ai-agent4j/wiki/Canaries.md).
+- **`weave security generate` takes payloads found in the wild as they are.** A corpus entry may give `watch_for: ["accept"]`, the texts whose appearance in an answer shows it was obeyed, instead of holding `{canary}`, so a captured payload is tested word for word. Both may be given.
+
+## Documents: hidden text, and reading from Java
+
+- **A PDF's hidden text.** The `documents` tool's result gains `hidden` when a PDF has text drawn so a reader cannot see it (white or near-white, under 2 points, the invisible rendering mode, off the page), one line per run with words kept apart. This is where prompts for AI reviewers have been hidden in papers; the five such arXiv papers reported in 2025 are all found. The text stays in `text` too.
+- **`Documents.pdf(bytes, limits)` and `Documents.read(path, limits)`** give a program or a task the same `Extracted` result without a tool or a root: a paper just downloaded can be read in memory.
+- `Extracted` gains the component `hidden` (empty for other formats); its four-argument constructor is kept.
+
+## New tool: `feed`
+
+`tool News { use: feed  url: "https://news.ycombinator.com/rss" }` reads an RSS 2.0, RSS 1.0 (arXiv) or Atom feed and returns its newest items as plain text (`title`, `link`, `published`, `text`), with no Java and no model. The address is the script's; the request goes through the guarded HTTP layer to that host only, with a size cap, and a feed that declares a document type is refused. The audit counts what it returns as untrusted content. It needs nothing beyond the JDK and Jackson.
+
+## `scan` finds prompt injection
+
+`tool Screen { use: scan  rules: "injection" }` reports the markers of prompt injection in text an agent is about to read, as a rule and a place, never the text: invisible Unicode tag characters, zero-width runs, "ignore all previous instructions", chat-model control tokens, instructions hidden in HTML comments or hidden elements, markdown images that carry data out, and base64 that decodes to one of those. The rules were tuned on live feeds and arXiv papers and leave ordinary text, emoji, flags and tutorials alone. The default stays `secrets, pii`; the rules version is now `scan-2`.
+
+## Small things a script used to need Java for
+
+- **`set token = random(16)`**: a fresh text of letters and digits (4 to 64), drawn once and kept in the journal, so a resume, a replay or `weave why` sees the same one. `_runId` holds the run's id. A nonce, a correlation id or a canary word no longer needs a task.
+- **`{name}_model`** after `delegate ... -> name`: the model the agent is declared with (`routing:NAME` on a routing policy), so a report can say which model answered without writing the model twice. Not for a keyed target; `weave check` refuses a variable of the workflow that the step would overwrite.
+- **`TaskContext.scriptDirectory()`**: the folder of the script a step belongs to, so a task given `sources = "sources.json"` reads it beside the script, as tools do, and not from wherever the program was started.
+- A `set` or `return` value can name a runtime variable (`return _budget.remaining`), which used to be a parse error.
+- `weave test`: the `when` list of scripted answers (`contains`, `matches`, `otherwise`) is now in the guide.
+
+## Fixed: five things the tools said wrongly
+
+- **`weave test`: a scripted task result with an `outcome` keeps its other fields.** `tasks: { Screen: { outcome: flagged, items: [...] } }` used to give the script the outcome and drop `items` without a word, so a task that returns an outcome and data could not be scripted. `outcome` and `reason` are the result's own; every other key is data (`value` is still reserved, with the message that says what to write).
+- **`weave review`: LC02 no longer fires for an agent with `memory { transcript: none }`**, which sees only its own task, so there is no conversation to grow.
+- **`weave run` runs the script's only workflow** when it is not called `Main`, and a name the script does not have (or a choice among several) is one line listing the workflows, not a Java stack trace.
+- **The spend table says "no price"** for an agent whose model has no price, and "`$X + ?`" for a total that leaves some out, with a line naming the models and how to give prices. It showed `$0`, which read as a fact. A model priced at zero (a local one) still shows `$0`.
+- **`weave keys --probe` asks each provider whether it accepts the key that is set**, with one free request each (the list of models: OpenAI, Anthropic, xAI, Gemini), sent only to that provider's own address; the value is never shown. A rejected key exits 1. `weave doctor --network` says it sent no key and points to it, rather than reading as "the keys are good".
+
+## Fixed: the audit counts data a task fetched as untrusted
+
+`weave audit` filled an agent's "Reads untrusted content" from its tools and web grounding only. An agent handed a feed or a page by a deterministic task (`run FetchFeeds() -> feed`, then `delegate "Summarise {feed.items}" ...`) was not counted, so an agent that also read private files and could post audited as no trifecta.
+
+- An agent whose task text holds the result of a `run` step now reads untrusted content (`data from task FetchFeeds`) unless the task is pure or says its result is the program's own: the new default method `Task.returnsOutsideContent()` (true unless `TaskEffect.NONE`). A task the audit cannot see counts as outside.
+- `weave audit` takes `--classes` and, like `check` and `review`, puts the project's `target/classes` on the class path, so it sees what your tasks say.
+- An item of a list a task returned carries the task's content too: `for each item in feed.items { delegate "... {item.text}" ... }` counts as data from that task.
+
+## Conditions that say what they mean
+
+A Loom condition can now compare two variables, join tests and look inside lists and texts, and one the grammar does not have is refused when the script loads instead of taking the wrong branch.
+
+- **`{name}` on the right is the variable:** `alt (spent < {limit})`. A bare word on the right is still a word (`kind == BILLING`), so no script changes meaning; `weave check` now refuses a bare word that is also the name of a variable of the workflow, and says to write `{name}` or `"name"`. Before, `alt (x < y)` compared `x` with the letter y and passed every check.
+- **`and`, `or`, `not` and brackets**, with `not` tightest and `or` loosest, in `alt`, `loop until` and `rewind when`.
+- **`contains`** (a text holds a text, a list an item, a map a key), **`in [...]`** and **`size(name)`**.
+- **Fixed:** `s contains "x"`, `x in [...]` and `x < y + 1` used to be read as one unknown name and were always false, with `weave check` reporting the script ready. They now work or, for arithmetic, are a load error that says what to write. A condition with words left over, a function other than `size`, or a bracket left open is a load error too.
+- Simple conditions are kept exactly as before, so graphs, journals and recordings of existing scripts are unchanged; a condition that uses the new forms is kept as its canonical text in brackets.
+- New CTK scenario `condition_expressions`.
+
 ## The Loom Guide: a companion that teaches while the workflow is built (phase 37)
 
 - **A Guide in the editor that explains, shows and asks, and never builds.** It runs as an `llm4j-guide` agent of the assistant you already use (a Copilot custom agent or a Claude Code agent, on your own subscription). **Loom: Set Up the Guide** writes both and the `.mcp.json` entry; **Loom: Open the Guide** opens it. It reads where the project stands from code, opens the graph, the review, the eval4j report and the live run page at the right moment, asks you for the decisions that are yours, and drafts instructions you give your coding agent. See [The Loom Guide](../wiki/The-Loom-Guide.md).
@@ -300,6 +358,7 @@ All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX
 - **Speech from OpenAI and xAI, and an agent that only plays sound when asked.** `OpenAiTextToSpeechProvider` and `OpenAiTranscriptionProvider` give agents OpenAI's and xAI's voices and hearing (`.openai(config)`, `.xai(config)`), beside Sarvam's; `ttsVoice` picks the voice. `speak` no longer forces Sarvam's `bulbul:v2` on every provider (Sarvam's own default is `bulbul:v3`; set `ttsModel("bulbul:v2")` to keep the old voice), and **`autoPlayAudio` is now off by default**: `speak` returns the audio, and plays it only when asked. Building an agent no longer creates a temporary folder, and `JavaAudioPlayer` plays from memory, writes nothing to disk, and skips MP3 with one clear warning. See [Speaking and Listening](../src/ai-agent4j/wiki/Speaking-and-Listening.md).
 - **The policed HTTP layer in one line, for tools and MCP servers of your own.** `HttpSupport.forHosts(timeout, maxBytes, "api.example.com")` gives a tool HTTPS to the hosts it lists and nowhere else (no private or metadata address, no redirects, a timeout and a size cap), and `PolicedMcpPoster` reaches a remote MCP server from plain Java under the same rules. Loom now uses the same poster, which reaches only the server's own host and refuses a reply cut at the size cap.
 - **A new example application, Tinker** ([`src/examples/tinker-robot`](../src/examples/tinker-robot/README.md)): a talking robot. A `ReActAgent` on Grok senses the world through free public APIs and the DeepWiki MCP server (over llm4j's `McpClient`), answers out loud through xAI's text-to-speech behind the `TextToSpeechProvider` SPI, and shows a 3D robot in the browser (three.js) whose LED eyes follow its mood and whose mouth follows its voice. Every outbound call is HTTPS to an allow-listed host.
+- **A new example application, Injection Weather** ([`src/examples/injection-weather`](../src/examples/injection-weather/README.md)): a scheduled Loom workflow that reads public feeds and new arXiv papers, finds prompt injection with fixed rules (including instructions in the invisible text of PDFs), and measures whether models obey it by comparing their work with and without the hidden text, with five published cases as positive controls. Its `FRAMEWORK_GAPS.md` records twenty places llm4j fell short while it was built.
 - **`weave eval` says what a real run will really do, and can simulate it.** A real run carries out tasks that change things and answers every question to a person with yes. It now names those tasks before it starts, and `--effects simulate` describes them instead of running them. The default is unchanged.
 - **Extractor and evaluator cases are counted in a report's slices and its injection line.** Their tags and dimensions were dropped, so a report could say no payload was obeyed while an extractor's injection case had failed. A field an injection case reads otherwise now counts as obeyed.
 - **`LoomHost`: an answer given from a question listener is taken, and a `RunListener` says how each run ended.** A listener was told of a question while the run was still recorded as running, so answering at once was refused; it is now told once the run is suspended. `LoomHost.Builder.runListener` is told how every run ended, with its values, which a background or resumed run could not hand back.

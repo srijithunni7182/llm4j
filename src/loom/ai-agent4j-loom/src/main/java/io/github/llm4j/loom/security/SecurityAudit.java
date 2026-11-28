@@ -248,6 +248,8 @@ public final class SecurityAudit {
         if (runTimeMedia > 0) untrusted.add("attachments chosen at run time");
         // whoever may call an exposed workflow writes what its agents read
         if (exposedBy != null) untrusted.add("exposed workflow input (" + String.join(", ", exposedBy) + ")");
+        // a task that fetched something hands the agent text from outside, as a tool would
+        for (String task : TaskData.outsideTasksGivenTo(script, a.getName())) untrusted.add("data from task " + task);
         String pii = a.getGuard() == null ? null : a.getGuard().getPii();
         AgentProfile profile =
                 new AgentProfile(

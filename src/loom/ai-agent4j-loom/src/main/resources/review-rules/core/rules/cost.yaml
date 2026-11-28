@@ -41,6 +41,7 @@
           - { field: inForEach, is: true }
       - { field: agent.hasContext, is: false }
       - { field: agent.hasMemoryLimit, is: false }
+      - { field: agent.transcript, isNot: "none" }
   title: "{label} repeats with nothing bounding the conversation, so each round re-sends everything said so far"
   why: "Loom keeps one transcript of every task and answer in the run and puts all of it in front of the next agent. In a loop or for each it grows each round, so the cost of the rounds is not linear: ten rounds cost far more than ten times one."
   fixHint: "Bound the transcript: give the agent memory { max_tokens: ... } or a context block."
@@ -49,11 +50,12 @@
     Measured against real providers while building this review: a loop of three rounds cost about
     twice what three independent calls cost, because round three carries rounds one and two. The
     shared transcript stops growing only where an agent sets memory { max_tokens } or has a
-    context block. Bounding the loop with max limits the number of rounds; this rule is about
-    what each round costs.
+    context block, and does not reach an agent with memory { transcript: none }, which sees only
+    its own task. Bounding the loop with max limits the number of rounds; this rule is about what
+    each round costs.
   examples:
     fires: [ examples/lc02-fires.loom, examples/lc02-fires-no-tools.loom ]
-    quiet: [ examples/lc02-quiet-context.loom, examples/lc02-quiet-memory.loom, examples/lc02-quiet-no-loop.loom ]
+    quiet: [ examples/lc02-quiet-context.loom, examples/lc02-quiet-memory.loom, examples/lc02-quiet-no-loop.loom, examples/lc02-quiet-transcript-none.loom ]
 
 - id: LC03
   lens: cost

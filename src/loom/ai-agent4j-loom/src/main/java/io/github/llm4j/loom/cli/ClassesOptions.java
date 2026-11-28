@@ -29,8 +29,14 @@ final class ClassesOptions {
     boolean apply(Path script, WeaveEnv env) {
         try {
             List<Path> used = ProjectClasses.use(script, classes, !noAuto);
-            if (!used.isEmpty() && (classes == null || classes.isEmpty()))
-                env.err().println("note: using the project's classes from " + used.get(0) + " (--no-auto-classes turns this off)");
+            if (!used.isEmpty() && (classes == null || classes.isEmpty())) {
+                env.err().println("note: using the project's classes from " + used.get(0)
+                        + (used.size() > 1 ? " and " + (used.size() - 1) + " jars from " + io.github.llm4j.loom.init.ProjectClasses.CLASSPATH_FILE : "")
+                        + " (--no-auto-classes turns this off)");
+                if (io.github.llm4j.loom.init.ProjectClasses.dependenciesUnseen(script))
+                    env.err().println("note: the project's pom names dependencies weave does not see, so a task that needs one fails only when it runs; "
+                            + io.github.llm4j.loom.init.ProjectClasses.CLASSPATH_COMMAND + " lists them for weave");
+            }
             return true;
         } catch (IllegalArgumentException e) {
             env.err().println("Error: " + e.getMessage());

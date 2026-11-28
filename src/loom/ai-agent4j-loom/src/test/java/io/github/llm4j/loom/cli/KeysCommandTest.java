@@ -31,6 +31,9 @@ class KeysCommandTest {
     private final ByteArrayOutputStream out = new ByteArrayOutputStream();
     private final Map<String, String> vars = new HashMap<>();
 
+    /** The probe the next call uses; null for none given. */
+    private KeyProbe prober;
+
     private int keys(String... args) {
         WeaveEnv env =
                 new WeaveEnv(
@@ -46,6 +49,7 @@ class KeysCommandTest {
                         null);
         KeysCommand c = new KeysCommand();
         new picocli.CommandLine(c).parseArgs(args);
+        c.prober = prober;
         return KeysCommand.keys(c, env);
     }
 
@@ -236,5 +240,75 @@ class KeysCommandTest {
                 .contains("Gate/gpt-4.1-mini").contains("GATEWAY_KEY")
                 .contains("jev-latest").contains("JEV_API_KEY")
                 .doesNotContain("unknown model");
+    }
+
+    // ---- --probe (FRAMEWORK_GAPS G8): a key that is set but refused is not "ready"
+
+    private final java.util.List<String> asked = new java.util.ArrayList<>();
+
+    private static io.github.llm4j.secret.SecretRef key(String value) {
+        return io.github.llm4j.secret.SecretRef.of(io.github.llm4j.secret.EnvSecretStore.of(java.util.Map.of("K", value)), "K");
+    }
+
+    private KeyProbe answering(int status) {
+        return new KeyProbe((url, headers) -> {
+            asked.add(url + " " + headers.keySet());
+            return status;
+        });
+    }
+
+    @Test
+    void probeSaysWhenTheProviderRejectsAKeyThatIsSetAndExitsOne() {
+        vars.put("ANTHROPIC_API_KEY", FAKE_KEY);
+        prober = answering(401);
+
+        int code = keys("--model", "claude-haiku-4-5", "--probe");
+
+        assertThat(code).isEqualTo(1);
+        assertThat(said()).contains("ANTHROPIC_API_KEY").contains("REJECTED by api.anthropic.com (401)").doesNotContain(FAKE_KEY);
+        assertThat(asked).containsExactly("https://api.anthropic.com/v1/models [anthropic-version, x-api-key]");
+    }
+
+    @Test
+    void probeSaysWhenTheProviderAcceptsTheKey() {
+        vars.put("XAI_API_KEY", FAKE_KEY);
+        prober = answering(200);
+
+        assertThat(keys("--model", "xai/grok-4", "--probe")).isZero();
+        assertThat(said()).contains("accepted by api.x.ai").doesNotContain(FAKE_KEY);
+    }
+
+    @Test
+    void withoutProbeNothingIsSent() {
+        vars.put("XAI_API_KEY", FAKE_KEY);
+        prober = answering(401);
+
+        assertThat(keys("--model", "xai/grok-4")).isZero();
+        assertThat(asked).isEmpty();
+    }
+
+    @Test
+    void anUnreachableOrOddAnswerIsSaidButIsNotARejection() {
+        KeyProbe down = new KeyProbe((url, headers) -> {
+            throw new java.io.IOException("refused");
+        });
+        assertThat(down.probe("OPENAI_API_KEY", key(FAKE_KEY)).verdict()).isEqualTo(KeyProbe.Verdict.UNREACHABLE);
+        assertThat(answering(500).probe("OPENAI_API_KEY", key(FAKE_KEY)).words()).contains("answered 500");
+        asked.clear();
+        assertThat(answering(200).probe("PERPLEXITY_API_KEY", key(FAKE_KEY)).verdict()).isEqualTo(KeyProbe.Verdict.NOT_PROBED);
+        assertThat(answering(200).probe("OPENAI_API_KEY", key(" ")).verdict()).isEqualTo(KeyProbe.Verdict.NOT_PROBED);
+        assertThat(asked).as("a key that is not probed is sent nowhere").isEmpty();
+    }
+
+    @Test
+    void aKeyIsSentOnlyToItsOwnProvidersFixedAddressAndInItsHeader() {
+        java.util.Map<String, String> sent = new java.util.HashMap<>();
+        new KeyProbe((url, headers) -> {
+            sent.putAll(headers);
+            sent.put("url", url);
+            return 200;
+        }).probe("OPENAI_API_KEY", key(FAKE_KEY));
+
+        assertThat(sent).containsEntry("url", "https://api.openai.com/v1/models").containsEntry("Authorization", "Bearer " + FAKE_KEY);
     }
 }

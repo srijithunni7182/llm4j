@@ -69,6 +69,15 @@ final class KeysCommand implements Callable<Integer> {
     @Option(names = "--model", paramLabel = "<name>", description = "A model you mean to use, e.g. gpt-4.1-mini (repeatable).")
     List<String> models = new ArrayList<>();
 
+    @Option(
+            names = "--probe",
+            description =
+                    "Also ask each provider, with one free request (its list of models), whether it accepts the key that is set in the environment. Never shows a key's value. Exit 1 when one is rejected.")
+    boolean probe;
+
+    /** How keys are probed; replaced in tests. */
+    KeyProbe prober = null;
+
     @Mixin SecretOptions secrets = new SecretOptions();
 
     @Mixin EnvFileOptions envFile = new EnvFileOptions();
@@ -132,7 +141,33 @@ final class KeysCommand implements Callable<Integer> {
             }
         }
         if (!missing.isEmpty()) instructions(env, missing, c);
-        return missing.isEmpty() && !unknown ? 0 : 1;
+        boolean rejected = c.probe && !probe(c, env, wanted, loaded);
+        return missing.isEmpty() && !unknown && !rejected ? 0 : 1;
+    }
+
+    /** Asks each provider about the keys set in the environment; false when one was rejected. */
+    private static boolean probe(KeysCommand c, WeaveEnv env, Set<String> wanted, LoomScript loaded) {
+        KeyProbe prober = c.prober != null ? c.prober : KeyProbe.system();
+        Set<String> names = new LinkedHashSet<>();
+        for (String model : wanted) {
+            try {
+                keyOf(model, loaded).filter(n -> n.source().readsEnvironment()).ifPresent(n -> names.add(n.name()));
+            } catch (IllegalArgumentException unknownModel) {
+                // said in the table above
+            }
+        }
+        if (names.isEmpty()) return true;
+        env.out().println();
+        env.out().println("What each provider says of the key (one free request each; values never shown):");
+        boolean ok = true;
+        for (String name : names) {
+            io.github.llm4j.secret.SecretRef key =
+                    io.github.llm4j.secret.SecretRef.of(io.github.llm4j.secret.EnvSecretStore.of(env.env()), name);
+            KeyProbe.Answer a = prober.probe(name, key);
+            env.out().printf("  %-24s %s%n", name, a.words());
+            if (a.verdict() == KeyProbe.Verdict.REJECTED) ok = false;
+        }
+        return ok;
     }
 
     private static String where(Source source) {

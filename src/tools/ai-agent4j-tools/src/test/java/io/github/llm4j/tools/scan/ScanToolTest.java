@@ -116,7 +116,7 @@ class ScanToolTest {
     void cleanTextFindsNothingAndSaysItIsANet() throws Exception {
         JsonNode r = call("text", "Quarterly revenue grew by 4% in the north region.");
         assertThat(r.get("count").asInt()).isZero();
-        assertThat(r.get("rules_version").asText()).isEqualTo("scan-1");
+        assertThat(r.get("rules_version").asText()).isEqualTo("scan-2");
         assertThat(r.get("note").asText()).contains("nothing the rules know");
     }
 

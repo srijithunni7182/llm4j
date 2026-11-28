@@ -66,16 +66,23 @@ final class ScriptedTasks {
                 }
                 if (chosen.isObject() && chosen.has("error"))
                     throw (Exception) Failures.tool(chosen.get("error").asText(), name, call);
-                if (chosen.isObject() && chosen.has("outcome")) {
-                    TaskResult r = TaskResult.outcome(chosen.get("outcome").asText());
-                    return chosen.has("reason") ? r.reason(chosen.get("reason").asText()) : r;
-                }
                 if (chosen.isObject()) {
+                    // outcome and reason are the result's own; every other key is data, as a real
+                    // task's result can carry both
                     Map<String, Object> data = new LinkedHashMap<>();
                     chosen.fields()
-                            .forEachRemaining(e -> data.put(e.getKey(), plain(e.getValue())));
+                            .forEachRemaining(
+                                    e -> {
+                                        if (!e.getKey().equals("outcome") && !e.getKey().equals("reason"))
+                                            data.put(e.getKey(), plain(e.getValue()));
+                                    });
                     try {
-                        return TaskResult.ok(data);
+                        TaskResult r =
+                                chosen.has("outcome")
+                                        ? TaskResult.outcome(chosen.get("outcome").asText())
+                                        : TaskResult.ok();
+                        if (chosen.has("reason")) r = r.reason(chosen.get("reason").asText());
+                        return r.withAll(data);
                     } catch (IllegalArgumentException e) {
                         // a reserved key: say what to write instead (the registry of known mistakes)
                         String message =

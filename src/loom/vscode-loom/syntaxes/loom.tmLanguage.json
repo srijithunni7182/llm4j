@@ -77,7 +77,7 @@
     },
     "operators": {
       "name": "keyword.operator.loom",
-      "match": "(->|==|!=|<=|>=|=)"
+      "match": "(->|==|!=|<=|>=|=)|\\b(and|or|not|contains|size)\\b"
     },
     "punctuation": {
       "patterns": [

@@ -122,7 +122,11 @@ final class BudgetCoordinator {
 
     /** What the run has spent so far: totals, per agent and per step. */
     SpendReport spend() {
-        return new SpendReport(List.copyOf(spendLines));
+        List<SpendReport.Line> lines = List.copyOf(spendLines);
+        java.util.Set<String> unpriced = new java.util.TreeSet<>();
+        for (SpendReport.Line l : lines)
+            if (l.model() != null && (priceTable == null || priceTable.price(l.model()).isEmpty())) unpriced.add(l.model());
+        return new SpendReport(lines, unpriced);
     }
 
     /**

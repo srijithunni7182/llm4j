@@ -3081,6 +3081,8 @@ public class HarnessExecutor implements LoomEngine {
                                                 "Workflow not found: " + workflowName));
 
         log.info("Starting workflow: " + workflowName);
+        // the run's own id, for a correlation id or a file name; the session's when the host gave none
+        bindSystem("_runId", runId != null ? runId : sessionId);
         if (budgets.budgeting()) {
             budgets.restoreSpend();
             bindSystem("_budget", budgets.view());
@@ -3253,6 +3255,11 @@ public class HarnessExecutor implements LoomEngine {
      * keeps the type of what it names.
      */
     Object valueOf(io.github.llm4j.loom.ast.ValueExpr value, String where) {
+        return valueOf(value, where, where);
+    }
+
+    /** As {@link #valueOf(io.github.llm4j.loom.ast.ValueExpr, String)}; {@code path} names a random(n) uniquely in the journal. */
+    private Object valueOf(io.github.llm4j.loom.ast.ValueExpr value, String where, String path) {
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Text t)
             return resolvePayload(t.text());
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Num n) {
@@ -3261,6 +3268,7 @@ public class HarnessExecutor implements LoomEngine {
                     : (Object) Double.parseDouble(n.literal());
         }
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Bool b) return b.value();
+        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Random r) return random(r.length(), path);
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Ref r) {
             Object found = ConditionEvaluator.resolvePath(r.path(), view());
             touch(r.path());
@@ -3277,9 +3285,27 @@ public class HarnessExecutor implements LoomEngine {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, io.github.llm4j.loom.ast.ValueExpr> f :
                 ((io.github.llm4j.loom.ast.ValueExpr.Obj) value).fields().entrySet()) {
-            out.put(f.getKey(), valueOf(f.getValue(), where));
+            // every random(n) is kept under its own path, nested objects included
+            out.put(f.getKey(), valueOf(f.getValue(), where, path + "." + f.getKey()));
         }
         return out;
+    }
+
+    private static final String RANDOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    /**
+     * {@code random(n)}: drawn once per step and kept in the journal, so a resume, a replay, a
+     * rewind's re-run or {@code weave why} sees the same text.
+     */
+    private String random(int length, String where) {
+        String key = step.get() + "#random:" + where;
+        var recorded = journal.get(key).filter(e -> "random".equals(e.kind()));
+        if (recorded.isPresent()) return String.valueOf(recorded.get().value());
+        StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) sb.append(RANDOM_ALPHABET.charAt(RANDOM.nextInt(RANDOM_ALPHABET.length())));
+        journal.put(key, new RunJournal.Entry("random", sb.toString()));
+        return sb.toString();
     }
 
     private final ProgressLog progressLog = new ProgressLog();

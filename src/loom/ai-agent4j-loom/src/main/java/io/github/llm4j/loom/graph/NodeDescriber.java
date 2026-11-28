@@ -441,6 +441,7 @@ final class NodeDescriber {
         }
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Text t) return "\"" + t.text() + "\"";
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Num n) return n.literal();
+        if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Random r) return "random(" + r.length() + ")";
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Bool b) return String.valueOf(b.value());
         if (value instanceof io.github.llm4j.loom.ast.ValueExpr.Ref r) return r.path();
         io.github.llm4j.loom.ast.ValueExpr.Obj o = (io.github.llm4j.loom.ast.ValueExpr.Obj) value;

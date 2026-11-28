@@ -70,8 +70,8 @@ public class WeaveCLI implements Callable<Integer> {
 
         @Option(
                 names = {"-w", "--workflow"},
-                description = "The name of the workflow to run.",
-                defaultValue = "Main")
+                description =
+                        "The name of the workflow to run. Default: Main, or the script's only workflow.")
         private String workflowName;
 
         @Option(
@@ -203,11 +203,16 @@ public class WeaveCLI implements Callable<Integer> {
             if (observed.failed()) return 2;
             env = observed.env();
             ReviewNotice.start(scriptFile, env, reviewNotice);
+            String chosen = WorkflowChoice.choose(scriptFile.toPath(), workflowName, env);
+            if (chosen == null) {
+                observed.finish();
+                return 2;
+            }
             try {
                 return run(
                         scriptFile,
                         lootFile,
-                        workflowName,
+                        chosen,
                         inputs,
                         maxTokens,
                         maxCalls,

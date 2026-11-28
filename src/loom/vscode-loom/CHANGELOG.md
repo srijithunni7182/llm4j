@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.0
+
+- **The `feed` tool** is in the hover help of `use`.
+- **Conditions.** `and`, `or`, `not`, `contains` and `size` are highlighted as operators, for the new condition forms of Loom 6.2.0.
+
 ## 1.11.0
 
 - **The Loom Guide (phase 37).** A companion that explains, shows and asks while your coding agent builds the workflow, and never edits a file. It runs as an `llm4j-guide` agent of the assistant you already use: **Loom: Set Up the Guide** writes a Copilot custom agent (`.github/agents/llm4j-guide.agent.md`), a Claude Code agent (`.claude/agents/llm4j-guide.md`) and the `llm4j-guide` server in `.mcp.json` (other servers and any file you changed are left alone); **Loom: Open the Guide** opens it in Copilot Chat or in a terminal running `claude --agent llm4j-guide`. Its tools come from `weave guide-mcp`, which the extension also registers with the editor: it reads where the project stands, and asks the editor to open the graph, the review, the eval4j report, a file, a capped observed run, a terminal where you type a key with no echo, or an instruction you put in your agent's chat yourself. There is no network between them: requests and answers are files in `.loom/guide`.

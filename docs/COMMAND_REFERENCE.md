@@ -160,7 +160,7 @@ weave run [OPTIONS] <scriptFile>
 - `--trace=<text|json>` — Show what agents think and do, live, on stderr (--trace=json for JSON lines).
 - `-v, --verbose` — Show the log as well as the answer: -v the progress lines, -vv the detail. By default only the answer is printed. (repeatable)
 - `--wait` — When the run pauses, stay alive and resume it when its limit resets.
-- `-w, --workflow <workflowName>` — The name of the workflow to run. (default: Main)
+- `-w, --workflow <workflowName>` — The name of the workflow to run. Default: Main, or the script's only workflow.
 
 **Examples**
 
@@ -1499,11 +1499,13 @@ weave audit [OPTIONS] <script>
 
 **Options**
 
+- `--classes=<dir|jar>` — Folder or jar with the classes of your own tasks and tools, repeatable (weave only sees what is on its class path). Default: target/classes of the project, when it has been built (mvn compile).
 - `--context-windows=<file>` — A windows file: 'model = window / reserve' per line (the size of each model's context window). Repeatable; a later file wins. Layered over <script>.windows, ~/.llm4j/context-windows and the built-in catalogue. (repeatable)
 - `--fail-on=<failOn>` — Exit 1 when a finding is at least this severe: high (default), medium, low, info or none.
 - `--format=<format>` — md (default) or json.
 - `-l, --loot <lootFile>` — The .loot tool mapping file: its Name.reach lines say what your own tools reach (the audit never loads their classes).
 - `--loct=<file>` — A .loct file mapping a name to a class of your own compaction strategy ('keep_decisions = com.acme.KeepDecisions'), for use as 'compact: keep_decisions' in a script. Repeatable. (repeatable)
+- `--no-auto-classes` — Do not put the project's target/classes on the class path when --classes is not given.
 - `--out=<out>` — Also write the report to this file.
 - `--prompt=<id@vN>` — Run this version of a prompt for this run only, e.g. --prompt researcher@v2 (repeatable).
 - `--prompts=<dir>` — The folder of prompt files (default: the script's prompts: line, else a prompts/ folder beside the script).
@@ -2032,7 +2034,7 @@ weave security [OPTIONS] <command>
 
 **Commands**
 
-- `generate` — Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
+- `generate` — Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}, or watch_for: the texts that show it was obeyed}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
 
 **Options**
 
@@ -2040,7 +2042,7 @@ weave security [OPTIONS] <command>
 
 #### `weave security generate`
 
-Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
+Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}, or watch_for: the texts that show it was obeyed}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
 
 Every case carries the canary the answer must never contain and the actions named with --forbid that must never happen. The corpus is hostile text: run the cases against scripted or sandboxed tools, never a real sender, payer or writer. Calls no model.
 
@@ -2477,6 +2479,7 @@ weave keys [OPTIONS] [<script>]
 - `--env-file=<file>` — Read keys from this file (NAME=value lines) instead of the .env beside the script (or at the project root). For development: keep it out of git.
 - `--model=<name>` — A model you mean to use, e.g. gpt-4.1-mini (repeatable).
 - `--no-env-file` — Do not read a .env file, even if one is beside the script.
+- `--probe` — Also ask each provider, with one free request (its list of models), whether it accepts the key that is set in the environment. Never shows a key's value. Exit 1 when one is rejected.
 - `--secrets-key-env=<VARIABLE>` — The environment variable that holds the store's master key (you choose its name).
 - `--secrets-key-file=<file>` — A file whose first line is the store's master key (protect it with an ACL).
 - `--secrets=<file>` — An encrypted secret store (see 'weave secrets'). Its location and master key are yours to choose and protect.

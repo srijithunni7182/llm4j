@@ -1,0 +1,11 @@
+# How loom-inspect watches weather.loom. The script says what happens; this file says what counts as trouble.
+# Check it without running anything:  weave observe rules weather.loom
+
+# Each reviewer is called once per excerpt, with and without its hidden prompt: the same call twice in a row is the
+# design, not a loop. A third identical call is one.
+FastReviewer { same_action: 3 times }
+DeepReviewer { same_action: 3 times }
+Reader { same_action: 3 times }
+
+# Feeds go down. One failing source is normal; three failures of the guarded HTTP layer in ten minutes is not.
+* { access_denied: 3 in 600s }

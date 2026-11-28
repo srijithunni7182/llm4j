@@ -49,10 +49,14 @@ final class AuditCommand implements Callable<Integer> {
 
     @picocli.CommandLine.Mixin ContextOptions contextOptions = new ContextOptions();
 
+    /** Puts the project's task classes on the class path, so a task can say its result is the program's own. */
+    @picocli.CommandLine.Mixin ClassesOptions classesOptions = new ClassesOptions();
+
     @Override
     public Integer call() {
         WeaveEnv env = promptOptions.apply(WeaveEnv.system());
         if (env != null && !contextOptions.apply(script.toPath(), env)) return 2;
+        if (env != null && !classesOptions.apply(script.toPath(), env)) return 2;
         return env == null ? 2 : audit(this, env);
     }
 

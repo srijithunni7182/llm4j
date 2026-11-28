@@ -61,6 +61,21 @@ public class RewindStmt implements Statement {
         return condition;
     }
 
+    private java.util.List<String> conditionWords = java.util.List.of();
+
+    /**
+     * The bare words written where a value goes in the condition ({@code kind == BILLING}): texts,
+     * which {@code weave check} compares with the names of variables in scope.
+     */
+    public java.util.List<String> getConditionWords() {
+        return conditionWords;
+    }
+
+    /** Sets the bare words of the condition, as the parser read them. */
+    public void setConditionWords(java.util.List<String> words) {
+        this.conditionWords = java.util.List.copyOf(words);
+    }
+
     public int getAtMost() {
         return atMost;
     }

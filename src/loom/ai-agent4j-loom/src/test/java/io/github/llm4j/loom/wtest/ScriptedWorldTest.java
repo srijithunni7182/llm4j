@@ -264,6 +264,20 @@ class ScriptedWorldTest {
     }
 
     @Test
+    void aScriptedTaskResultWithAnOutcomeKeepsItsDataToo() throws Exception {
+        String withTask =
+                "workflow Main(message) {\n run RefundPolicy(amount = 40) -> verdict\n alt (verdict.outcome == \"flagged\") { return verdict.items } \n return \"none\"\n}\n";
+
+        TestRunner.CaseResult r =
+                one(
+                        withTask,
+                        cases(
+                                "  - name: outcome and data\n    input: { message: x }\n    tasks: { RefundPolicy: { outcome: flagged, reason: \"two found\", items: [a, b] } }\n    expect:\n      result: { contains: \"a\" }\n"));
+
+        assertThat(r.failures()).isEmpty();
+    }
+
+    @Test
     void aScriptedTaskResultWithTheReservedKeyValueSaysWhatToWriteInstead() throws Exception {
         String withTask =
                 "workflow Main(message) {\n run RefundPolicy(amount = 40) -> verdict\n return verdict\n}\n";

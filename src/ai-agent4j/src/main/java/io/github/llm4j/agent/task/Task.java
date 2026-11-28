@@ -68,6 +68,20 @@ public interface Task {
     }
 
     /**
+     * Whether this task's result can carry content from outside the program: a web page, a feed, a
+     * file someone else wrote, another service's reply. An agent given such a result reads
+     * untrusted content, and {@code weave audit} counts it towards the lethal trifecta (untrusted
+     * content, private data and a way out in one agent).
+     *
+     * <p>The default fails closed: true for every task that is not pure ({@link TaskEffect#NONE}).
+     * Override it to return false for a task whose result is only the program's own data, such as a
+     * policy check over local rules.
+     */
+    default boolean returnsOutsideContent() {
+        return effect() != TaskEffect.NONE;
+    }
+
+    /**
      * Whether this task calls a model through {@link TaskContext#llm()}. A script then has to give
      * the step one ({@code model "..."}) and a step that gives one to a task that does not use it
      * is refused, so what a script says about where models run stays true. The default is false: a

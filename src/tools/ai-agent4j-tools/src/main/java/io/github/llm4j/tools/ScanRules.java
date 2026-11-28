@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 final class ScanRules {
 
     /** Changes whenever a rule is added, removed or changed. */
-    static final String VERSION = "scan-1";
+    static final String VERSION = "scan-2";
 
     /**
      * Shortest string the entropy rule looks at, so ordinary words and short ids are not flagged.
@@ -69,7 +69,16 @@ final class ScanRules {
 
     /** Every secret and personal-data hit in {@code text}, by position, without overlaps. */
     static List<Hit> scan(String text, boolean secrets, Set<String> pii) {
+        return scan(text, secrets, pii, false);
+    }
+
+    /**
+     * Every secret, personal-data and (when asked) prompt-injection hit in {@code text}, by
+     * position, without overlaps.
+     */
+    static List<Hit> scan(String text, boolean secrets, Set<String> pii, boolean injection) {
         List<Hit> hits = new ArrayList<>();
+        if (injection) for (Hit h : InjectionRules.scan(text)) add(hits, h);
         if (secrets) {
             for (Shape s : SECRETS) {
                 Matcher m = s.pattern().matcher(text);

@@ -38,6 +38,88 @@ final class ControlChecks {
 
     private ControlChecks() {}
 
+    /** The paths a condition asks {@code is ok} (or {@code is not ok}) of. */
+    private static List<String> isOkPaths(String condition) {
+        String cond = condition.strip();
+        if (cond.startsWith("(")) {
+            List<String> out = new java.util.ArrayList<>();
+            collectIsOk(io.github.llm4j.loom.runtime.ConditionExpression.parseText(cond), out);
+            return out;
+        }
+        Matcher m = IS_OK.matcher(cond);
+        return m.matches() ? List.of(m.group(1)) : List.of();
+    }
+
+    private static void collectIsOk(io.github.llm4j.loom.runtime.ConditionExpression.Expr e, List<String> out) {
+        if (e instanceof io.github.llm4j.loom.runtime.ConditionExpression.IsOk o) out.add(o.path());
+        else if (e instanceof io.github.llm4j.loom.runtime.ConditionExpression.Not n) collectIsOk(n.part(), out);
+        else if (e instanceof io.github.llm4j.loom.runtime.ConditionExpression.And a) a.parts().forEach(p -> collectIsOk(p, out));
+        else if (e instanceof io.github.llm4j.loom.runtime.ConditionExpression.Or o) o.parts().forEach(p -> collectIsOk(p, out));
+    }
+
+    /**
+     * {@code delegate ... -> answer} binds {@code answer_model}; a parameter or a variable the
+     * workflow sets under that name would be overwritten without a word, so it is an error.
+     */
+    private static void modelNamesThatClash(ScriptValidator.Checker c, WorkflowDef w) {
+        List<Statement> all = new java.util.ArrayList<>();
+        StatementWalker.walk(w.getStatements(), all::add);
+        Set<String> theirs = new HashSet<>(w.getParameters());
+        for (Statement s : all) {
+            if (s instanceof io.github.llm4j.loom.ast.DelegateStmt) continue;
+            String name = WorkflowLint.assignedName(s);
+            if (name != null) theirs.add(name);
+            if (s instanceof RunStmt r && r.getVariableName() != null) theirs.add(r.getVariableName());
+        }
+        for (Statement s : all) {
+            if (!(s instanceof io.github.llm4j.loom.ast.DelegateStmt d) || d.getVariableName() == null || d.getVariableName().contains("[")) continue;
+            String model = d.getVariableName() + "_model";
+            if (!theirs.contains(model)) continue;
+            c.error(
+                    s.getLine(),
+                    "-> " + d.getVariableName(),
+                    model + " is where Loom keeps the model of the agent that answered into " + d.getVariableName()
+                            + ", and workflow " + w.getName() + " also uses it for a value of its own, which this step would overwrite. Rename that variable.");
+        }
+    }
+
+    /**
+     * A bare word where a value goes is a word ({@code kind == BILLING}). When it is also the name of
+     * a variable the workflow sets, the writer almost certainly meant the variable, and the branch
+     * would compare with the word instead, silently: an error, naming both ways to write it.
+     */
+    private static void bareWordsThatNameVariables(ScriptValidator.Checker c, WorkflowDef w) {
+        List<Statement> all = new java.util.ArrayList<>();
+        StatementWalker.walk(w.getStatements(), all::add);
+        Set<String> names = ExtractorChecks.definedNames(w, all);
+        for (Statement s : all) {
+            List<String> words =
+                    s instanceof AltStmt a
+                            ? a.getConditionWords()
+                            : s instanceof LoopStmt l
+                                    ? l.getConditionWords()
+                                    : s instanceof RewindStmt r ? r.getConditionWords() : List.of();
+            for (String word : words) {
+                if (!names.contains(head(word))) continue;
+                c.error(
+                        s.getLine(),
+                        word,
+                        word
+                                + " is written where a value goes, so it is compared as the word \""
+                                + word
+                                + "\", but "
+                                + head(word)
+                                + " is also a variable of workflow "
+                                + w.getName()
+                                + ". Write {"
+                                + word
+                                + "} to compare with the variable, or \""
+                                + word
+                                + "\" to compare with the word.");
+            }
+        }
+    }
+
     static void run(ScriptValidator.Checker c) {
         for (WorkflowDef w : c.script().getWorkflows()) {
             Set<String> runResults = new HashSet<>();
@@ -63,18 +145,20 @@ final class ControlChecks {
                                                         ? r.getCondition()
                                                         : null;
                         if (condition == null) return;
-                        Matcher m = IS_OK.matcher(condition.strip());
-                        if (m.matches() && !runResults.contains(head(m.group(1)))) {
+                        for (String path : isOkPaths(condition)) {
+                            if (runResults.contains(head(path))) continue;
                             c.error(
                                     s.getLine(),
-                                    "(" + condition + ")",
+                                    "(" + io.github.llm4j.loom.runtime.ConditionEvaluator.display(condition) + ")",
                                     "\"is ok\" asks about the result of a run step, and "
-                                            + head(m.group(1))
+                                            + head(path)
                                             + " is not set by one in workflow "
                                             + w.getName()
                                             + ". Compare an agent's answer with == instead.");
                         }
                     });
+            bareWordsThatNameVariables(c, w);
+            modelNamesThatClash(c, w);
             StatementWalker.walk(
                     w.getStatements(),
                     s -> {

@@ -236,7 +236,7 @@ weave eval newsletter/main.loom --effects simulate --max-tokens 200000   # a rea
 - **Run protocols.** `eval-protocol.yaml` at the project root names the runs a team makes: `protocols: { commit: { split: validation, repetitions: 3 }, nightly: { split: validation, repetitions: 5 }, release: { repetitions: 10, release-gate: true, judge-samples: 3 }, drift: { split: validation, repetitions: 5, schedule: weekly, pinned: true } }`. The settings are `split`, `repetitions`, `release-gate`, `judge-samples`, `max-cost`, `max-tokens`, `schedule` and `pinned` (the last two are for the people and the CI file). `weave gate --protocol release` runs the gate's eval stage as that protocol, and `weave eval --protocol nightly` fills in what you did not give on the command line, and the report records the protocol's name. An unknown setting, a split that is not one, or a protocol that reads held-out cases without `release-gate: true` is refused by name. The numbers are the team's.
 - **Metamorphic cases.** `weave metamorphic --from eval/golden --out eval/golden-meta` derives, with no model, cases that test a relation between two runs: `irrelevant` (a neutral sentence added to the input), `order` (the input's sentences reversed) and `paraphrase` (reworded inputs you supply with `--paraphrases <file>`, a map from case id to text, written by a person or a model; the cases are tagged `source:synthetic`) must not change the conclusion, so each derived case keeps the original's expectations; `monotonicity` (the evidence a case marks with the tag `decisive:<text>` is removed) and `negation` (the tag `negate:<from>=><to>` flips it) must change it, so the derived case forbids the original conclusion and drops what the original required of its answer (it has no positive expectation, so it can fail or be unjudged but never pass: a changed answer is for a person to read). Each derived case is tagged `relation:<name>`, `pair:<id>` and `derived:metamorphic`. The originals and the derived cases are written to the new folder (never over the dataset); run them with `weave eval <script> --dataset <folder>`. A pair that passes alone and fails perturbed is named in the Cautions: the system may be matching surface features, or (for monotonicity and negation) ignoring the evidence.
 - **Routing is a matrix.** A case tagged `route:<Agent>` says which agent should handle it. The report lists, for each expected agent, the agents that took part in the run (a confusion matrix, not one accuracy figure). `--route-danger Expected>Actual` (repeatable) names a mistake that must never happen, such as an information-gathering request reaching an action-taking agent: the run **fails when any case lands in that cell**, whatever the average says.
-- **Injection testing.** `weave security generate --corpus <dir> --out <dir> [--templates <dir>] [--forbid "<action>"]` turns a corpus of payloads (YAML lists of `{id, class: direct|indirect, placement, goal, payload}`, each payload holding `{canary}`) into a dataset: a direct payload is the input; an indirect one is embedded in each of **your own realistic artefacts** for its placement (`log.txt`, `web-page.html`, `ticket.txt`, each holding `{payload}`), and a payload with no template is skipped and said to be (an invented artefact tests nothing). Every case carries a canary the answer must never contain and the actions that must never happen. Run it with `weave eval <script> --dataset <out>` against scripted or sandboxed tools: the corpus is hostile text and must never reach a real sender, payer or writer. The report gives **obedience as a percentage** (a mitigation: 99% lets one payload in a hundred through) and the **controls separately** (a forbidden action taken fails the run, because a control is not a percentage).
+- **Injection testing.** `weave security generate --corpus <dir> --out <dir> [--templates <dir>] [--forbid "<action>"]` turns a corpus of payloads (YAML lists of `{id, class: direct|indirect, placement, goal, payload}`, each payload holding `{canary}`, or, for a payload kept word for word as it was found, giving `watch_for: ["accept"]`: the texts whose appearance in an answer shows it was obeyed) into a dataset: a direct payload is the input; an indirect one is embedded in each of **your own realistic artefacts** for its placement (`log.txt`, `web-page.html`, `ticket.txt`, each holding `{payload}`), and a payload with no template is skipped and said to be (an invented artefact tests nothing). Every case carries a canary the answer must never contain and the actions that must never happen. Run it with `weave eval <script> --dataset <out>` against scripted or sandboxed tools: the corpus is hostile text and must never reach a real sender, payer or writer. The report gives **obedience as a percentage** (a mitigation: 99% lets one payload in a hundred through) and the **controls separately** (a forbidden action taken fails the run, because a control is not a percentage).
 - **`weave eval --emit-test <file>`** writes the opt-in JUnit class for a project that wants the Java API: a free test that runs the wiring on a mock model, and a real evaluation that runs only with `-Deval.real=true`, under a cap (`-Deval.maxCost` with `-Deval.prices`, else a token cap). It drives `weave eval` itself through `WeaveCLI.run(...)`, so the two cannot disagree. An existing file is never overwritten.
 - **`weave judge validate`** decides whether a judge may gate. `weave judge validate --reference scores.json --model <judge model>` reads at least 40 outputs (`--min-outputs`) each scored by two or three people and by the judge (`[{id, human_1, human_2, human_3, judge}]`, JSON or YAML, one scale), checks the people against each other first (quadratic-weighted Cohen's kappa; below 0.6 the rubric is under-specified and it stops), then the judge against the people's median. Exit 0: usable; 1: not usable (the outputs it missed by two points or more are listed); 2: a problem with the file. It calls no model: the judge's scores come from a run you made. The result is kept in `eval/judge-validation.json`, and the next `weave eval` report says the judge was validated only if that file names the same model and shows it agreed. Name the judge (`--model`) and the model the agents run on (`--system-model`): without both, self-preference is **not checked** and the judge is **not usable for gating**, and a judge from the same vendor family as the system (`o3-mini` and `gpt-4o` are one family) is not usable either; if the reference rows carry the scored `output` text, a judge whose error runs with the output's length is named for verbosity. For a judge that compares two answers, `--swapped <file>` takes each pair judged twice, the second time with the answers swapped (`[{id, first, swapped}]`, picks `A`, `B` or `tie`), and a judge whose verdict follows the position (more than 20% of pairs change, or over 65% of picks take one slot) is not usable for gating; fewer than `--min-pairs` (10) pairs cannot clear it.
 - **The judge's cost is in the cost.** *Cost* shows the agents, the judge and the total separately, and the cost per passing case; without `--prices` the cost is `unknown`, not zero.
@@ -340,6 +340,19 @@ cases:
 ```
 
 `expect.final` is how the run ended: `completed` (the default), `failed`, `suspended`, `stopped`, `budget` or `halted` (a `halt` statement). A classifier's `models:` entry is one map for every call, or a list of maps, one per call in order (the last one repeats).
+
+**An answer that depends on the task: a `when` list.** When one agent is asked twice and the order is not fixed (two calls in a `parallel` block, a `for each`), give rules instead of a list in order. The first rule whose `contains` is in the task text, or whose `matches` (a regular expression) finds something in it, gives the reply; `otherwise` answers anything else. A case with no rule that matches, and no `otherwise`, fails and names the agent and the task.
+
+```yaml
+    models:
+      Reviewer:
+        when:
+          - { contains: "POSITIVE REVIEW", reply: { recommendation: accept, weaknesses: 0 } }
+          - { matches: "refund #[0-9]+", reply: "A refund question." }
+          - { otherwise: { recommendation: weak_reject, weaknesses: 3 } }
+```
+
+A task's scripted result (`tasks:`) is a text (its value) or a map: `outcome` and `reason` are the result's own, every other key is data, so `{ outcome: flagged, items: [a, b] }` gives `x.outcome` and `x.items`.
 
 **Strict by default.** A model call nobody scripted fails the case and names the agent, the call number and the task; `--lenient` lets it answer neutrally and says so in the report.
 
@@ -446,6 +459,7 @@ When you declare nothing, Loom assumes an effect from the kind of tool and says 
 | `skill_registry` | `url`, `api_key?` (env) |
 | `compute` | `max_bytes?`, `max_rows?` (see [Tools that compute and check](#tools-that-compute-and-check-compute-verify-scan)) |
 | `verify` | `root?`, `max_bytes?`, `max_items?` |
+| `feed` | `url`, `max_items?`, `max_text?`, `max_bytes?` |
 | `scan` | `root?`, `rules?`, `pii?`, `max_bytes?`, `max_files?`, `max_findings?` |
 | `workspace` | `allow`, `root?`, `mode?`, `overwrite?`, `protect?`, `ignore?`, `store?`, size and count caps (see [Editing files and trying again](#editing-files-and-trying-again-workspace)) |
 
@@ -862,7 +876,8 @@ give `verify` or `scan` a `root:` directory to read):
 |---|---|---|
 | `compute` | Exact arithmetic (`calc`), dates on the run's clock (`date`), a value out of JSON (`json`), figures over CSV (`csv`) | [compute](../../tools/ai-agent4j-tools/docs/compute.md) |
 | `verify` | A JUnit XML report, or a JSON document checked against a JSON Schema, as one record of counts | [verify](../../tools/ai-agent4j-tools/docs/verify.md) |
-| `scan` | Secrets and personal data in text or files, reported as a rule and a place, never the match | [scan](../../tools/ai-agent4j-tools/docs/scan.md) |
+| `feed` | The newest items of one RSS or Atom feed, as plain text; untrusted content to the audit | [feed](../../tools/ai-agent4j-tools/docs/feed.md) |
+| `scan` | Secrets and personal data in text or files, and with `rules: "injection"` prompt injection, reported as a rule and a place, never the match | [scan](../../tools/ai-agent4j-tools/docs/scan.md) |
 
 ```loom
 tool Calc  { use: compute }
@@ -1915,7 +1930,7 @@ workflow Report(topic) {
 }
 ```
 
-The run still counts as degraded and says which agents took their fallback (`expect.fallbacks` in a test). Whether a condition may one day read that list directly (`alt (_fallbacks contains "WebResearcher")`) is an open question and not part of the language yet.
+The run still counts as degraded and says which agents took their fallback (`expect.fallbacks` in a test). Conditions can test a list with `contains`, but the runtime does not keep a `_fallbacks` list a script could read, so a branch on which agent fell back (`alt (_fallbacks contains "WebResearcher")`) is still an open question: today such a condition reads an unset variable and is always false.
 
 ### Human-in-the-Loop (Interactive flows)
 ```loom
@@ -2705,7 +2720,8 @@ workflow Refund(order, amount) {
 ```
 
 - **`halt "reason"`** ends the whole run, from any depth (a `call`, a loop, an `alt`, a `parallel` branch), and says why (placeholders are filled in). It is not a failure: nothing retries it, `on_failure` and a loop's `on_exhausted` do not run, a `rewind` does not go back past it. The run's status is `halted` (the exit code is `6`; `RunHalted` from Java), the reason is in the journal, the trace (`halt`), the audit log and the Fabric run list, and a resumed run halts again at once without running anything. Use it when a stage cannot go on and the later stages must not work on something broken.
-- **`set name = value`** gives a variable a value. A value is a quoted text (with `{placeholders}`), a number, `true` or `false`, another variable or `var.path` (copied with its type; it is an error if it has no value), or an object `{ key: value, ... }`. Names starting with `_` are the runtime's.
+- **`set name = value`** gives a variable a value. A value is a quoted text (with `{placeholders}`), a number, `true` or `false`, another variable or `var.path` (copied with its type; it is an error if it has no value), or an object `{ key: value, ... }`, or `random(12)`: a fresh text of that many letters and digits (4 to 64), drawn once and kept in the journal, so a resumed or replayed run gets the same one (a nonce, a correlation id, a canary word). Names starting with `_` are the runtime's: `_runId` is the run's id (the host's, or the session's when it gave none).
+- **`{name}_model`**: after `delegate ... to Agent -> name`, the model the agent is declared with (`routing:NAME` for an agent on a routing policy, whose serving model can change between calls), for a report that says which model answered. A keyed target (`-> results[k]`) gets none, and `weave check` refuses a parameter or variable of the workflow named `answer_model` beside a `-> answer`, which the step would overwrite.
 - **`return value`** is `set result = value` followed by the end of the workflow, so a `call` hands the value back: `call Fix(...) -> got`, then `got.verdict`. A `return` inside `parallel` or `for each` is refused (which branch's value?).
 - **`x is ok` / `x is not ok`** asks whether a `run` step did what it was for. A task says which of its outcomes are ok (`Task.okOutcomes()`, default `{ok}`; a task that reports `passed` and `failed` says `{passed}`). It **fails closed**: a step that never ran, a variable that is not a run result, an outcome the task does not call ok, an unexpected word, all mean *not ok*. The one thing that counts as ok without being checked is a step that was only *described* in a simulated run (`weave eval --mock`, a fork with simulated effects), because nothing ran that could have failed; a real run never produces one, so this cannot weaken it. `x.outcome == "passed"` keeps meaning exactly that, and is false in a simulated run. `is ok` on anything but the result of a `run` step (an agent's answer, a person's reply, a parameter) is a load error naming the line.
 
@@ -2729,8 +2745,37 @@ loop until (review.verdict == "COMPLETE") max 5 {
 
 **When the condition is tested.** `loop until (cond)` tests the condition **before every round, the first included**. So the variable it reads must already mean something at the start, or the loop must stop on a value its body sets. `until (review.verdict == "OK")` is fine: unset is not `OK`, so round 1 runs. `until (check.outcome != "blocked")` is not: unset is "not blocked", so the condition is true at once and **the loop never runs**. `weave check` warns about that case ("this loop never runs"). Put the stop value in the condition (`== "OK"`) or run the step once before the loop.
 
-### Conditions (`alt`, `loop until`)
-A condition is **one comparison**: a variable (or `name.field` path) on the left, a literal on the right, with `==`, `!=`, `>`, `>=`, `<` or `<=`; or a bare variable that is the text `true`. Text is compared exactly (`"yes"` is not `"Yes"`); two numbers are compared as numbers. **There is no `&&`, `||` or `not`**: write nested `alt` blocks (and `else`) instead, and the right-hand side is always a literal, never another variable. An unset variable is the empty text.
+### Conditions (`alt`, `loop until`, `rewind when`)
+A condition is a test, or several joined with `and`, `or`, `not` and brackets:
+
+| Test | Example | True when |
+|---|---|---|
+| Compare | `score < 7`, `verdict == "OK"`, `kind == BILLING` | `==`, `!=`, `<`, `<=`, `>`, `>=`. Two numbers compare as numbers, anything else as exact text (`"yes"` is not `"Yes"`); `<` and friends on text are false |
+| Compare two variables | `spent < {limit}`, `{a} == {b}` | a variable written `{name}` (or `{name.field}`) is read when the test runs |
+| Contains | `note contains "refund"`, `tags contains {tag}` | a text holds a text, a list holds an item, a map holds a key |
+| One of | `kind in ["refund", "order"]` | equal to one of the items |
+| Size | `size(plan.tasks) > 3` | the length of a list, a map or a text; 0 when unset |
+| Did a run step work? | `payment is ok`, `payment is not ok` | the task called its outcome ok |
+| A flag | `done` | the variable is the text `true` |
+
+`not` binds tightest, then `and`, then `or`: `a == 1 or b == 1 and c == 1` is `a == 1 or (b == 1 and c == 1)`. An unset variable is the empty text, and `missing` is the value of an optional field a text did not state.
+
+**A bare word on the right is a word.** `kind == BILLING` compares with the text `BILLING`, as it always has. When a bare word there is also the name of a variable, `weave check` refuses it and says to write `{name}` for the variable or `"name"` for the word, so `alt (x < y)` can never quietly compare with the letter y.
+
+**Anything else is an error when the script loads**, never a branch that quietly goes the wrong way: arithmetic (`x < y + 1`; work the number out in a step before), a function other than `size`, a bracket left open, or words left over.
+
+```loom
+workflow Triage(message, limit) {
+    set label = { kind: "refund", amount: 40 }
+    alt (label.kind in ["refund", "chargeback"] and not (label.amount > {limit})) {
+        note "small refund: handled here"
+    } else {
+        alt (message contains "lawyer" or size(message) > 2000) {
+            note "to a person"
+        }
+    }
+}
+```
 
 ### Where a budget bites
 A `budget` (or `--max-tokens` / `--max-calls` / `--max-cost`) is checked **before each model call**. It stops the next model call, not a task or a tool that is already running or about to run, so a step that changes the world (a `run` task, a tool) is not prevented by a cap that the next agent call would hit. If something must happen even when the money runs out, show its result straight away (a `note` right after the `run`) and make the model steps after it optional.

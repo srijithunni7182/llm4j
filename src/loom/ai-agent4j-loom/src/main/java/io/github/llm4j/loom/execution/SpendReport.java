@@ -40,9 +40,24 @@ public final class SpendReport {
     }
 
     private final List<Line> lines;
+    private final java.util.Set<String> unpriced;
 
     public SpendReport(List<Line> lines) {
+        this(lines, java.util.Set.of());
+    }
+
+    /**
+     * A report whose table says "no price" for the agents that ran on one of {@code unpricedModels}
+     * rather than a cost of $0, which would read as a fact.
+     */
+    public SpendReport(List<Line> lines, java.util.Set<String> unpricedModels) {
         this.lines = List.copyOf(lines);
+        this.unpriced = java.util.Set.copyOf(unpricedModels);
+    }
+
+    /** The models of this report that have no price, so their calls cost an unknown amount. */
+    public java.util.Set<String> unpricedModels() {
+        return unpriced;
     }
 
     public List<Line> lines() {
@@ -74,8 +89,10 @@ public final class SpendReport {
                 String.format(
                         "%-24s %7s %10s %12s %12s%n",
                         "agent", "calls", "prompt", "completion", "cost"));
-        byAgent().forEach((agent, t) -> out.append(row(agent, t)));
-        out.append(row("total", total()));
+        java.util.Set<String> unpricedAgents = new java.util.HashSet<>();
+        for (Line l : lines) if (l.model() != null && unpriced.contains(l.model())) unpricedAgents.add(l.agent());
+        byAgent().forEach((agent, t) -> out.append(row(agent, t, unpricedAgents.contains(agent))));
+        out.append(row("total", total(), !unpricedAgents.isEmpty()));
         List<String> estimated =
                 byAgent().entrySet().stream()
                         .filter(e -> e.getValue().estimated())
@@ -86,6 +103,11 @@ public final class SpendReport {
                     "(usage was estimated for "
                             + String.join(", ", estimated)
                             + ": the provider reported none; figures marked ~ are approximate)\n");
+        if (!unpriced.isEmpty())
+            out.append(
+                    "(no price for "
+                            + String.join(", ", new java.util.TreeSet<>(unpriced))
+                            + ": its calls are not in the cost; give a price table with --prices)\n");
         return out.toString();
     }
 
@@ -98,16 +120,13 @@ public final class SpendReport {
                 a.estimated() || b.estimated());
     }
 
-    private static String row(String name, Totals t) {
+    private static String row(String name, Totals t, boolean hasUnpriced) {
+        String money =
+                (t.estimated() ? "~$" : "$")
+                        + (t.cost().signum() == 0 ? "0" : t.cost().stripTrailingZeros().toPlainString());
+        String cost = !hasUnpriced ? money : t.cost().signum() == 0 ? "no price" : money + " + ?";
         return String.format(
                 "%-24s %7d %10d %12d %12s%n",
-                name,
-                t.calls(),
-                t.promptTokens(),
-                t.completionTokens(),
-                (t.estimated() ? "~$" : "$")
-                        + (t.cost().signum() == 0
-                                ? "0"
-                                : t.cost().stripTrailingZeros().toPlainString()));
+                name, t.calls(), t.promptTokens(), t.completionTokens(), cost);
     }
 }
