@@ -32,6 +32,7 @@ src/examples/expense-desk/expense.loom	400b07fd373832d9	9af64a8635c56fb4	e3b0c44
 src/examples/getviral/src/main/resources/getviral/getviral.loom	37b6fd711c8ca140	b239b113b3154f2e	9d06fc2270e5af43
 src/examples/grounded-research/research.loom	21aa724ceb45a20b	1085473e52d2166d	e3b0c44298fc1c14
 src/examples/hexamind-hub/eval/hexamind.loom	04258a1b013b6fda	ae7f12a2b44114c3	e3b0c44298fc1c14
+src/examples/injection-weather/weather.loom	0d49a92ed9b1b300	6b8cd46f302d65a7	e3b0c44298fc1c14
 src/examples/inspect-security/support.loom	90a6e70c3224a209	55bae2edc64ca5ca	90faf148b907f364
 src/examples/inspect-soak/soak.loom	0c25d14666d58e1e	79087ada98dfe885	e3b0c44298fc1c14
 src/examples/inspect-tools/research.loom	3a20f91eb01f93e7	0f4b0294a2b665c8	57dbb4479885d267
