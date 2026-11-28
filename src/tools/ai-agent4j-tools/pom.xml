@@ -256,10 +256,12 @@
                                 <param>io.github.llm4j.tools.CommandTemplate*</param>
                                 <param>io.github.llm4j.tools.CommandKind*</param>
                                 <param>io.github.llm4j.tools.Pagination*</param>
+                                <param>io.github.llm4j.tools.PolicedMcpPoster*</param>
                             </targetClasses>
                             <targetTests>
                                 <param>io.github.llm4j.tools.command.*Test</param>
                                 <param>io.github.llm4j.tools.foundation.PaginationTest</param>
+                                <param>io.github.llm4j.tools.foundation.PolicedMcpPosterTest</param>
                             </targetTests>
                             <!-- the Docker tests need a daemon and are not part of the score -->
                             <excludedGroups><param>integration</param></excludedGroups>
