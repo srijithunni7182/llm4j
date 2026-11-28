@@ -90,18 +90,17 @@ ReActAgent agent = ReActAgent.builder()
         .llmClient(new DefaultLLMClient(OpenAiCompatibleProvider.sarvam(config)))
         .ttsProvider(new SarvamTextToSpeechProvider(config))
         .sttProvider(new SarvamAudioProvider(config))
-        .audioPlayer(new JavaAudioPlayer()) // Enable audio playback
-        .autoPlayAudio(true)                // Automatically speak responses
-        .ttsLanguage("Malayalam")           // Optional: Set default TTS language
-        .sessionId("user-session-123")      // Optional: Session ID for caching
+        .ttsLanguage("Malayalam")           // Optional: the language to speak
+        .ttsVoice("anushka")                // Optional: the voice
+        .autoPlayAudio(true)                // Optional: also play it on this machine's speakers
         .build();
 
-// Simulate listening from an audio file
 String userRequest = agent.listen(new File("user_query.wav"));
 AgentResult result = agent.run(userRequest);
-
-// Agent speaks result automatically if autoPlayAudio is true
+byte[] wav = agent.speak(result.getFinalAnswer()); // returned, and played because autoPlayAudio is on
 ```
+
+`speak` always returns the audio. It is played on this machine only with `autoPlayAudio(true)`, through a `JavaAudioPlayer` unless you pass your own `audioPlayer`; Sarvam's WAV plays as it is. Nothing is written to disk. See [Speaking and Listening](../wiki/Speaking-and-Listening.md) for the other voices and every setting.
 
 ## Multi-Language Support
 
@@ -111,13 +110,5 @@ The `ReActAgent` supports multi-language text-to-speech. You can configure the a
 - Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia
 
 **Model Selection:**
-- Default: `bulbul:v1` (Smart default for Indian languages)
+- Default: Sarvam's provider uses `bulbul:v3` when no model is set.
 - Override: Use `.ttsModel("bulbul:v2")` to specify a model.
-
-## Audio Caching
-
-The `JavaAudioPlayer` automatically caches generated audio files to avoid redundant API calls and improve performance.
-
-- **Session-Scoped**: Audio files are stored in `{java.io.tmpdir}/llm4j-audio-cache/{sessionId}/`.
-- **Deduplication**: Files are named using a content-based hash, so identical text/audio is reused.
-

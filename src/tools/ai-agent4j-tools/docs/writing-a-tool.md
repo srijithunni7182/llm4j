@@ -486,7 +486,10 @@ tool in this repository you can read.
 
 For a tool that calls a web API, build it on `HttpSupport` with a `NetPolicy` (address rules, a timeout, a size cap and retries
 that tell "never sent" from "may have been delivered"), and use `Pagination` for a read that comes in pages; do not open a
-connection yourself. A tool that takes a **command line from its author and values from a model** should do what `command` does:
+connection yourself. For a tool that reaches a fixed set of hosts, `HttpSupport.forHosts(timeout, maxBytes, "api.example.com")`
+builds the layer in one line (HTTPS only, those hosts only, no private or metadata address, no redirects), and `get(url, headers)`
+sends a GET with the retries a GET is allowed. A remote MCP server's requests go through `PolicedMcpPoster`, which reaches that
+server's host only. A tool that takes a **command line from its author and values from a model** should do what `command` does:
 split the template once, fill each value inside one argument, and never hand a value to a shell.
 
 **How a test sees your tool's effect.** In a `weave test` case a tool never runs for real. It records its calls as effects when

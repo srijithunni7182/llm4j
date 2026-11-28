@@ -40,6 +40,17 @@ The other kinds are `EmailKind`, `HttpKind`, `FileKind`, `ShellKind`, `SqlKind`,
 
 Register the tool with an agent the way you register any `Tool`.
 
+**A tool of your own that calls the web** gets the same network rules from `HttpSupport.forHosts`: HTTPS only, to the hosts
+you list and nowhere else, no private or cloud-metadata address, no redirects, a timeout and a size cap.
+
+```java
+HttpSupport http = HttpSupport.forHosts(Duration.ofSeconds(10), 1_000_000, "api.wheretheiss.at");
+HttpSupport.Reply reply = http.get("https://api.wheretheiss.at/v1/satellites/25544", Map.of());
+```
+
+**A remote MCP server** is reached with `PolicedMcpPoster.forServer(url, timeout)`, passed to core's `McpHttpTransport`: it
+sends to that server's host only, under the same rules. See [MCP Integration](../../ai-agent4j/wiki/MCP-Integration.md#a-remote-server-over-http).
+
 ### Surviving a restart
 
 `create(name, options, baseDir)` journals in memory, which is right for one process. For "never send the same
