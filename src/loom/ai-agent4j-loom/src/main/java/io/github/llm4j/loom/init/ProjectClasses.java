@@ -42,7 +42,10 @@ public final class ProjectClasses {
         }
         if (entries.isEmpty() && auto) {
             Path built = ProjectLayout.root(script).resolve("target").resolve("classes");
-            if (Files.isDirectory(built)) entries.add(built);
+            if (Files.isDirectory(built)) {
+                entries.add(built);
+                entries.addAll(dependencies(ProjectLayout.root(script)));
+            }
         }
         if (entries.isEmpty()) return List.of();
         List<URL> urls = new ArrayList<>();
@@ -58,6 +61,60 @@ public final class ProjectClasses {
         Thread.currentThread()
                 .setContextClassLoader(new URLClassLoader(urls.toArray(URL[]::new), parent));
         return entries;
+    }
+
+    /** Where a project lists its dependencies for weave: what {@link #CLASSPATH_COMMAND} writes. */
+    public static final String CLASSPATH_FILE = "target/classpath.txt";
+
+    /** The command that writes {@link #CLASSPATH_FILE}. */
+    public static final String CLASSPATH_COMMAND = "mvn dependency:build-classpath -Dmdep.outputFile=" + CLASSPATH_FILE;
+
+    /**
+     * The jars and folders {@code target/classpath.txt} lists (as {@code mvn dependency:build-classpath}
+     * writes it), those that exist; empty when there is no such file. weave's own classes come
+     * first, so a jar here only adds what weave does not carry (PDFBox for a task that reads PDFs).
+     */
+    static List<Path> dependencies(Path projectRoot) {
+        Path file = projectRoot.resolve(CLASSPATH_FILE);
+        if (!Files.isRegularFile(file)) return List.of();
+        List<Path> out = new ArrayList<>();
+        try {
+            for (String entry : Files.readString(file).strip().split(java.io.File.pathSeparator)) {
+                if (entry.isBlank()) continue;
+                Path p = Path.of(entry.strip());
+                if (Files.exists(p)) out.add(p.toAbsolutePath().normalize());
+            }
+        } catch (java.io.IOException e) {
+            return List.of();
+        }
+        return out;
+    }
+
+    /**
+     * Whether the project names dependencies beyond llm4j in its {@code pom.xml} that weave will
+     * not see: there is no {@link #CLASSPATH_FILE}, or it is older than the pom. A task that needs
+     * one would then fail only when it runs.
+     */
+    public static boolean dependenciesUnseen(Path script) {
+        Path root = ProjectLayout.root(script);
+        Path pom = root.resolve("pom.xml");
+        if (!Files.isRegularFile(pom) || !Files.isDirectory(root.resolve("target").resolve("classes"))) return false;
+        try {
+            String text = Files.readString(pom);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("<dependency>\\s*<groupId>([^<]+)</groupId>\\s*<artifactId>[^<]+</artifactId>(?:(?!</dependency>).)*?</dependency>", java.util.regex.Pattern.DOTALL).matcher(text);
+            boolean others = false;
+            while (m.find()) {
+                String block = m.group();
+                String group = m.group(1).strip();
+                boolean testOnly = block.contains("<scope>test</scope>") || block.contains("<scope>provided</scope>");
+                if (!testOnly && !group.equals("io.github.srijithunni7182") && !group.startsWith("org.slf4j")) others = true;
+            }
+            if (!others) return false;
+            Path listed = root.resolve(CLASSPATH_FILE);
+            return !Files.isRegularFile(listed) || Files.getLastModifiedTime(listed).compareTo(Files.getLastModifiedTime(pom)) < 0;
+        } catch (java.io.IOException e) {
+            return false;
+        }
     }
 
     /**

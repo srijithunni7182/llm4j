@@ -137,6 +137,13 @@ Entries are grouped by area, newest areas first within each group where a date a
 
 ## Loom language and runtime
 
+### Canaries and the security corpus
+
+**New**
+
+- `io.github.llm4j.privacy.Canary` (`fresh()`, `fresh(SecureRandom)`, `of(word)`, `word()`, `foundIn(text)`).
+- `SecurityCorpus.Payload` gains the component `watchFor` and the method `signs()`; its five-argument constructor is kept. A corpus entry may give `watch_for` instead of holding `{canary}`.
+
 ### Documents
 
 **New**

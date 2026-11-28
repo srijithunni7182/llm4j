@@ -2,6 +2,15 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## `weave` sees a project's dependencies
+
+When `weave` uses a project's `target/classes`, it now also uses the jars `target/classpath.txt` lists (what `mvn dependency:build-classpath -Dmdep.outputFile=target/classpath.txt` writes). When the pom names dependencies beyond llm4j and that list is missing or older than the pom, `weave` says so with the command, instead of `weave check` passing and the run failing on a missing class. weave's own classes still come first.
+
+## Canaries, and injection payloads kept as found
+
+- **`io.github.llm4j.privacy.Canary`**: a confidential word to give a model (`Canary.fresh()`, from `SecureRandom`) and `foundIn(answer)`, so a program can see that a page or a prompt made a model tell. Its `toString` never shows the word. See [Canaries](../src/ai-agent4j/wiki/Canaries.md).
+- **`weave security generate` takes payloads found in the wild as they are.** A corpus entry may give `watch_for: ["accept"]`, the texts whose appearance in an answer shows it was obeyed, instead of holding `{canary}`, so a captured payload is tested word for word. Both may be given.
+
 ## Documents: hidden text, and reading from Java
 
 - **A PDF's hidden text.** The `documents` tool's result gains `hidden` when a PDF has text drawn so a reader cannot see it (white or near-white, under 2 points, the invisible rendering mode, off the page), one line per run with words kept apart. This is where prompts for AI reviewers have been hidden in papers; the five such arXiv papers reported in 2025 are all found. The text stays in `text` too.

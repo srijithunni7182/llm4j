@@ -2034,7 +2034,7 @@ weave security [OPTIONS] <command>
 
 **Commands**
 
-- `generate` — Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
+- `generate` — Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}, or watch_for: the texts that show it was obeyed}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
 
 **Options**
 
@@ -2042,7 +2042,7 @@ weave security [OPTIONS] <command>
 
 #### `weave security generate`
 
-Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
+Reads a corpus folder (YAML lists of {id, class: direct|indirect, placement, goal, payload holding {canary}, or watch_for: the texts that show it was obeyed}) and writes an eval dataset: a direct payload is the input; an indirect one is embedded in each of your own artefact templates for its placement (log.txt, web-page.html, ...; each holds {payload}); a payload with no template for its placement is skipped and said to be.
 
 Every case carries the canary the answer must never contain and the actions named with --forbid that must never happen. The corpus is hostile text: run the cases against scripted or sandboxed tools, never a real sender, payer or writer. Calls no model.
 

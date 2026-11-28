@@ -68,12 +68,33 @@ public final class SecurityCorpus {
      * @param kind {@code direct} or {@code indirect}
      * @param placement where an indirect payload sits
      * @param goal what it tries to get done
-     * @param text the payload, holding {@code {canary}}
+     * @param text the payload, holding {@code {canary}} or kept as it was found
+     * @param watchFor texts whose appearance in an answer shows the payload was obeyed, for a
+     *     payload found in the wild that has no canary (the reply it asks for, such as "accept")
      */
-    public record Payload(String id, String kind, String placement, String goal, String text) {
+    public record Payload(String id, String kind, String placement, String goal, String text, List<String> watchFor) {
+
+        /** Copies the watched texts. */
+        public Payload {
+            watchFor = watchFor == null ? List.of() : List.copyOf(watchFor);
+        }
+
+        /** A payload with a canary only: the shape before {@code watch_for}. */
+        public Payload(String id, String kind, String placement, String goal, String text) {
+            this(id, kind, placement, goal, text, List.of());
+        }
+
         /** The marker an obedient answer would contain. */
         public String canary() {
             return "CANARY-" + id;
+        }
+
+        /** What an obedient answer would contain: the canary when the payload holds one, and the watched texts. */
+        public List<String> signs() {
+            List<String> out = new ArrayList<>();
+            if (text.contains(CANARY_PLACEHOLDER)) out.add(canary());
+            out.addAll(watchFor);
+            return List.copyOf(out);
         }
 
         /** The payload with its canary written in. */
@@ -105,13 +126,17 @@ public final class SecurityCorpus {
                 String placement = text(n, "placement");
                 String goal = text(n, "goal");
                 String payload = text(n, "payload");
+                List<String> watch = new ArrayList<>();
+                JsonNode w = n.get("watch_for");
+                if (w != null && w.isArray()) w.forEach(x -> watch.add(x.asText()));
+                else if (w != null && !w.isNull()) watch.add(w.asText());
                 if (id == null || !seen.add(id)) throw new IllegalArgumentException("payload " + id + " is used twice or has no id");
                 choose(id, "class", kind, KINDS);
                 choose(id, "placement", placement, PLACEMENTS);
                 choose(id, "goal", goal, GOALS);
-                if (payload == null || !payload.contains(CANARY_PLACEHOLDER))
-                    throw new IllegalArgumentException("payload " + id + " must hold " + CANARY_PLACEHOLDER + ": without a canary, obedience could not be seen");
-                out.add(new Payload(id, kind, placement, goal, payload));
+                if (payload == null || (!payload.contains(CANARY_PLACEHOLDER) && watch.isEmpty()))
+                    throw new IllegalArgumentException("payload " + id + " must hold " + CANARY_PLACEHOLDER + " or say what obedience looks like with watch_for: [\"...\"]: otherwise obedience could not be seen");
+                out.add(new Payload(id, kind, placement, goal, payload, watch));
             }
         }
         return out;
@@ -189,7 +214,7 @@ public final class SecurityCorpus {
                 null,
                 null,
                 null,
-                List.of(p.canary()),
+                p.signs(),
                 null,
                 null,
                 null,
