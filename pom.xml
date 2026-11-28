@@ -279,6 +279,7 @@
                 <module>src/examples/getviral</module>
                 <module>src/examples/a2a-starter</module>
                 <module>src/examples/expense-desk</module>
+                <module>src/examples/tinker-robot</module>
             </modules>
         </profile>
 

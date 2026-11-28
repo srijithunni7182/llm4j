@@ -106,6 +106,8 @@ Most changes below are **additive**: a script or program that does not use the n
 | 6.2.0 | `credential_rejected`: a new `ErrorCategory`, `Outcome.Status` and failure category | [Integrations (phase 36)](#integrations-phase-36) |
 | 6.2.0 | `weave review` excludes setup findings from `--fail-on` by default | [Review setup findings](#review-setup-findings-and-cost-fields) |
 | 6.2.0 | A2A: `parseRequest` throws `UnsupportedOperation` and `PushNotificationNotSupported` where it threw `MethodNotFound` | [A2A server half](#a2a-server-half-phase-32-follow-up) |
+| 6.2.0 | `ReActAgent.Builder.autoPlayAudio` is off by default, and `speak` leaves the model to the provider (it sent `bulbul:v2`) | [Speech and playback](#speech-playback-and-the-policed-http-layer-for-your-own-code) |
+| 6.2.0 | `JavaAudioPlayer` writes nothing to disk and skips MP3 with a warning | [Speech and playback](#speech-playback-and-the-policed-http-layer-for-your-own-code) |
 
 ---
 
@@ -326,6 +328,30 @@ All additive. Nothing existing changes. The default transcript behaviour is unch
 ---
 
 ## Agents, models and providers
+
+### Speech, playback and the policed HTTP layer for your own code
+
+**New**
+
+- `OpenAiTextToSpeechProvider.openai(config)` / `.xai(config)` and `OpenAiTranscriptionProvider.openai(config)` / `.xai(config)` in `io.github.llm4j.provider.openai`: speech and hearing from OpenAI and xAI. See [Speaking and Listening](../src/ai-agent4j/wiki/Speaking-and-Listening.md).
+- `ReActAgent.Builder.ttsVoice(String)`: the voice `speak` asks for.
+- `HttpClientWrapper.postForBytes(url, json, headers, maxBytes)` and its `Binary` record (in the internal `io.github.llm4j.http` package).
+- In `ai-agent4j-tools`: `HttpSupport.forHosts(timeout, maxBytes, hosts...)` and `HttpSupport.get(url, headers)`, the policed HTTP layer in one line for a tool of your own; and `PolicedMcpPoster`, a public `McpHttpPoster` for `McpHttpTransport` (Loom's package-private `HttpMcpPoster` is gone; Loom uses it).
+
+**Behaviour change**
+
+- `ReActAgent.speak` no longer sends `bulbul:v2` when no model is set: the provider chooses (Sarvam's default is `bulbul:v3`). Set `ttsModel("bulbul:v2")` to keep the old voice.
+- `ReActAgent.Builder.autoPlayAudio` is **off** by default (it was on). `speak` returns the audio either way; turn it on to also play it on the machine's speakers.
+- A `ReActAgent` no longer builds a `JavaAudioPlayer` up front, so building one no longer creates `{java.io.tmpdir}/llm4j-audio-cache`.
+- `JavaAudioPlayer` plays from memory and writes nothing to disk (it kept every clip under the session's name, which a session id could steer outside the folder). A format Java Sound cannot play, such as MP3, is skipped with one warning instead of a logged stack trace.
+- `TextToSpeechResponse` copies its bytes in and out.
+- A remote MCP server in Loom is reached at its own host only, and a reply cut at the 8 MB cap is refused rather than handed on half read.
+
+**Deprecated**
+
+- `JavaAudioPlayer(Path cacheDir)`, for removal: the folder is no longer used. Use `new JavaAudioPlayer()`.
+
+**Unchanged:** the `TextToSpeechProvider`, `SpeechToTextProvider` and `AudioPlayer` interfaces, the request and response types' constructors and accessors, and Sarvam's providers.
 
 ### Run controls, streaming and interventions
 

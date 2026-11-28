@@ -119,6 +119,68 @@ public final class HttpSupport {
         this.client = builder.build();
     }
 
+    /** How often {@link #forHosts} retries a request that is safe to repeat. */
+    private static final int FOR_HOSTS_RETRIES = 2;
+
+    /**
+     * The policed HTTP layer for a tool of your own, in one line: HTTPS only, to the listed hosts
+     * and nowhere else (an entry may be {@code *.example.com}), never to a loopback, private or
+     * cloud-metadata address even if a listed name resolves to one, no redirects followed, {@code
+     * timeout} on every request and at most {@code maxBytes} of a reply read.
+     *
+     * <pre>{@code
+     * HttpSupport http = HttpSupport.forHosts(Duration.ofSeconds(10), 1_000_000, "api.wheretheiss.at");
+     * HttpSupport.Reply reply = http.get("https://api.wheretheiss.at/v1/satellites/25544", Map.of());
+     * }</pre>
+     *
+     * @param timeout the most one request may take
+     * @param maxBytes the most bytes of a reply read; a longer one is cut and marked truncated
+     * @param hosts the host names this layer may reach: at least one, names not URLs
+     * @return the layer
+     * @throws IllegalArgumentException for no hosts, a URL or port given as a host, or a limit that
+     *     is not positive
+     */
+    public static HttpSupport forHosts(Duration timeout, long maxBytes, String... hosts) {
+        java.util.Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isNegative() || timeout.isZero())
+            throw new IllegalArgumentException("the timeout must be positive, not " + timeout);
+        if (maxBytes <= 0)
+            throw new IllegalArgumentException("maxBytes must be positive, not " + maxBytes);
+        if (hosts == null || hosts.length == 0)
+            throw new IllegalArgumentException(
+                    "name at least one host: an empty list would allow every host");
+        for (String host : hosts) {
+            if (host == null || host.isBlank() || host.contains("/") || host.contains(":"))
+                throw new IllegalArgumentException(
+                        "each entry must be a host name such as api.example.com, not '"
+                                + host
+                                + "'");
+        }
+        NetPolicy policy =
+                new NetPolicy(
+                        new NetPolicy.Rules(false, false, java.util.Set.of(hosts), false),
+                        NetPolicy.Resolver.SYSTEM,
+                        null);
+        return new HttpSupport(policy, EffectContext.noop(), timeout, maxBytes, FOR_HOSTS_RETRIES);
+    }
+
+    /**
+     * Sends a GET, retrying what is safe to retry (a GET is).
+     *
+     * @param url the address, which the policy checks
+     * @param headers headers to send, such as {@code Accept}
+     * @return the reply, whatever its status; check {@link Reply#success()}
+     * @throws IllegalArgumentException if {@code url} is not a valid URL
+     * @throws ToolRefusal when the policy refuses the address, or it can't be reached
+     */
+    public Reply get(String url, java.util.Map<String, String> headers) {
+        HttpUrl parsed = url == null ? null : HttpUrl.parse(url);
+        if (parsed == null) throw new IllegalArgumentException("not a valid URL: " + url);
+        Request.Builder request = new Request.Builder().url(parsed).get();
+        headers.forEach(request::header);
+        return send(request.build(), Retry.ALL);
+    }
+
     /** The most bytes of a body this layer reads. */
     public long maxBytes() {
         return maxBytes;

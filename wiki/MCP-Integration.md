@@ -63,6 +63,19 @@ public class MyMcpAgent {
 }
 ```
 
+### 3. A remote server over HTTP
+
+For a server on the web, use `McpHttpTransport` with the policed poster from `ai-agent4j-tools`, which reaches only that server's host, over HTTPS, with a timeout and a size cap:
+
+```java
+String url = "https://mcp.deepwiki.com/mcp";
+McpClient remote = new McpClient(
+        new McpHttpTransport(url, PolicedMcpPoster.forServer(url, Duration.ofSeconds(30)), null));
+remote.initialize();
+```
+
+The last argument is the source of a bearer token, or `null` for a server that needs none. See [MCP Integration in the core wiki](../src/ai-agent4j/wiki/MCP-Integration.md#a-remote-server-over-http).
+
 ## Supported Features
 
 * [x] **Protocol eras.** The client offers `2025-11-25` and accepts `2025-06-18`, `2025-03-26` and `2024-11-05` (the `initialize` handshake), and speaks the `2026-07-28` revision (`server/discover`, the protocol version in each request's `_meta` and in the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers) when a server answers it; an `UnsupportedProtocolVersionError` (-32022) is answered by trying the version the server names.

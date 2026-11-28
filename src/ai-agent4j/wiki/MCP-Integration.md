@@ -15,7 +15,7 @@ To connect to an MCP server, you first define a **Transport**. The most common t
 ```java
 import io.github.llm4j.mcp.McpClient;
 import io.github.llm4j.mcp.StdioMcpTransport;
-import io.github.llm4j.agent.adapter.McpToolAdapter;
+import io.github.llm4j.mcp.McpToolAdapter;
 import java.util.List;
 
 // 1. Define Transport (e.g. connecting to a local filesystem server via npx)
@@ -28,6 +28,24 @@ StdioMcpTransport transport = new StdioMcpTransport(
 McpClient mcpClient = new McpClient(transport);
 mcpClient.initialize();
 ```
+
+### A remote server over HTTP
+
+A server on the web speaks streamable HTTP. `McpHttpTransport` takes the server's address, a poster that sends each request, and a source for a bearer token (`null` for a server that needs none). The policed poster in `ai-agent4j-tools`, `PolicedMcpPoster`, reaches that server's host and nothing else, over HTTPS (or plain HTTP to `localhost`), never to a private or cloud-metadata address, with a timeout on every request and a cap on every reply:
+
+```java
+import io.github.llm4j.mcp.McpClient;
+import io.github.llm4j.mcp.McpHttpTransport;
+import io.github.llm4j.tools.PolicedMcpPoster;
+import java.time.Duration;
+
+String url = "https://mcp.deepwiki.com/mcp";
+McpClient remote = new McpClient(
+        new McpHttpTransport(url, PolicedMcpPoster.forServer(url, Duration.ofSeconds(30)), null));
+remote.initialize();
+```
+
+`McpHttpPoster` is a one-method interface, so a project that cannot take the tools module can pass its own; keep the same rules.
 
 ## Adding MCP Tools to your Agent
 

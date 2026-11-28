@@ -352,6 +352,23 @@ public String execute(Map<String, Object> args) throws Exception {
 }
 ```
 
+#### Calling a web API
+
+The web examples on this page use the JDK's `HttpClient` to stay short. A real tool that calls the web should reach only the hosts it means to, since the model chooses its arguments. `HttpSupport.forHosts` in `ai-agent4j-tools` does that in one line: HTTPS only, to the hosts you list and nowhere else, never to a loopback, private or cloud-metadata address (even behind a listed name), no redirects followed, a timeout on every request and a cap on every reply.
+
+```java
+import io.github.llm4j.tools.HttpSupport;
+
+HttpSupport http = HttpSupport.forHosts(Duration.ofSeconds(10), 1_000_000, "api.wheretheiss.at");
+
+HttpSupport.Reply reply = http.get(
+        "https://api.wheretheiss.at/v1/satellites/25544", Map.of("Accept", "application/json"));
+if (!reply.success()) return "Error: the tracker said HTTP " + reply.status();
+return reply.bodyText();
+```
+
+A refused address throws `ToolRefusal`, with a message that says why. Put values from the model into a query or a path segment, URL-encoded, never into the host.
+
 ### 5. Performance
 
 ```java

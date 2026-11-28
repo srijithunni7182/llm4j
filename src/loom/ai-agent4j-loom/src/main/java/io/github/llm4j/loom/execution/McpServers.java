@@ -158,7 +158,7 @@ final class McpServers implements AutoCloseable {
                         if (from != null) from.rejected();
                     }
                 };
-        HttpMcpPoster poster = new HttpMcpPoster(def.getUrl(), timeout, io.github.llm4j.agent.tool.EffectContext.noop());
+        io.github.llm4j.tools.PolicedMcpPoster poster = io.github.llm4j.tools.PolicedMcpPoster.forServer(def.getUrl(), timeout);
         // a server with no auth: and no list_auth: is reached with no credential at all, not with a source that has none
         boolean noCredential = def.getAuth() == null && def.getListAuth() == null;
         McpClient client = new McpClient(new io.github.llm4j.mcp.McpHttpTransport(def.getUrl(), poster, noCredential ? null : token), timeout);

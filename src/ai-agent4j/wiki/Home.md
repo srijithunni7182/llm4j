@@ -30,6 +30,7 @@ calls tools, and the building blocks around them: memory, RAG, knowledge graphs,
 | **[⚙️ Tasks](Creating-Tasks.md)** | Deterministic steps with no model: the code a workflow runs for the parts too important to leave to an LLM. |
 | **[🌐 OpenAPI Tool](OpenAPI-Tool.md)** | Turn any REST API's spec into a tool. |
 | **[🔗 MCP Integration](MCP-Integration.md)** | Use tools from any Model Context Protocol server. |
+| **[🔊 Speaking and Listening](Speaking-and-Listening.md)** | An agent that answers out loud and hears recordings: Sarvam, OpenAI and xAI voices behind one interface, and when audio is played. |
 | **[💰 Budgets and Rate Limits](Budgets-and-Rate-Limits.md)** | Cap tokens and money before each call; pause on provider limits. |
 | **[📈 Telemetry and Statistics](Telemetry-and-Statistics.md)** | What each model call and tool call did: durations, failures by one shared category, success rates, latency percentiles. Every tool call and model call is reported, with retries, waits and fail-overs; a runnable example is in `src/examples/call-telemetry`. |
 | **[🗜️ Context and Compaction](Context-and-Compaction.md)** | Keep a growing prompt inside the model's context window with built-in or your own strategies. Works in both agent loops and for conversation history; a runnable example is in `src/examples/context-compaction`. |

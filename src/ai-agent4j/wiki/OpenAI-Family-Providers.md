@@ -93,6 +93,10 @@ What the dialects know (from each vendor's reference, read 2026-10-22):
 - **Kimi**: newer models (K2.5 and later, K3) fix `temperature` and `top_p`, so they are not sent; K2.5 and K2.6 have a `thinking` switch, which is sent explicitly (on when a streamed call asks to see reasoning, off otherwise); K3 takes `reasoning_effort` through `addParameter`. Reasoning text that came with a tool call is kept in `providerData` and sent back with the tool result, as Kimi requires.
 - **Qwen**: hybrid models have an `enable_thinking` switch, sent the same way; the documented base URL is now a workspace domain (`https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`), so set `baseUrl` (or `DASHSCOPE_BASE_URL`) to it; the DashScope domain is the default and gets no new features after 2026-09-30.
 
+## Speech from OpenAI and xAI
+
+Text to speech and speech to text are separate providers on the same keys: `OpenAiTextToSpeechProvider.openai(cfg)` / `.xai(cfg)` and `OpenAiTranscriptionProvider.openai(cfg)` / `.xai(cfg)`. Give them to an agent with `ttsProvider` and `sttProvider`; see [Speaking and Listening](Speaking-and-Listening.md).
+
 ## Sarvam AI and its Token Factory
 
 Sarvam's V2 chat completions serve its own `sarvam-105b` and the open-weight models of its [Token Factory](https://docs.sarvam.ai/api/token-factory/models) on the same key and credits: `glm5.3`, `glm5.3-flash`, `gemma4`, `deepseekv4.1-flash-1017` (and `-interactive`), and, for organisations with provisioned access, `deepseekv4-pro`, `kimi-k3.1-pro`, `qwen38-27b` and others. A provisioned model without access answers 404.
