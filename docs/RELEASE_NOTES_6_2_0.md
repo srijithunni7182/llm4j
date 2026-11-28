@@ -2,6 +2,12 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## Documents: hidden text, and reading from Java
+
+- **A PDF's hidden text.** The `documents` tool's result gains `hidden` when a PDF has text drawn so a reader cannot see it (white or near-white, under 2 points, the invisible rendering mode, off the page), one line per run with words kept apart. This is where prompts for AI reviewers have been hidden in papers; the five such arXiv papers reported in 2025 are all found. The text stays in `text` too.
+- **`Documents.pdf(bytes, limits)` and `Documents.read(path, limits)`** give a program or a task the same `Extracted` result without a tool or a root: a paper just downloaded can be read in memory.
+- `Extracted` gains the component `hidden` (empty for other formats); its four-argument constructor is kept.
+
 ## New tool: `feed`
 
 `tool News { use: feed  url: "https://news.ycombinator.com/rss" }` reads an RSS 2.0, RSS 1.0 (arXiv) or Atom feed and returns its newest items as plain text (`title`, `link`, `published`, `text`), with no Java and no model. The address is the script's; the request goes through the guarded HTTP layer to that host only, with a size cap, and a feed that declares a document type is refused. The audit counts what it returns as untrusted content. It needs nothing beyond the JDK and Jackson.

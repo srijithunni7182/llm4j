@@ -9,8 +9,18 @@ import java.util.Objects;
  * per page; for a DOCX, one per paragraph; none for formats without either. A part's offsets index
  * into {@link #text()}, so {@code text.substring(start, end)} is exactly that part's text; parts are
  * in order and do not overlap.
+ *
+ * <p>{@link #hidden()} is the text a reader cannot see but that is in {@link #text()} all the same:
+ * for a PDF, what is drawn in the invisible rendering mode, in white or near-white, under 2 points
+ * or off the page, one line per run. Instructions hidden for a model reading the document (a
+ * prompt for an AI reviewer in white type) are found here. Empty for the other formats.
  */
-public record Extracted(String format, String text, List<Part> parts, boolean truncated) {
+public record Extracted(String format, String text, List<Part> parts, boolean truncated, String hidden) {
+
+    /** A document with no hidden text: the shape before hidden text was reported. */
+    public Extracted(String format, String text, List<Part> parts, boolean truncated) {
+        this(format, text, parts, truncated, "");
+    }
 
     /** Where one page or paragraph lies in the text. */
     public record Part(String unit, int number, int start, int end) {
@@ -26,6 +36,7 @@ public record Extracted(String format, String text, List<Part> parts, boolean tr
     public Extracted {
         Objects.requireNonNull(format, "format");
         Objects.requireNonNull(text, "text");
+        hidden = hidden == null ? "" : hidden;
         parts = List.copyOf(parts);
         int last = 0;
         for (Part p : parts) {
@@ -46,7 +57,7 @@ public record Extracted(String format, String text, List<Part> parts, boolean tr
             if (p.start() >= max) break;
             kept.add(new Part(p.unit(), p.number(), p.start(), Math.min(p.end(), max)));
         }
-        return new Extracted(format, text.substring(0, max), kept, true);
+        return new Extracted(format, text.substring(0, max), kept, true, hidden.length() <= max ? hidden : hidden.substring(0, max));
     }
 
     /** Builds a text out of parts, one line break between two parts. */
@@ -72,6 +83,10 @@ public record Extracted(String format, String text, List<Part> parts, boolean tr
 
         Extracted build(String format, boolean truncated) {
             return new Extracted(format, text.toString(), parts, truncated);
+        }
+
+        Extracted build(String format, boolean truncated, String hidden) {
+            return new Extracted(format, text.toString(), parts, truncated, hidden);
         }
     }
 }

@@ -137,6 +137,13 @@ Entries are grouped by area, newest areas first within each group where a date a
 
 ## Loom language and runtime
 
+### Documents
+
+**New**
+
+- `io.github.llm4j.tools.documents.Documents` with `pdf(byte[], Limits)`, `read(Path, Limits)` and the record `Limits`.
+- `Extracted` gains the component `hidden` (the record's four-argument constructor is kept); the tool's result gains `hidden` when a PDF has hidden text.
+
 ### `feed` tool
 
 **New**

@@ -186,6 +186,8 @@ tool Docs { use: documents  root: "inbox"  max_chars: 200000 }
 use Calc(action = "calc", expression = "{net} * 1.18") -> gross
 ```
 
+- A PDF's **hidden text** (white, tiny, invisible or off the page), where prompts for AI reviewers have been put, is listed apart in `hidden`; from Java, `Documents.pdf(bytes, limits).hidden()`.
+
 📖 [Reference](../src/tools/ai-agent4j-tools/docs/compute.md)
 
 ### ✅ `verify`

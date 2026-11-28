@@ -67,6 +67,8 @@ final class DocumentsTool extends GenericTool {
             parts.add(part);
         }
         out.put("parts", parts);
+        // text a reader cannot see is in "text" too; said apart so an agent and a reviewer know
+        if (!e.hidden().isEmpty()) out.put("hidden", e.hidden());
         out.put("text", e.text());
         return JSON.writeValueAsString(out);
     }
