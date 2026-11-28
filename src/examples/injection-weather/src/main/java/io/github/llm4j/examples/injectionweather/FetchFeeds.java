@@ -24,7 +24,7 @@ public final class FetchFeeds implements Task {
     /** The name the script uses. */
     public static final String NAME = "FetchFeeds";
 
-    /** Where the no-argument constructor looks for its sources, against the working directory. */
+    /** Where the no-argument constructor looks for its sources: beside the script, else the working directory. */
     public static final Path DEFAULT_SOURCES = Path.of("sources.json");
 
     private final Supplier<List<FeedSource>> sources;
@@ -32,12 +32,12 @@ public final class FetchFeeds implements Task {
     private final FeedParser parser = new FeedParser();
 
     /**
-     * For {@code weave check} and {@code weave test}, which find tasks by their class: reads {@link
-     * #DEFAULT_SOURCES} when it first runs, never when it is made.
+     * For {@code weave}, which finds tasks by their class: reads {@link #DEFAULT_SOURCES} beside the
+     * script when it runs, never when it is made.
      */
     public FetchFeeds() {
-        this.sources = () -> FeedSource.read(DEFAULT_SOURCES);
-        this.fetcher = () -> Fetcher.policed(sources.get());
+        this.sources = null;
+        this.fetcher = null;
     }
 
     /** Reads the given feeds with the given fetcher. */
@@ -65,8 +65,12 @@ public final class FetchFeeds implements Task {
 
     @Override
     public TaskResult run(TaskContext context) {
-        List<FeedSource> list = sources.get();
-        Fetcher fetch = fetcher.get();
+        // without sources given, read sources.json beside the script, as a tool's root would be
+        List<FeedSource> list =
+                sources != null
+                        ? sources.get()
+                        : FeedSource.read(context.scriptDirectory().map(d -> d.resolve(DEFAULT_SOURCES)).orElse(DEFAULT_SOURCES));
+        Fetcher fetch = fetcher != null ? fetcher.get() : Fetcher.policed(list);
         List<Map<String, Object>> items = new ArrayList<>();
         List<Map<String, Object>> feeds = new ArrayList<>();
         for (FeedSource source : list) {

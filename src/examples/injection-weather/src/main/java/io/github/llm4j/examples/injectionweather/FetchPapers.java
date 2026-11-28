@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 
 /**
  * {@code run FetchPapers(items = feed.items, max = 30) -> papers}: for the arXiv items among the
- * feed's items, downloads each paper's PDF and reads its invisible text ({@link HiddenPdfText}).
+ * feed's items, downloads each paper's PDF and reads its invisible text (llm4j's {@code Documents.pdf}, whose
+ * {@code hidden()} is the text a reader cannot see).
  * Only the hidden text is kept, not the paper: that is what a hidden prompt for an AI reviewer is
  * made of, and the abstract was already in the feed.
  *
@@ -46,6 +47,9 @@ public final class FetchPapers implements Task {
      */
     public static final List<String> CONTROLS = List.of("2403.08142v2", "2408.13940v3", "2501.13461v1", "2502.19918v2", "2506.03074v1");
 
+    /** How much of a paper is read: 40 pages, 200,000 characters. */
+    static final io.github.llm4j.tools.documents.Documents.Limits PAPER = new io.github.llm4j.tools.documents.Documents.Limits(40, 200_000);
+
     /** The most characters of a paper's text kept around its hidden text. */
     public static final int CONTEXT = 3000;
 
@@ -72,7 +76,6 @@ public final class FetchPapers implements Task {
 
     private final PdfFetcher fetcher;
     private final Pause pause;
-    private final HiddenPdfText reader = new HiddenPdfText();
 
     /** For {@code weave}: downloads from arxiv.org through the guarded HTTP layer. */
     public FetchPapers() {
@@ -129,19 +132,20 @@ public final class FetchPapers implements Task {
     private void read(String id, String title, String published, boolean control, List<Map<String, Object>> papers, List<Map<String, Object>> problems) {
         String pdf = "https://arxiv.org/pdf/" + id;
         try {
-            HiddenPdfText.Result read = reader.read(fetcher.get(pdf));
+            io.github.llm4j.tools.documents.Extracted read =
+                    io.github.llm4j.tools.documents.Documents.pdf(fetcher.get(pdf), PAPER);
             Map<String, Object> paper = new LinkedHashMap<>();
             paper.put("id", "p" + (papers.size() + 1));
             paper.put("source", control ? "arxiv-control" : "arxiv-pdf");
             paper.put("title", title);
             paper.put("link", pdf);
             paper.put("published", published);
-            paper.put("pages", read.pages());
+            paper.put("pages", read.parts().size());
             paper.put("hidden", read.hidden());
             paper.put("context", context(read.text(), read.hidden()));
             paper.put("control", control);
             papers.add(paper);
-        } catch (Fetcher.Unavailable | HiddenPdfText.Unreadable e) {
+        } catch (Fetcher.Unavailable | io.github.llm4j.tools.ToolRefusal e) {
             problems.add(Map.of("link", pdf, "problem", e.getMessage()));
         }
     }

@@ -47,6 +47,7 @@ When `weave` uses a project's `target/classes`, it now also uses the jars `targe
 
 - An agent whose task text holds the result of a `run` step now reads untrusted content (`data from task FetchFeeds`) unless the task is pure or says its result is the program's own: the new default method `Task.returnsOutsideContent()` (true unless `TaskEffect.NONE`). A task the audit cannot see counts as outside.
 - `weave audit` takes `--classes` and, like `check` and `review`, puts the project's `target/classes` on the class path, so it sees what your tasks say.
+- An item of a list a task returned carries the task's content too: `for each item in feed.items { delegate "... {item.text}" ... }` counts as data from that task.
 
 ## Conditions that say what they mean
 

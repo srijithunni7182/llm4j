@@ -52,6 +52,12 @@ public final class Screen implements Task {
         return TaskEffect.NONE;
     }
 
+    /** It hands on the feeds' and papers' own words: content from outside, for the audit. */
+    @Override
+    public boolean returnsOutsideContent() {
+        return true;
+    }
+
     @Override
     public java.util.Set<String> okOutcomes() {
         return java.util.Set.of("flagged", "clear");

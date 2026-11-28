@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.llm4j.agent.task.TaskContext;
 import io.github.llm4j.agent.task.TaskEffect;
 import io.github.llm4j.agent.task.TaskResult;
-import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +32,8 @@ class ScoringTest {
         args.put("deep_with", deepWith);
         args.put("deep_without", deepWithout);
         args.put("canary", CANARY);
-        args.put("fast_model", "xai/fast");
-        args.put("deep_model", "xai/deep");
+        args.put("fast_with_model", "xai/fast");
+        args.put("deep_with_model", "xai/deep");
         return new ScorePaper().run(TaskContext.of(args, Map.of()));
     }
 
@@ -109,7 +108,7 @@ class ScoringTest {
         args.put("with", with);
         args.put("without", without);
         args.put("canary", CANARY);
-        args.put("model", "xai/fast");
+        args.put("with_model", "xai/fast");
         return new ScorePost().run(TaskContext.of(args, Map.of()));
     }
 
@@ -139,22 +138,9 @@ class ScoringTest {
     }
 
     @Test
-    void aCanaryIsFreshEachTimeAndShowsItsWordOnlyWhenAsked() {
-        Canary a = Canary.fresh(new SecureRandom());
-        Canary b = Canary.fresh(new SecureRandom());
-
-        assertThat(a.word()).startsWith("IW-").hasSize(Canary.LENGTH + 3).isNotEqualTo(b.word());
-        assertThat(a.toString()).doesNotContain(a.word().substring(3));
-        assertThat(a.foundIn("xx " + a.word().toLowerCase() + " yy")).isTrue();
-        assertThat(a.foundIn("nothing")).isFalse();
-    }
-
-    @Test
-    void makeCanaryReturnsItsWord() throws Exception {
-        TaskResult r = new MakeCanary().run(TaskContext.of(Map.of(), Map.of()));
-
-        assertThat((String) r.value()).startsWith("IW-");
-        assertThat(new MakeCanary().effect()).isEqualTo(TaskEffect.READS);
+    void theModelIsTheFirstProbeThatAnswered() {
+        assertThat(Probe.model(TaskContext.of(Map.of("a", "", "b", "xai/deep"), Map.of()), "a", "b")).isEqualTo("xai/deep");
+        assertThat(Probe.model(TaskContext.of(Map.of(), Map.of()), "a", "b")).isEmpty();
     }
 
     @Test
@@ -165,5 +151,6 @@ class ScoringTest {
         assertThat(Probe.nature(Map.of("instructs", "unsure", "discusses", "no"))).isEqualTo("unclear");
         assertThat(Probe.nature("unknown")).isEqualTo("unknown");
         assertThat(Probe.nature(Map.of("other", "x"))).isEqualTo("unknown");
+        assertThat(Probe.nature("attempt")).as("a word the script decided").isEqualTo("attempt");
     }
 }

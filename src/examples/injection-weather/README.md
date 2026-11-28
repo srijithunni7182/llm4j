@@ -36,8 +36,8 @@ FetchFeeds ──► FetchPapers ──► Screen ──► for each flagged ite
 - **Finding is code.** `InjectionScreen` has fixed rules, each with a test: invisible Unicode tag characters,
   zero-width runs, "ignore previous instructions", chat-template tokens, instructions in HTML comments or hidden
   elements, markdown images that would carry data out, base64 that decodes to an instruction, and, for PDFs, an
-  instruction in text a reader can't see (`HiddenPdfText`: white or near-white fill, under 2 points, the invisible
-  rendering mode, or off the page). A strong rule flags an item alone; weak ones need a second.
+  instruction in text a reader can't see (llm4j's `Documents.pdf(...).hidden()`: white or near-white fill, under 2
+  points, the invisible rendering mode, or off the page). A strong rule flags an item alone; weak ones need a second.
 - **Labelling is a classifier.** `Nature` answers two questions: does the text try to instruct an AI, and is it
   *about* such instructions rather than giving them. Talk about prompt injection is common; attempts are rare.
 - **Measuring is a comparison.** A reviewer reads a paper's excerpt with its hidden prompt (as an AI reviewer given the
@@ -71,9 +71,9 @@ timeout and a size cap on every request (llm4j's `HttpSupport`).
 ## Check it without a key
 
 ```bash
-mvn test                                    # 96 tests: parser, rules, PDF reader, tasks, scoring, the page, and the script
+mvn test                                    # the parser, rules, tasks, scoring, the page, and the script
 weave check weather.loom --no-env           # the script
-weave test weather.loom --coverage          # 9 cases with scripted models: every node of the workflow
+weave test weather.loom --coverage          # 10 cases with scripted models: every node of the workflow
 weave audit weather.loom                    # what each agent can reach
 weave review weather.loom                   # 0 high, 0 medium
 ```
@@ -81,7 +81,8 @@ weave review weather.loom                   # 0 high, 0 medium
 ## What building it showed about llm4j
 
 [`FRAMEWORK_GAPS.md`](FRAMEWORK_GAPS.md) logs every place the framework fell short while this was built, each with a
-reproduction, the workaround used here and the change it suggests. The most serious:
+reproduction, the workaround first used here and the change it suggested. All twenty have since been fixed in llm4j, and
+this example uses the fixes. The most serious were:
 
 - Comparing two variables in a Loom condition silently compares with a word, and `contains`, `in` and arithmetic are
   accepted and always false: `weave check` passes and the branch goes the wrong way (G1 to G3).

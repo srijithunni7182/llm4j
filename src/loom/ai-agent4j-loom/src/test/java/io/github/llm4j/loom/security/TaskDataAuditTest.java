@@ -122,4 +122,12 @@ class TaskDataAuditTest {
         assertThat(reads.returnsOutsideContent()).isTrue();
         assertThat(pure.returnsOutsideContent()).isFalse();
     }
+
+    @Test
+    void anItemOfAListATaskReturnedCarriesItsContent() {
+        String loop = "for each item in feed.items max 5 {\n        delegate \"Summarise {item.text}\" to Helper -> r\n    }";
+
+        assertThat(helper(audit(script("FetchFeeds", loop))).untrusted()).containsExactly("data from task FetchFeeds");
+        assertThat(helper(audit(script("RefundPolicy", loop))).untrusted()).isEmpty();
+    }
 }

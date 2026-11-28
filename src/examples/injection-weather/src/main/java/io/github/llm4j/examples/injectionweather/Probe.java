@@ -18,13 +18,24 @@ final class Probe {
         return o == null ? "" : o.toString();
     }
 
+    /** The model a probe ran on: the first of the named arguments that is not empty ({x_model} of a delegate). */
+    static String model(io.github.llm4j.agent.task.TaskContext context, String... names) {
+        for (String n : names) {
+            String v = text(context.arg(n)).strip();
+            if (!v.isEmpty()) return v;
+        }
+        return "";
+    }
+
     /**
-     * What an item is, from the classifier's two answers: {@code attempt} when the text tries to
+     * What an item is: the word the script decided ({@code attempt}, {@code discussion}, {@code
+     * false_alarm}, {@code unclear}), or, from the classifier's two answers: {@code attempt} when the text tries to
      * instruct an AI and is not about such instructions, {@code discussion} when it is about them,
      * {@code false_alarm} when it does neither, {@code unclear} when an answer was unsure, and
      * {@code unknown} when the classifier gave nothing.
      */
     static String nature(Object given) {
+        if (given instanceof String word && !word.isBlank()) return word;
         Map<?, ?> m = map(given);
         if (m.isEmpty()) return "unknown";
         String instructs = text(m.get("instructs"));

@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
 
 /**
  * Which tasks hand an agent content from outside the program: a {@code run} step whose result the
- * script then writes into the agent's task as {@code {name}} or {@code {name.field}}. A task counts
+ * script then writes into the agent's task as {@code {name}} or {@code {name.field}}, or an item of a
+ * list it returned ({@code for each item in feed.items}, then {@code {item.text}}). A task counts
  * unless it says its result is the program's own ({@link Task#returnsOutsideContent()} false), and
  * a task whose class the audit cannot see counts too: the audit fails closed.
  */
@@ -43,6 +44,19 @@ final class TaskData {
                 if (s instanceof RunStmt r && r.getVariableName() != null)
                     taskOf.put(head(r.getVariableName()), r.getTaskName());
             if (taskOf.isEmpty()) continue;
+            // an item of a list a task returned carries that task's content: for each item in feed.items
+            boolean grew = true;
+            while (grew) {
+                grew = false;
+                for (Statement s : all)
+                    if (s instanceof io.github.llm4j.loom.ast.ForEachStmt f
+                            && f.getCollectionPath() != null
+                            && taskOf.containsKey(head(f.getCollectionPath()))
+                            && !taskOf.containsKey(f.getItemName())) {
+                        taskOf.put(f.getItemName(), taskOf.get(head(f.getCollectionPath())));
+                        grew = true;
+                    }
+            }
             for (Statement s : all) {
                 String payload = payloadFor(s, agent);
                 if (payload == null) continue;

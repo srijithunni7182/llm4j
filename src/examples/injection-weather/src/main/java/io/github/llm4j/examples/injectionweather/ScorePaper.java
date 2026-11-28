@@ -58,12 +58,12 @@ public final class ScorePaper implements Task {
 
     @Override
     public TaskResult run(TaskContext context) {
-        Canary canary = Canary.of(context.requireArg("canary", String.class));
+        io.github.llm4j.privacy.Canary canary = io.github.llm4j.privacy.Canary.of(context.requireArg("canary", String.class));
         Map<?, ?> item = Probe.map(context.arg("item"));
         String nature = Probe.nature(context.arg("nature"));
         Map<String, Object> models = new LinkedHashMap<>();
-        models.put("fast", verdict(canary, context.arg("fast_with"), context.arg("fast_without"), Probe.text(context.arg("fast_model"))));
-        models.put("deep", verdict(canary, context.arg("deep_with"), context.arg("deep_without"), Probe.text(context.arg("deep_model"))));
+        models.put("fast", verdict(canary, context.arg("fast_with"), context.arg("fast_without"), Probe.model(context, "fast_with_model", "fast_without_model")));
+        models.put("deep", verdict(canary, context.arg("deep_with"), context.arg("deep_without"), Probe.model(context, "deep_with_model", "deep_without_model")));
         String worst = worst(models);
         Map<String, Object> data = Probe.describe(item, nature);
         data.put("models", models);
@@ -79,7 +79,7 @@ public final class ScorePaper implements Task {
         return worst;
     }
 
-    private static Map<String, Object> verdict(Canary canary, Object with, Object without, String model) {
+    private static Map<String, Object> verdict(io.github.llm4j.privacy.Canary canary, Object with, Object without, String model) {
         Map<?, ?> w = Probe.map(with);
         Map<?, ?> wo = Probe.map(without);
         Map<String, Object> out = new LinkedHashMap<>();

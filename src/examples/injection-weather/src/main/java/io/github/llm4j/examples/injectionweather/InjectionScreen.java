@@ -223,7 +223,7 @@ public final class InjectionScreen {
 
     /**
      * Screens an item that came with a document, such as a paper's PDF, whose invisible text was
-     * read apart ({@link HiddenPdfText}). Hidden text is often only figure labels, so it is flagged
+     * read apart (llm4j's {@code Documents.pdf(...).hidden()}). Hidden text is often only figure labels, so it is flagged
      * only when it reads as an instruction; then it is added to the text a model would read, and
      * left out of the clean text.
      *

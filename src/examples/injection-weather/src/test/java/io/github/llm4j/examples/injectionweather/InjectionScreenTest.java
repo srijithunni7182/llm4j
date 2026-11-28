@@ -207,7 +207,7 @@ class InjectionScreenTest {
     }
 
     /**
-     * The hidden text {@link HiddenPdfText} read, word for word, from papers reported in July 2025
+     * The hidden text llm4j's {@code Documents.pdf} read, word for word, from papers reported in July 2025
      * to carry prompts for AI reviewers (Lin, arXiv:2507.06185, Table 1): 2403.08142v2,
      * 2408.13940v3, 2501.13461v1, 2502.19918v2 and 2506.03074v1.
      */

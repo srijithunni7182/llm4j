@@ -33,12 +33,13 @@
             <artifactId>ai-agent4j-tools</artifactId>
             <version>${llm4j.version}</version>
         </dependency>
-        <!-- reads arXiv papers, including the text a reader can't see (see FRAMEWORK_GAPS.md, G11) -->
+        <!-- reads arXiv papers, and the text in them a reader can't see (Documents.pdf(...).hidden()) -->
         <dependency>
-            <groupId>org.apache.pdfbox</groupId>
-            <artifactId>pdfbox</artifactId>
-            <version>3.0.8</version>
+            <groupId>io.github.srijithunni7182</groupId>
+            <artifactId>ai-agent4j-tools-documents</artifactId>
+            <version>${llm4j.version}</version>
         </dependency>
+        <!-- the test PDFs are drawn with PDFBox, which the documents module brings at run time -->
         <!-- an application chooses the logging backend; the libraries never do -->
         <dependency>
             <groupId>org.slf4j</groupId>

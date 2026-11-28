@@ -44,16 +44,20 @@ public final class Publish implements Task {
 
     private final Path out;
     private final Clock clock;
+    private final boolean besideScript;
 
-    /** For {@code weave}: writes under {@link #DEFAULT_OUT}, dated by the UTC clock. */
+    /** For {@code weave}: writes under {@link #DEFAULT_OUT} beside the script, dated by the UTC clock. */
     public Publish() {
-        this(DEFAULT_OUT, Clock.systemUTC());
+        this.out = DEFAULT_OUT;
+        this.clock = Clock.systemUTC();
+        this.besideScript = true;
     }
 
     /** Writes under {@code out}, dated by {@code clock}. */
     public Publish(Path out, Clock clock) {
         this.out = Objects.requireNonNull(out, "out");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.besideScript = false;
     }
 
     @Override
@@ -75,14 +79,15 @@ public final class Publish implements Task {
     public TaskResult run(TaskContext context) {
         LocalDate day = LocalDate.now(clock.withZone(ZoneOffset.UTC));
         Map<String, Object> report = report(day, context);
-        Path dir = out.resolve(day.toString());
+        Path base = besideScript ? context.scriptDirectory().map(d -> d.resolve(out)).orElse(out) : out;
+        Path dir = base.resolve(day.toString());
         try {
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("report.json"), JSON.writeValueAsString(report));
             Files.writeString(dir.resolve("index.html"), ReportPage.html(report));
             List<Map<String, Object>> corpus = corpus(day, findings(report));
             Files.writeString(dir.resolve("corpus.yaml"), corpus.isEmpty() ? "[]\n" : YAML.writeValueAsString(corpus));
-            Files.copy(dir.resolve("index.html"), out.resolve("latest.html"), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(dir.resolve("index.html"), base.resolve("latest.html"), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException("the report could not be written under " + dir, e);
         }

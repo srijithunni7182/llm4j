@@ -16,28 +16,37 @@ Kinds of entry:
 
 Version: llm4j 6.2.0, built from this checkout on 2026-11-28.
 
-| # | Kind | Area | Summary | Severity |
-|---|---|---|---|---|
-| G1 | Silent | Loom conditions | `alt (x < y)` compares `x` with the word "y", not the variable | High |
-| G2 | Silent | Loom conditions | `alt (s contains "world")` becomes one unknown name and is always false | High |
-| G3 | Silent | Loom conditions | `in [..]` and arithmetic (`x < y + 1`) are accepted and always false | High |
-| G4 | Missing construct | Loom conditions | no `and`, `or` or `not`; no length or count | Medium |
-| G5 | Missing feature | Tools | no RSS or Atom feed tool | Medium |
-| G6 | Missing feature | Security | `scan` has secrets and PII rules but no prompt-injection rules | Medium |
-| G7 | Missing feature | Security | the canary provenance oracle is a test, not something a program can use on live content | Low |
-| G8 | Friction | Keys | `weave keys` and `weave doctor --network` say "ready" for a key the provider refuses | Low |
-| G9 | Friction | Security corpus | `weave security generate` only takes payloads holding `{canary}`, so payloads found in the wild can't go in as they are | Low |
-| G10 | Friction | Tasks | a task can't find the script's folder, so a relative path in a task means the JVM's working directory | Low |
-| G11 | Missing feature | Documents | PDF text is reachable only as an agent tool over files; no library API, and nothing reports *hidden* text | Medium |
-| G12 | Missing construct | Loom values | no random token or id (`MakeCanary` is a Java task that only calls `SecureRandom`) | Low |
-| G13 | Friction | Tasks | a task can't see which model an agent ran on, so model ids are written twice | Low |
-| G14 | Silent | Security audit | content a `READS` task fetched from the internet is not "untrusted": a real trifecta audits as "no" | High |
-| G15 | Bug | Review rules | LC02 "nothing bounds the conversation" fires on agents with `memory { transcript: none }` | Low |
-| G16 | Bug | `weave test` | a scripted task result with an `outcome` silently drops all its other fields | Medium |
-| G17 | Friction | `weave run` | a script whose only workflow isn't `Main` fails `weave run` with a Java stack trace | Low |
-| G18 | Friction | Docs | the `when` list for scripted model answers is named in the guide but its syntax is only in the source | Low |
-| G19 | Friction | `weave` class path | `weave` adds a project's `target/classes` but not its dependencies; a task that needs one fails only at run time | Medium |
-| G20 | Friction | Spend report | a model with no price shows `$0` in the spend table, not "unknown" | Low |
+**Status: all twenty are fixed in the framework** (branch `ccr-bdd22d58-y3ixnx`, one commit per group, each with its
+tests and docs), and Injection Weather now uses the fixes instead of its workarounds: `random(16)` for the canary,
+`and`/`not` to decide what an item is, `{x_model}` for the models, `Documents.pdf(...).hidden()` for the papers,
+`scriptDirectory()` for `sources.json` and `out/`, and `target/classpath.txt` instead of a hand-built class path. The
+entries below are kept as they were found, as the record of why each change was made. Two things learned while fixing
+them: the audit's first G14 fix missed agents given an item of a task's list inside a `for each` (this example's own
+reviewers), now covered too; and a condition reading a variable that nothing sets is still read as empty, silently, because
+a reliable "is it ever set" check needs every statement that sets a variable to say so (left as follow-up work).
+
+| # | Kind | Area | Summary | Severity | Status |
+|---|---|---|---|---|---|
+| G1 | Silent | Loom conditions | `alt (x < y)` compares `x` with the word "y", not the variable | High | Fixed in `b404d848`: `{name}` on the right is the variable; `weave check` refuses a bare word that names one |
+| G2 | Silent | Loom conditions | `alt (s contains "world")` becomes one unknown name and is always false | High | Fixed in `b404d848`: conditions are parsed; `contains` works |
+| G3 | Silent | Loom conditions | `in [..]` and arithmetic (`x < y + 1`) are accepted and always false | High | Fixed in `b404d848`: `in [..]` works; arithmetic is a load error |
+| G4 | Missing construct | Loom conditions | no `and`, `or` or `not`; no length or count | Medium | Fixed in `b404d848`: `and`, `or`, `not`, brackets, `size(x)` |
+| G5 | Missing feature | Tools | no RSS or Atom feed tool | Medium | Fixed in `55b33ad4`: `use: feed` |
+| G6 | Missing feature | Security | `scan` has secrets and PII rules but no prompt-injection rules | Medium | Fixed in `5d43cc1d`: `scan` with `rules: injection` |
+| G7 | Missing feature | Security | the canary provenance oracle is a test, not something a program can use on live content | Low | Fixed in `e02d05cf`: `io.github.llm4j.privacy.Canary` |
+| G8 | Friction | Keys | `weave keys` and `weave doctor --network` say "ready" for a key the provider refuses | Low | Fixed in `0d1db87e`: `weave keys --probe`; `doctor --network` points to it |
+| G9 | Friction | Security corpus | `weave security generate` only takes payloads holding `{canary}`, so payloads found in the wild can't go in as they are | Low | Fixed in `e02d05cf`: `watch_for` in a corpus payload |
+| G10 | Friction | Tasks | a task can't find the script's folder, so a relative path in a task means the JVM's working directory | Low | Fixed in `7dd5ae5a`: `TaskContext.scriptDirectory()` |
+| G11 | Missing feature | Documents | PDF text is reachable only as an agent tool over files; no library API, and nothing reports *hidden* text | Medium | Fixed in `fb5cdd61`: `Documents.pdf/read`, `Extracted.hidden()` |
+| G12 | Missing construct | Loom values | no random token or id (`MakeCanary` is a Java task that only calls `SecureRandom`) | Low | Fixed in `7dd5ae5a`: `random(n)`, `_runId` |
+| G13 | Friction | Tasks | a task can't see which model an agent ran on, so model ids are written twice | Low | Fixed in `7dd5ae5a`: `{name}_model` |
+| G14 | Silent | Security audit | content a `READS` task fetched from the internet is not "untrusted": a real trifecta audits as "no" | High | Fixed in `949d00b4`: `Task.returnsOutsideContent()`; the audit follows run results and their `for each` items |
+| G15 | Bug | Review rules | LC02 "nothing bounds the conversation" fires on agents with `memory { transcript: none }` | Low | Fixed in `0d1db87e`: LC02 needs a transcript |
+| G16 | Bug | `weave test` | a scripted task result with an `outcome` silently drops all its other fields | Medium | Fixed in `0d1db87e`: outcome and data both kept |
+| G17 | Friction | `weave run` | a script whose only workflow isn't `Main` fails `weave run` with a Java stack trace | Low | Fixed in `0d1db87e`: runs `Main`, else the only workflow; names them otherwise |
+| G18 | Friction | Docs | the `when` list for scripted model answers is named in the guide but its syntax is only in the source | Low | Fixed in `7dd5ae5a`: documented in LOOM_GUIDE |
+| G19 | Friction | `weave` class path | `weave` adds a project's `target/classes` but not its dependencies; a task that needs one fails only at run time | Medium | Fixed in `e02d05cf`: `target/classpath.txt`, and a note when it is missing or stale |
+| G20 | Friction | Spend report | a model with no price shows `$0` in the spend table, not "unknown" | Low | Fixed in `0d1db87e`: "no price", "`$X + ?`" |
 
 ---
 
