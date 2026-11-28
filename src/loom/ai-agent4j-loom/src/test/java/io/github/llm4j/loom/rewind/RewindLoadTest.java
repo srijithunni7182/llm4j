@@ -200,21 +200,17 @@ class RewindLoadTest {
 
     @Test
     @Tag("RW-V2.12")
-    void aConditionIsOneComparisonNotACombination() {
+    void aConditionCanCombineTestsButNothingMayBeLeftOver() {
+        assertThat(problems(workflow("checkpoint a\nrewind to a when (x < 1 or y > 2) at most 1 time")))
+                .noneMatch(p -> p.contains("left over"));
+        assertThat(problems(workflow("checkpoint a\nrewind to a when (x < 1 and not (y > 2)) at most 1 time")))
+                .noneMatch(p -> p.contains("left over"));
         assertThatThrownBy(
                         () ->
                                 parse(
                                         workflow(
-                                                "checkpoint a\nrewind to a when (x < 1 or y > 2) at most 1 time")))
-                .hasMessageContaining("one comparison");
-        assertThatThrownBy(
-                        () ->
-                                parse(
-                                        workflow(
-                                                "checkpoint a\nrewind to a when (x < 1 and y > 2) at most 1 time")))
-                .hasMessageContaining("one comparison");
-        assertThat(problems(workflow("checkpoint a\nrewind to a when (x < 1) at most 1 time")))
-                .noneMatch(p -> p.contains("one comparison"));
+                                                "checkpoint a\nrewind to a when (x < 1 y > 2) at most 1 time")))
+                .hasMessageContaining("left over");
     }
 
     @Test

@@ -134,7 +134,7 @@ agent <AgentName> {
         note "Privacy breach detected"
     }
     ```
-*   **Conditional Branching (Alt):** `alt (score > "0.8") { ... } else { ... }`
+*   **Conditional Branching (Alt):** `alt (score > "0.8") { ... } else { ... }`. A condition is a test (`==`, `!=`, `<`, `<=`, `>`, `>=`; `note contains "refund"`; `kind in ["a", "b"]`; `size(plan.tasks) > 3`; `step is ok`; a true/false variable), or several joined with `and`, `or`, `not` and brackets. **To compare with another variable write it in braces: `spent < {limit}`.** A bare word on the right is a word (`kind == BILLING`), and `weave check` refuses one that is also a variable's name. There is no arithmetic in a condition: work the number out in a step before it.
 *   **Loops (Until):** `loop until (isDone == "true") { ... }`. Always bound loops that depend on a model: `loop until (review.verdict == "OK") max 5 { ... } on_exhausted { ... }`. `{_loopRound}` is the current round.
 *   **For Each:** `for each item in plan.items { delegate "Do {item.task}" to Worker -> results[item.name] }`. Use `parallel for each` when items are independent. `{_index}` is the position.
 *   **Runtime Routing:** the target of a delegate can come from data, but only from a list you name: `delegate "{fix.task}" to {fix.owner} in [Writer, Designer] -> results[fix.name]` (or a field typed `enum[...]`). A value outside the list is refused. The prompt is not a boundary. Store answers as `results[key]`, not as a bare `{name}` a model chose.

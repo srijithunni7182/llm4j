@@ -502,6 +502,7 @@ What to know before you cut (each of these has caught people out):
 ## Things that bit us (so they do not bite you)
 
 - **A variable is replaced only where a text says `{name}`.** A plain word stays a word, even when a variable has that name. Before 6.2.0 every occurrence was replaced, so a parameter called `consensus` turned "Previous consensus: {consensus}" into "Previous old: old". It is still good practice to name variables so they cannot be an ordinary word in your prompts (`final_text`, `prior`, `feedback_text`).
+- **In a condition, another variable is written `{name}`.** `alt (spent < {limit})` compares two variables; `alt (spent < limit)` compares with the word "limit", and `weave check` refuses it when `limit` is also a variable. Tests join with `and`, `or`, `not` and brackets, and `contains`, `in [...]` and `size(...)` cover lists and texts. Before 6.2.0 a second variable, `contains` or `in` was accepted and silently false.
 - **A budget is a hard stop.** Exhausting it ends the run with an error and *no* output. If you want a partial answer, design a wind-down step or use
   `when_exhausted: suspend`.
 - **`handoff` to an agent makes one more model call.** Count it in your cost model.

@@ -29,6 +29,7 @@ The kit's own runner is still a stub, so the Java runtime runs each scenario in 
 
 | Scenario | Statement | Canonical script | Java test (module `ai-agent4j-loom`) |
 |---|---|---|---|
+| Conditions | `alt` with `{name}`, `and`/`or`/`not`, `contains`, `in`, `size` | `condition_expressions` | `ConditionExpressionsCtkTest` |
 | [Tasks](#task-steps-run) | `run` | `task_basic`, `task_rejected` | `TaskCtkConformanceTest` |
 | [Classification](#classification-steps-intentclassify) | `intentclassify` | `classify_basic`, `classify_unsure` | `ClassifyCtkConformanceTest` |
 | [Extraction](#extraction-steps-extract) | `extract` | `extract_fields` | `ExtractCtkConformanceTest` |

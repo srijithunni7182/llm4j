@@ -368,6 +368,7 @@ src/loom/ctk/scripts/child_restart.loom	1837515b75561c83	8b5e22d18c908894	e3b0c4
 src/loom/ctk/scripts/child_start_wait.loom	016ac73ca893bcc9	9ed7e51b3b862b76	e3b0c44298fc1c14
 src/loom/ctk/scripts/classify_basic.loom	e8fc157154adabab	6ea3a93ba64f377c	e3b0c44298fc1c14
 src/loom/ctk/scripts/classify_unsure.loom	e83666fabd0c23a0	40f26cadce9508a0	e3b0c44298fc1c14
+src/loom/ctk/scripts/condition_expressions.loom	48c8cbb5416b8efd	07f6b015038d99d3	e3b0c44298fc1c14
 src/loom/ctk/scripts/extract_fields.loom	8596d6a17245293e	166633e0735872e6	e3b0c44298fc1c14
 src/loom/ctk/scripts/failing_test.loom	385ad9486370ed31	be27d6df9746a4e2	9d2bffa9fa8e3bae
 src/loom/ctk/scripts/for_each_max.loom	e1a9ff116f4fc11b	8e696344c7999d5d	d89d48ccd00d3d4e

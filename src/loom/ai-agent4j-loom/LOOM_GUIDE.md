@@ -1915,7 +1915,7 @@ workflow Report(topic) {
 }
 ```
 
-The run still counts as degraded and says which agents took their fallback (`expect.fallbacks` in a test). Whether a condition may one day read that list directly (`alt (_fallbacks contains "WebResearcher")`) is an open question and not part of the language yet.
+The run still counts as degraded and says which agents took their fallback (`expect.fallbacks` in a test). Conditions can test a list with `contains`, but the runtime does not keep a `_fallbacks` list a script could read, so a branch on which agent fell back (`alt (_fallbacks contains "WebResearcher")`) is still an open question: today such a condition reads an unset variable and is always false.
 
 ### Human-in-the-Loop (Interactive flows)
 ```loom
@@ -2729,8 +2729,37 @@ loop until (review.verdict == "COMPLETE") max 5 {
 
 **When the condition is tested.** `loop until (cond)` tests the condition **before every round, the first included**. So the variable it reads must already mean something at the start, or the loop must stop on a value its body sets. `until (review.verdict == "OK")` is fine: unset is not `OK`, so round 1 runs. `until (check.outcome != "blocked")` is not: unset is "not blocked", so the condition is true at once and **the loop never runs**. `weave check` warns about that case ("this loop never runs"). Put the stop value in the condition (`== "OK"`) or run the step once before the loop.
 
-### Conditions (`alt`, `loop until`)
-A condition is **one comparison**: a variable (or `name.field` path) on the left, a literal on the right, with `==`, `!=`, `>`, `>=`, `<` or `<=`; or a bare variable that is the text `true`. Text is compared exactly (`"yes"` is not `"Yes"`); two numbers are compared as numbers. **There is no `&&`, `||` or `not`**: write nested `alt` blocks (and `else`) instead, and the right-hand side is always a literal, never another variable. An unset variable is the empty text.
+### Conditions (`alt`, `loop until`, `rewind when`)
+A condition is a test, or several joined with `and`, `or`, `not` and brackets:
+
+| Test | Example | True when |
+|---|---|---|
+| Compare | `score < 7`, `verdict == "OK"`, `kind == BILLING` | `==`, `!=`, `<`, `<=`, `>`, `>=`. Two numbers compare as numbers, anything else as exact text (`"yes"` is not `"Yes"`); `<` and friends on text are false |
+| Compare two variables | `spent < {limit}`, `{a} == {b}` | a variable written `{name}` (or `{name.field}`) is read when the test runs |
+| Contains | `note contains "refund"`, `tags contains {tag}` | a text holds a text, a list holds an item, a map holds a key |
+| One of | `kind in ["refund", "order"]` | equal to one of the items |
+| Size | `size(plan.tasks) > 3` | the length of a list, a map or a text; 0 when unset |
+| Did a run step work? | `payment is ok`, `payment is not ok` | the task called its outcome ok |
+| A flag | `done` | the variable is the text `true` |
+
+`not` binds tightest, then `and`, then `or`: `a == 1 or b == 1 and c == 1` is `a == 1 or (b == 1 and c == 1)`. An unset variable is the empty text, and `missing` is the value of an optional field a text did not state.
+
+**A bare word on the right is a word.** `kind == BILLING` compares with the text `BILLING`, as it always has. When a bare word there is also the name of a variable, `weave check` refuses it and says to write `{name}` for the variable or `"name"` for the word, so `alt (x < y)` can never quietly compare with the letter y.
+
+**Anything else is an error when the script loads**, never a branch that quietly goes the wrong way: arithmetic (`x < y + 1`; work the number out in a step before), a function other than `size`, a bracket left open, or words left over.
+
+```loom
+workflow Triage(message, limit) {
+    set label = { kind: "refund", amount: 40 }
+    alt (label.kind in ["refund", "chargeback"] and not (label.amount > {limit})) {
+        note "small refund: handled here"
+    } else {
+        alt (message contains "lawyer" or size(message) > 2000) {
+            note "to a person"
+        }
+    }
+}
+```
 
 ### Where a budget bites
 A `budget` (or `--max-tokens` / `--max-calls` / `--max-cost`) is checked **before each model call**. It stops the next model call, not a task or a tool that is already running or about to run, so a step that changes the world (a `run` task, a tool) is not prevented by a cap that the next agent call would hit. If something must happen even when the money runs out, show its result straight away (a `note` right after the `run`) and make the model steps after it optional.

@@ -1,0 +1,19 @@
+// Canonical CTK test: condition_expressions
+// A condition may compare two variables ({name} on the right), join tests with and, or, not and
+// brackets, and use contains, in [...] and size(...). A bare word on the right is still a word.
+
+workflow main(limit) {
+    set score = 5
+    set note = "hello world"
+    set kind = "order"
+    set trail = ""
+
+    alt (score < {limit}) { set below = "yes" } else { set below = "no" }
+    alt (score > 4 and not (kind == "refund")) { set combined = "yes" } else { set combined = "no" }
+    alt (score > 9 or note contains "world") { set either = "yes" } else { set either = "no" }
+    alt (kind in ["refund", "order"]) { set chosen = "yes" } else { set chosen = "no" }
+    alt (size(note) == 11 and size(trail) == 0) { set sized = "yes" } else { set sized = "no" }
+    alt (kind == order) { set word = "yes" } else { set word = "no" }
+
+    return { below: below, combined: combined, either: either, chosen: chosen, sized: sized, word: word }
+}

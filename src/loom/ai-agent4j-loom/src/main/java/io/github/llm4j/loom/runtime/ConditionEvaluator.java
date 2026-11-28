@@ -32,6 +32,10 @@ public class ConditionEvaluator {
 
         String cond = condition.trim();
 
+        // A condition beyond one comparison (and, or, not, contains, in, size, {variable}) is kept
+        // as its canonical text, in brackets; the text of a simple one never starts with one.
+        if (cond.startsWith("(")) return ConditionExpression.evaluate(ConditionExpression.parseText(cond), context);
+
         // `x is ok` / `x is not ok`: did a run step do what it was for? Fails closed: anything that
         // is not a run result, or never ran, is not ok.
         java.util.regex.Matcher isOk = IS_OK.matcher(cond);
@@ -61,14 +65,15 @@ public class ConditionEvaluator {
     }
 
     /**
-     * The variable paths a condition looks at, as written: the left side of a comparison (the right
-     * side is always a text or a number, never a variable), the path of {@code x is ok}, or the
-     * flag of a bare condition. Nothing is evaluated.
+     * The variable paths a condition looks at, as written: for a simple condition the left side of
+     * its comparison, the path of {@code x is ok}, or the flag; for an expression every path in it,
+     * {@code {variables}} and {@code size(...)} included. Nothing is evaluated.
      */
     public static java.util.List<String> operands(String condition) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (condition == null || condition.isBlank()) return out;
         String cond = condition.trim();
+        if (cond.startsWith("(")) return new java.util.ArrayList<>(ConditionExpression.paths(ConditionExpression.parseText(cond)));
         java.util.regex.Matcher isOk = IS_OK.matcher(cond);
         if (isOk.matches()) {
             out.add(isOk.group(1));
@@ -98,6 +103,7 @@ public class ConditionEvaluator {
     public static String display(String condition) {
         if (condition == null) return "";
         String cond = condition.trim();
+        if (cond.startsWith("(")) return ConditionExpression.display(ConditionExpression.parseText(cond));
         if (IS_OK.matcher(cond).matches()) return cond;
         for (String op : OPERATORS) {
             if (cond.contains(op)) {
@@ -224,7 +230,7 @@ public class ConditionEvaluator {
         };
     }
 
-    private static boolean isNumeric(String value) {
+    static boolean isNumeric(String value) {
         if (value == null || value.isBlank()) return false;
         // a number starts with one of these: asking the parser about every word costs an exception
         // each time

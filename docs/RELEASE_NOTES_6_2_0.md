@@ -2,6 +2,17 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## Conditions that say what they mean
+
+A Loom condition can now compare two variables, join tests and look inside lists and texts, and one the grammar does not have is refused when the script loads instead of taking the wrong branch.
+
+- **`{name}` on the right is the variable:** `alt (spent < {limit})`. A bare word on the right is still a word (`kind == BILLING`), so no script changes meaning; `weave check` now refuses a bare word that is also the name of a variable of the workflow, and says to write `{name}` or `"name"`. Before, `alt (x < y)` compared `x` with the letter y and passed every check.
+- **`and`, `or`, `not` and brackets**, with `not` tightest and `or` loosest, in `alt`, `loop until` and `rewind when`.
+- **`contains`** (a text holds a text, a list an item, a map a key), **`in [...]`** and **`size(name)`**.
+- **Fixed:** `s contains "x"`, `x in [...]` and `x < y + 1` used to be read as one unknown name and were always false, with `weave check` reporting the script ready. They now work or, for arithmetic, are a load error that says what to write. A condition with words left over, a function other than `size`, or a bracket left open is a load error too.
+- Simple conditions are kept exactly as before, so graphs, journals and recordings of existing scripts are unchanged; a condition that uses the new forms is kept as its canonical text in brackets.
+- New CTK scenario `condition_expressions`.
+
 ## The Loom Guide: a companion that teaches while the workflow is built (phase 37)
 
 - **A Guide in the editor that explains, shows and asks, and never builds.** It runs as an `llm4j-guide` agent of the assistant you already use (a Copilot custom agent or a Claude Code agent, on your own subscription). **Loom: Set Up the Guide** writes both and the `.mcp.json` entry; **Loom: Open the Guide** opens it. It reads where the project stands from code, opens the graph, the review, the eval4j report and the live run page at the right moment, asks you for the decisions that are yours, and drafts instructions you give your coding agent. See [The Loom Guide](../wiki/The-Loom-Guide.md).

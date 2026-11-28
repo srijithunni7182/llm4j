@@ -982,6 +982,7 @@ public class LoomParser {
                 consume(TokenType.IDENTIFIER, "Expect the name of a checkpoint after 'rewind to'.");
 
         String condition = null;
+        java.util.List<String> conditionWords = java.util.List.of();
         if (isWord("when")) {
             advance();
             consume(
@@ -989,7 +990,9 @@ public class LoomParser {
                     "Write the condition in brackets: rewind to "
                             + target.getValue()
                             + " when (score < 7)");
-            condition = readCondition();
+            ReadCondition read = readCondition();
+            condition = read.text();
+            conditionWords = read.bareWords();
             consume(TokenType.RPAREN, "Expect ')' after the rewind condition.");
         }
 
@@ -1008,6 +1011,7 @@ public class LoomParser {
         else throw error(peek(), "Write the limit as: at most " + atMost + " times");
 
         RewindStmt stmt = new RewindStmt(target.getValue(), condition, atMost);
+        stmt.setConditionWords(conditionWords);
         stmt.setLine(keyword.getLine());
 
         if (isWord("carrying")) {
@@ -1665,37 +1669,53 @@ public class LoomParser {
     // Conditions, and the statements that end a run or give a variable a value.
     // -----------------------------------------------------------------------
 
+    /** A condition as read: the text it is kept as, and the bare words written where a value goes. */
+    private record ReadCondition(String text, java.util.List<String> bareWords) {}
+
     /**
-     * The text of a condition, up to the closing bracket: its tokens joined, as ever, with one
-     * addition. {@code name is ok} and {@code name is not ok} are kept as those words (with single
-     * spaces), which is how {@code ConditionEvaluator} recognises them.
+     * Reads a condition up to the bracket that closes it, and parses it ({@link
+     * io.github.llm4j.loom.runtime.ConditionExpression}): a condition with tokens left over, or
+     * anything the grammar does not have, is an error here rather than a branch that silently goes
+     * the wrong way. A simple condition (one comparison with a literal, a true/false variable, or
+     * {@code is ok}) is kept as the text it always was: its tokens joined, with {@code is ok} and
+     * {@code is not ok} as those words. Anything more is kept as its canonical text, in brackets.
      */
-    private String readCondition() {
-        StringBuilder text = new StringBuilder();
-        while (!check(TokenType.RPAREN) && !isAtEnd()) {
-            if (isWord("and") || isWord("or")) {
-                throw error(
-                        peek(),
-                        "a condition is one comparison, such as (score < 7), or one true/false variable; combine several tests into a variable first");
+    private ReadCondition readCondition() {
+        int depth = 0;
+        java.util.List<Token> tokens = new java.util.ArrayList<>();
+        while (!isAtEnd() && !(depth == 0 && check(TokenType.RPAREN))) {
+            // a '{' that does not open a {variable} is the block after the condition: a bracket
+            // inside the condition was left open
+            if (check(TokenType.LBRACE)
+                    && !(peekAt(1).getValue() != null
+                            && peekAt(1).getValue().matches("[A-Za-z_][A-Za-z0-9_.]*")
+                            && peekAt(2).getType() == TokenType.RBRACE)) {
+                throw error(peek(), "a bracket in this condition is not closed: add ')'");
             }
-            if (text.length() > 0 && isWord("is")) {
-                if ("ok".equals(peekAt(1).getValue())) {
-                    advance();
-                    advance();
-                    text.append(" is ok");
-                    continue;
-                }
-                if ("not".equals(peekAt(1).getValue()) && "ok".equals(peekAt(2).getValue())) {
-                    advance();
-                    advance();
-                    advance();
-                    text.append(" is not ok");
-                    continue;
-                }
-            }
-            text.append(advance().getValue());
+            if (check(TokenType.LPAREN)) depth++;
+            if (check(TokenType.RPAREN)) depth--;
+            tokens.add(advance());
         }
-        return text.toString();
+        io.github.llm4j.loom.runtime.ConditionExpression.Expr expr;
+        try {
+            expr = io.github.llm4j.loom.runtime.ConditionExpression.parse(tokens);
+        } catch (io.github.llm4j.loom.runtime.ConditionExpression.Invalid e) {
+            throw error(e.token() != null ? e.token() : peek(), e.getMessage());
+        }
+        java.util.List<String> words = io.github.llm4j.loom.runtime.ConditionExpression.bareWords(expr);
+        if (!io.github.llm4j.loom.runtime.ConditionExpression.isSimple(expr))
+            return new ReadCondition(io.github.llm4j.loom.runtime.ConditionExpression.canonical(expr), words);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < tokens.size(); i++) {
+            if (text.length() > 0 && "is".equals(tokens.get(i).getValue()) && tokens.get(i).getType() == TokenType.IDENTIFIER) {
+                boolean negated = i + 1 < tokens.size() && "not".equals(tokens.get(i + 1).getValue());
+                text.append(negated ? " is not ok" : " is ok");
+                i += negated ? 2 : 1;
+                continue;
+            }
+            text.append(tokens.get(i).getValue());
+        }
+        return new ReadCondition(text.toString(), words);
     }
 
 
@@ -2808,10 +2828,11 @@ public class LoomParser {
     private AltStmt parseAltStmt() {
         // Form: alt (condition) { } else { }
         consume(TokenType.LPAREN, "Expect '(' before alt condition.");
-        String altCondition = readCondition();
+        ReadCondition altCondition = readCondition();
         consume(TokenType.RPAREN, "Expect ')' after alt condition.");
 
-        AltStmt altStmt = new AltStmt(altCondition);
+        AltStmt altStmt = new AltStmt(altCondition.text());
+        altStmt.setConditionWords(altCondition.bareWords());
 
         consume(TokenType.LBRACE, "Expect '{' before alt true branch.");
         while (!check(TokenType.RBRACE) && !isAtEnd()) {
@@ -2866,7 +2887,8 @@ public class LoomParser {
     private LoopStmt parseLoopStmt() {
         consume(TokenType.UNTIL, "Expect 'until' after loop.");
         consume(TokenType.LPAREN, "Expect '(' before loop condition.");
-        StringBuilder conditionBuilder = new StringBuilder(readCondition());
+        ReadCondition loopCondition = readCondition();
+        StringBuilder conditionBuilder = new StringBuilder(loopCondition.text());
         consume(TokenType.RPAREN, "Expect ')' after loop condition.");
 
         // Optional safety bound: loop until (cond) max 5 { ... } on_exhausted { ... }
@@ -2888,6 +2910,7 @@ public class LoomParser {
         consume(TokenType.RBRACE, "Expect '}' after loop body.");
 
         LoopStmt loop = new LoopStmt(conditionBuilder.toString(), body);
+        loop.setConditionWords(loopCondition.bareWords());
         loop.setMaxIterations(max);
         loop.setBudget(loopBudget);
         if (check(TokenType.IDENTIFIER) && "on_exhausted".equals(peek().getValue())) {

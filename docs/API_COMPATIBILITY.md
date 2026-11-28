@@ -72,6 +72,7 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | What you do | Entry |
 |---|---|---|---|
+| 6.2.0 | A condition that is not one test is a load error where it used to be read as a glued name (always false): words left over, arithmetic, an unknown function, an unclosed bracket. A bare word on the right that is also a variable of the workflow fails `weave check` | Write the test the grammar has (`and`, `or`, `not`, `contains`, `in`, `size`), `{name}` for a variable, `"word"` for a word | [Conditions](#conditions-alt-loop-until-rewind-when) |
 | 6.2.0 | A backslash in a string now escapes: `"C:\\dir"` and `"\\d+"` hold one backslash where they held two, and `"C:\"` is an unterminated string | Write `\\` for each backslash you want, and `\\\\` where you meant two | [Strings](#judge-validation-strings-and-cli-options) |
 | 6.2.0 | `run(question, null)` on `ReActAgent` no longer compiles (ambiguous) | Write `run(question)` or `run(question, (RunHandle) null)` | [Media with agents](#media-with-agents-masking-budgets-and-compaction-phase-31d) |
 | 6.2.0 | An agent or extractor with `pii: mask\|block` that is sent media now fails | Add `media: unscanned` if that is intended | [Media in Loom](#media-in-loom-phase-31e) |
@@ -132,6 +133,20 @@ The **contextual words** in Loom (such as `halt`, `use`, `attach`) are verbs onl
 Entries are grouped by area, newest areas first within each group where a date applies.
 
 ## Loom language and runtime
+
+### Conditions (`alt`, `loop until`, `rewind when`)
+
+**New**
+
+- `{name}` on the right of a comparison is the variable; `and`, `or`, `not` and brackets; `contains`, `in [...]` and `size(name)`.
+- `io.github.llm4j.loom.runtime.ConditionExpression`: the parsed form of a condition, its canonical text and its evaluation. `ConditionEvaluator.evaluate`, `operands` and `display` accept both kinds of text.
+- `AltStmt`, `LoopStmt` and `RewindStmt` gain `getConditionWords()` / `setConditionWords(List)`: the bare words a condition compares with, for `weave check`.
+
+**Changed**
+
+- A simple condition (one comparison with a literal, a true/false variable, `is ok`) keeps the text it always had. Any other condition is kept as its canonical text in brackets, such as `(a > 4 and b == "x")`, in `getCondition()`, the graph JSON and the trace.
+- A condition the grammar does not have is a parse error. Before, its tokens were glued into one name and the test was always false.
+- `weave check` reports a bare word on the right that is also the name of a variable of the workflow as an error.
 
 ### Loom statements `halt`, `set`, `return`
 
