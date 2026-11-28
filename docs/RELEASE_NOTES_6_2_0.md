@@ -2,6 +2,13 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## Fixed: the audit counts data a task fetched as untrusted
+
+`weave audit` filled an agent's "Reads untrusted content" from its tools and web grounding only. An agent handed a feed or a page by a deterministic task (`run FetchFeeds() -> feed`, then `delegate "Summarise {feed.items}" ...`) was not counted, so an agent that also read private files and could post audited as no trifecta.
+
+- An agent whose task text holds the result of a `run` step now reads untrusted content (`data from task FetchFeeds`) unless the task is pure or says its result is the program's own: the new default method `Task.returnsOutsideContent()` (true unless `TaskEffect.NONE`). A task the audit cannot see counts as outside.
+- `weave audit` takes `--classes` and, like `check` and `review`, puts the project's `target/classes` on the class path, so it sees what your tasks say.
+
 ## Conditions that say what they mean
 
 A Loom condition can now compare two variables, join tests and look inside lists and texts, and one the grammar does not have is refused when the script loads instead of taking the wrong branch.

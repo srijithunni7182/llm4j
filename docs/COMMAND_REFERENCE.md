@@ -1499,11 +1499,13 @@ weave audit [OPTIONS] <script>
 
 **Options**
 
+- `--classes=<dir|jar>` — Folder or jar with the classes of your own tasks and tools, repeatable (weave only sees what is on its class path). Default: target/classes of the project, when it has been built (mvn compile).
 - `--context-windows=<file>` — A windows file: 'model = window / reserve' per line (the size of each model's context window). Repeatable; a later file wins. Layered over <script>.windows, ~/.llm4j/context-windows and the built-in catalogue. (repeatable)
 - `--fail-on=<failOn>` — Exit 1 when a finding is at least this severe: high (default), medium, low, info or none.
 - `--format=<format>` — md (default) or json.
 - `-l, --loot <lootFile>` — The .loot tool mapping file: its Name.reach lines say what your own tools reach (the audit never loads their classes).
 - `--loct=<file>` — A .loct file mapping a name to a class of your own compaction strategy ('keep_decisions = com.acme.KeepDecisions'), for use as 'compact: keep_decisions' in a script. Repeatable. (repeatable)
+- `--no-auto-classes` — Do not put the project's target/classes on the class path when --classes is not given.
 - `--out=<out>` — Also write the report to this file.
 - `--prompt=<id@vN>` — Run this version of a prompt for this run only, e.g. --prompt researcher@v2 (repeatable).
 - `--prompts=<dir>` — The folder of prompt files (default: the script's prompts: line, else a prompts/ folder beside the script).

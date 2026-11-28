@@ -72,6 +72,7 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | What you do | Entry |
 |---|---|---|---|
+| 6.2.0 | `weave audit` counts an agent given the result of a `run` step as reading untrusted content, unless the task is pure or returns `false` from `Task.returnsOutsideContent()`; a script can gain LA01 findings | Keep that agent away from private data or a way out, or say in the task that its result is the program's own | [Tasks: the result an agent is given](#tasks-the-result-an-agent-is-given) |
 | 6.2.0 | A condition that is not one test is a load error where it used to be read as a glued name (always false): words left over, arithmetic, an unknown function, an unclosed bracket. A bare word on the right that is also a variable of the workflow fails `weave check` | Write the test the grammar has (`and`, `or`, `not`, `contains`, `in`, `size`), `{name}` for a variable, `"word"` for a word | [Conditions](#conditions-alt-loop-until-rewind-when) |
 | 6.2.0 | A backslash in a string now escapes: `"C:\\dir"` and `"\\d+"` hold one backslash where they held two, and `"C:\"` is an unterminated string | Write `\\` for each backslash you want, and `\\\\` where you meant two | [Strings](#judge-validation-strings-and-cli-options) |
 | 6.2.0 | `run(question, null)` on `ReActAgent` no longer compiles (ambiguous) | Write `run(question)` or `run(question, (RunHandle) null)` | [Media with agents](#media-with-agents-masking-budgets-and-compaction-phase-31d) |
@@ -133,6 +134,17 @@ The **contextual words** in Loom (such as `halt`, `use`, `attach`) are verbs onl
 Entries are grouped by area, newest areas first within each group where a date applies.
 
 ## Loom language and runtime
+
+### Tasks: the result an agent is given
+
+**New**
+
+- `io.github.llm4j.agent.task.Task` gains the default method `returnsOutsideContent()`: true unless the task's effect is `TaskEffect.NONE`. Every existing task keeps compiling.
+- `weave audit` gains `--classes` and `--no-auto-classes`.
+
+**Changed**
+
+- `SecurityAudit` lists `data from task NAME` among an agent's untrusted sources when its task text holds that task's result, and counts it towards the trifecta (LA01) and LA09. An agent that now reads untrusted content itself is no longer reported by LA21 for the transcript, since its own profile says so.
 
 ### Conditions (`alt`, `loop until`, `rewind when`)
 
