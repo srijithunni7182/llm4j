@@ -84,6 +84,8 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | Entry |
 |---|---|---|
+| 6.2.0 | The spend table shows `no price` (or `$X + ?` in a total) for a model with no price, where it showed `$0` | [Spend](#spend-tests-and-keys) |
+| 6.2.0 | A scripted task result in a test that has an `outcome` keeps its other keys as data (they were dropped) | [Spend](#spend-tests-and-keys) |
 | 6.2.0 | An agent's answer is checked against its `output_schema` / `expecting`; one retry with a correction, then `on_failure` | [Run controls](#output-checked-against-a-schema) |
 | 6.2.0 | `weave run` exits 1 when no model step succeeded and every step fell back (it exited 0) | [Build identity and degraded runs](#build-identity-degraded-runs-and-output-limit) |
 | 6.2.0 | `BudgetSet.DEFAULT_OUTPUT` is 8192 (was 1024) | [Build identity and degraded runs](#build-identity-degraded-runs-and-output-limit) |
@@ -134,6 +136,19 @@ The **contextual words** in Loom (such as `halt`, `use`, `attach`) are verbs onl
 Entries are grouped by area, newest areas first within each group where a date applies.
 
 ## Loom language and runtime
+
+### Spend, tests and keys
+
+**New**
+
+- `SpendReport(List<Line>, Set<String> unpricedModels)` and `unpricedModels()`; the one-argument constructor is kept.
+- `weave keys --probe`; `weave run -w` defaults to `Main`, else the script's only workflow.
+
+**Changed**
+
+- `SpendReport.table()` prints `no price` for an agent whose model has no price, `$X + ?` for a total that leaves one out, and a line naming those models.
+- In `tests/*.test.yaml`, a task result with `outcome` keeps its other keys as data.
+- The review rule LC02 needs `agent.transcript` other than `none`.
 
 ### Tasks: the result an agent is given
 

@@ -80,6 +80,34 @@ class BudgetReportingTest {
     }
 
     @Test
+    void aModelWithNoPriceSaysSoInsteadOfCostingNothing() {
+        io.github.llm4j.budget.Charge unpriced = new io.github.llm4j.budget.Charge(100, 50, 1, null, false);
+        io.github.llm4j.budget.Charge priced = new io.github.llm4j.budget.Charge(100, 50, 1, new java.math.BigDecimal("0.02"), false);
+        SpendReport report =
+                new SpendReport(
+                        List.of(
+                                new SpendReport.Line("Main/s0", "Fast", "xai/fast", unpriced),
+                                new SpendReport.Line("Main/s1", "Paid", "openai/gpt", priced)),
+                        java.util.Set.of("xai/fast"));
+
+        String table = report.table();
+
+        assertThat(table.lines().filter(l -> l.startsWith("Fast"))).singleElement().satisfies(l -> assertThat(l).endsWith("no price"));
+        assertThat(table.lines().filter(l -> l.startsWith("Paid"))).singleElement().satisfies(l -> assertThat(l).endsWith("$0.02"));
+        assertThat(table.lines().filter(l -> l.startsWith("total"))).singleElement().satisfies(l -> assertThat(l).endsWith("$0.02 + ?"));
+        assertThat(table).contains("(no price for xai/fast: its calls are not in the cost; give a price table with --prices)");
+        assertThat(report.unpricedModels()).containsExactly("xai/fast");
+    }
+
+    @Test
+    void aFreeModelWithAPriceOfZeroStillCostsNothing() {
+        SpendReport report =
+                new SpendReport(List.of(new SpendReport.Line("Main/s0", "Local", "ollama/x", new io.github.llm4j.budget.Charge(10, 5, 1, null, false))), java.util.Set.of());
+
+        assertThat(report.table()).contains("$0").doesNotContain("no price");
+    }
+
+    @Test
     void v8_2_warningAndRefusalAreAudited() {
         List<String> events = new CopyOnWriteArrayList<>();
         List<Map<String, Object>> data = new CopyOnWriteArrayList<>();
@@ -143,8 +171,9 @@ class BudgetReportingTest {
                         .run();
         String[] lines = run.executor.spend().table().split("\n");
         assertThat(lines[0]).matches("agent\\s+calls\\s+prompt\\s+completion\\s+cost");
-        assertThat(lines[1]).matches("Writer\\s+1\\s+100\\s+50\\s+\\$0");
-        assertThat(lines[2]).matches("Critic\\s+1\\s+100\\s+50\\s+\\$0");
-        assertThat(lines[3]).matches("total\\s+2\\s+200\\s+100\\s+\\$0");
+        // test/model has no price: the table says so rather than showing a cost of $0
+        assertThat(lines[1]).matches("Writer\\s+1\\s+100\\s+50\\s+no price");
+        assertThat(lines[2]).matches("Critic\\s+1\\s+100\\s+50\\s+no price");
+        assertThat(lines[3]).matches("total\\s+2\\s+200\\s+100\\s+no price");
     }
 }

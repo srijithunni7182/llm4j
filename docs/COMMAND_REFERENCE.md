@@ -160,7 +160,7 @@ weave run [OPTIONS] <scriptFile>
 - `--trace=<text|json>` — Show what agents think and do, live, on stderr (--trace=json for JSON lines).
 - `-v, --verbose` — Show the log as well as the answer: -v the progress lines, -vv the detail. By default only the answer is printed. (repeatable)
 - `--wait` — When the run pauses, stay alive and resume it when its limit resets.
-- `-w, --workflow <workflowName>` — The name of the workflow to run. (default: Main)
+- `-w, --workflow <workflowName>` — The name of the workflow to run. Default: Main, or the script's only workflow.
 
 **Examples**
 
@@ -2479,6 +2479,7 @@ weave keys [OPTIONS] [<script>]
 - `--env-file=<file>` — Read keys from this file (NAME=value lines) instead of the .env beside the script (or at the project root). For development: keep it out of git.
 - `--model=<name>` — A model you mean to use, e.g. gpt-4.1-mini (repeatable).
 - `--no-env-file` — Do not read a .env file, even if one is beside the script.
+- `--probe` — Also ask each provider, with one free request (its list of models), whether it accepts the key that is set in the environment. Never shows a key's value. Exit 1 when one is rejected.
 - `--secrets-key-env=<VARIABLE>` — The environment variable that holds the store's master key (you choose its name).
 - `--secrets-key-file=<file>` — A file whose first line is the store's master key (protect it with an ACL).
 - `--secrets=<file>` — An encrypted secret store (see 'weave secrets'). Its location and master key are yours to choose and protect.

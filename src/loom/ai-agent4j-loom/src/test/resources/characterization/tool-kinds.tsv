@@ -13,7 +13,7 @@ probes/extractor-isolation/loom/main.loom	9e6e2292ccbf6b58	648a61248c4000bf	b233
 probes/handoff-check/loom/fixed.loom	dafa37eb2658b991	750ea1e2c16c79a4	af6cb9e98c4331fe
 probes/handoff-check/loom/main.loom	49cf826860e313be	9e18142caa3c4db6	7782356f9b8fa237
 probes/large-schema-with-tools/loom/main.loom	659a2d518095be83	03f1e5cb15c48126	e3b0c44298fc1c14
-probes/long-loop-progress/loom/main.loom	c28d8a45a5b823d7	fd78ae670f390321	e3b0c44298fc1c14
+probes/long-loop-progress/loom/main.loom	c28d8a45a5b823d7	cdf6a2b66060c295	e3b0c44298fc1c14
 probes/retry-tests/loom/main.loom	bc7fa1f6da1791fc	097f8b03c87c3d2e	e3b0c44298fc1c14
 probes/route-allowlist/loom/main.loom	f1729666c3b4ab06	7df9a23a1ac323ae	e3b0c44298fc1c14
 probes/route-allowlist/loom/unbounded.loom	125ca5af65d88542	7ebde6e4d5484268	5fc12f4dbfef8966
@@ -32,7 +32,7 @@ src/examples/expense-desk/expense.loom	c21548d72dd0fe6a	9af64a8635c56fb4	e3b0c44
 src/examples/getviral/src/main/resources/getviral/getviral.loom	37b6fd711c8ca140	b239b113b3154f2e	9d06fc2270e5af43
 src/examples/grounded-research/research.loom	21aa724ceb45a20b	1085473e52d2166d	e3b0c44298fc1c14
 src/examples/hexamind-hub/eval/hexamind.loom	04258a1b013b6fda	ae7f12a2b44114c3	e3b0c44298fc1c14
-src/examples/injection-weather/weather.loom	c240461b5d411a09	6b8cd46f302d65a7	e3b0c44298fc1c14
+src/examples/injection-weather/weather.loom	c240461b5d411a09	a4a5a0d398cd2c22	e3b0c44298fc1c14
 src/examples/inspect-security/support.loom	90a6e70c3224a209	55bae2edc64ca5ca	90faf148b907f364
 src/examples/inspect-soak/soak.loom	0c25d14666d58e1e	79087ada98dfe885	e3b0c44298fc1c14
 src/examples/inspect-tools/research.loom	3a20f91eb01f93e7	0f4b0294a2b665c8	57dbb4479885d267
@@ -63,6 +63,7 @@ src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc02-fire
 src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc02-quiet-context.loom	98f5646dbdbee3dd	baaf479825dc5cf5	33837fbe447905c9
 src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc02-quiet-memory.loom	b1d3ae154b5d4323	ed621d7f049082e1	a60dc83e01e7da2a
 src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc02-quiet-no-loop.loom	7e135b7d752aeed4	194da8162e3f02be	a60dc83e01e7da2a
+src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc02-quiet-transcript-none.loom	a5e3fecc90768c03	b968c7f2961e8c79	a60dc83e01e7da2a
 src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc03-fires.loom	6db77af81c38405b	13776e0edd0313c0	f6360e04d0fdc7a3
 src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc03-quiet-small.loom	dea6d612177cb10a	6bfc276db6efff2d	f6360e04d0fdc7a3
 src/loom/ai-agent4j-loom/src/main/resources/review-rules/core/examples/lc07-fires.loom	ce845d6277b21a26	df29002b56ee9691	a60dc83e01e7da2a
@@ -426,7 +427,7 @@ src/loom/starters/12-wait-for-a-person/main.loom	57c78eb00975a5dd	edf5de3b7f70b1
 src/loom/starters/13-rewind-and-retry/main.loom	1f2d28cf7087b12b	14746bb5b9cdc940	e3b0c44298fc1c14
 src/loom/starters/14-supervised-agent/main.loom	52256aa5124e11ab	5428c02704754ff2	e3b0c44298fc1c14
 src/loom/starters/15-earned-autonomy/main.loom	e39a5dcc9c255611	405e9be184f72fd9	e3b0c44298fc1c14
-src/loom/starters/16-step-by-step-agent/main.loom	adff3ab887ce5dec	570eac4139309aa5	e3b0c44298fc1c14
+src/loom/starters/16-step-by-step-agent/main.loom	adff3ab887ce5dec	38995d1d75c8cfbd	e3b0c44298fc1c14
 src/loom/starters/17-compliance-boundary/main.loom	bc304d51a9475584	987c20dea380fe00	e3b0c44298fc1c14
 src/loom/starters/18-supervise-workflows/main.loom	c11b5f0d965fd07b	07bb6d9b298ed3ff	e3b0c44298fc1c14
 src/loom/starters/19-report-writer/main.loom	3cf459249d4b5b4c	cee6f38e36cb75ab	e3b0c44298fc1c14

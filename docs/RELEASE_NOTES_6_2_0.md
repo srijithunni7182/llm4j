@@ -2,6 +2,14 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## Fixed: five things the tools said wrongly
+
+- **`weave test`: a scripted task result with an `outcome` keeps its other fields.** `tasks: { Screen: { outcome: flagged, items: [...] } }` used to give the script the outcome and drop `items` without a word, so a task that returns an outcome and data could not be scripted. `outcome` and `reason` are the result's own; every other key is data (`value` is still reserved, with the message that says what to write).
+- **`weave review`: LC02 no longer fires for an agent with `memory { transcript: none }`**, which sees only its own task, so there is no conversation to grow.
+- **`weave run` runs the script's only workflow** when it is not called `Main`, and a name the script does not have (or a choice among several) is one line listing the workflows, not a Java stack trace.
+- **The spend table says "no price"** for an agent whose model has no price, and "`$X + ?`" for a total that leaves some out, with a line naming the models and how to give prices. It showed `$0`, which read as a fact. A model priced at zero (a local one) still shows `$0`.
+- **`weave keys --probe` asks each provider whether it accepts the key that is set**, with one free request each (the list of models: OpenAI, Anthropic, xAI, Gemini), sent only to that provider's own address; the value is never shown. A rejected key exits 1. `weave doctor --network` says it sent no key and points to it, rather than reading as "the keys are good".
+
 ## Fixed: the audit counts data a task fetched as untrusted
 
 `weave audit` filled an agent's "Reads untrusted content" from its tools and web grounding only. An agent handed a feed or a page by a deterministic task (`run FetchFeeds() -> feed`, then `delegate "Summarise {feed.items}" ...`) was not counted, so an agent that also read private files and could post audited as no trifecta.

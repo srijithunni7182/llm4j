@@ -321,7 +321,7 @@ public final class Doctor {
                     "Connected to "
                             + String.join(", ", c.plan().egressHosts())
                             + (proxy ? " (a proxy is configured)" : "")
-                            + ".",
+                            + ". No key was sent: whether a provider accepts yours is weave keys --probe.",
                     "");
         return new Check(
                 "Network",
