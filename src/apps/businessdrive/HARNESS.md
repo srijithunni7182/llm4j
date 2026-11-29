@@ -113,7 +113,11 @@ calls in a row, a scout success rate below 60%, a run paused longer than 24 h.
 | A post, until the channel has earned it, and every 10th after | a `brand_approver` | API (`/approvals`) | the run waits, holding no thread; flagged after 24 h |
 | Every newsletter | `compliance` | API | waits |
 | Every first email to a prospect | `compliance` | API | waits |
-| Freeze or unfreeze every send | `admin` | API, or a `FROZEN` file in the workspace's data folder | n/a |
+| Stop every send | `admin` | the console's Stop all sends, the API, or a `FROZEN` file in the workspace's data folder | n/a |
+| Resume sends | `admin`, with a reason that goes into the ledger | the console or the API | sends stay stopped |
+
+While sends are stopped, no approval is accepted (a decline is), so whatever waited still waits, and after a
+resume it still needs its approval: nothing goes out because of the resume itself.
 
 Earned autonomy (the owner's choice, "earn it per channel"): 10 approvals in a row, then the channel acts, with a
 spot check every 10th post. One decline returns it to asking from zero. Email always asks. The ceiling per channel
@@ -126,6 +130,8 @@ is set by an admin in the workspace file.
   Copywriter is about 83% of a campaign's cost.
 - **Trouble:** refusals and unknown outcomes appear as incidents in the overview and the weekly report; the
   `.inspect` rules apply when the run is watched on the live page or Fabric.
+- **The console** shows each draft exactly as it will go out before anyone approves it (recorded by
+  `PresentDraft`), what each agent is doing and has spent, and every send with its receipt.
 - **Kept:** journals and triggers in `var/businessdrive/runs`; each workspace's ledgers and its append-only audit
   log in `var/businessdrive/workspaces/<id>/`.
 
@@ -142,7 +148,7 @@ is set by an admin in the workspace file.
 | Rule still broken | not published | same | yes |
 | Publish outcome unknown | reported, not repeated | same, and `TasksTest` | yes |
 | Decline | nothing is published; the streak goes to zero | same, and `EndToEndTest` | yes |
-| Frozen mid-run | nothing is sent, even after approval | `EndToEndTest` | yes |
+| Frozen mid-run | no approval accepted while frozen; a decline is; after a resume the item still waits | `EndToEndTest` | yes |
 | Wrong role answers | refused | `EndToEndTest`, `DriveServerTest` | yes |
 | Model-made feature | dropped | `TasksTest` | yes |
 | Unsubscribe while waiting | honoured | `TasksTest` | yes |

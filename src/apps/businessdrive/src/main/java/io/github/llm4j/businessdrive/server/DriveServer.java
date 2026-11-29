@@ -107,6 +107,7 @@ public final class DriveServer implements AutoCloseable {
             else if (path.startsWith("/leads/") && method.equals("POST")) lead(ex, path.substring(7));
             else if (path.startsWith("/api/")) api(ex, method, path);
             else if (path.equals("/health")) send(ex, 200, Map.of("status", "ok"));
+            else if (method.equals("GET") && (path.equals("/") || path.startsWith("/console/"))) console(ex, path);
             else throw new NotFound("there is nothing at " + path);
         } catch (NotFound e) {
             send(ex, 404, error(e.getMessage()));
@@ -175,6 +176,33 @@ public final class DriveServer implements AutoCloseable {
         send(ex, 201, Map.of("channel", lead.channel(), "feature", lead.feature(), "attributed", !lead.code().isEmpty()));
     }
 
+    // ---- the console: static files from the class path, under a strict content security policy
+
+    private static final Map<String, String> CONSOLE_TYPES = Map.of(
+            "html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8", "js", "text/javascript; charset=utf-8", "svg", "image/svg+xml");
+    private static final Pattern CONSOLE_FILE = Pattern.compile("[a-z0-9-]{1,40}\\.(html|css|js|svg)");
+    private static final String CONSOLE_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; "
+            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+            + "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+    private void console(HttpExchange ex, String path) throws IOException {
+        String name = path.equals("/") ? "index.html" : path.substring("/console/".length());
+        if (!CONSOLE_FILE.matcher(name).matches()) throw new NotFound("there is nothing at " + path);
+        byte[] bytes;
+        try (InputStream in = DriveServer.class.getResourceAsStream("/console/" + name)) {
+            if (in == null) throw new NotFound("there is nothing at " + path);
+            bytes = in.readAllBytes();
+        }
+        ex.getResponseHeaders().set("Content-Type", CONSOLE_TYPES.get(name.substring(name.lastIndexOf('.') + 1)));
+        ex.getResponseHeaders().set("Content-Security-Policy", CONSOLE_CSP);
+        ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+        ex.getResponseHeaders().set("X-Frame-Options", "DENY");
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
     // ---- the API
 
     private void api(HttpExchange ex, String method, String path) throws IOException {
@@ -212,10 +240,12 @@ public final class DriveServer implements AutoCloseable {
                 List<AuditLog.Entry> all = data.audit().entries();
                 send(ex, 200, all.subList(Math.max(0, all.size() - MAX_AUDIT), all.size()));
             }
+            case "GET /state" -> send(ex, 200, ConsoleState.of(app, w, person));
             case "POST /freeze" -> {
                 JsonNode body = json(ex);
                 if (!body.path("on").isBoolean()) throw new BadRequest("on is true or false");
-                app.freeze(w.id(), body.path("on").asBoolean(), person.name());
+                if (body.path("on").asBoolean()) app.freeze(w.id(), person.name());
+                else app.resume(w.id(), person.name(), required(text(body, "reason", 500), "reason"));
                 send(ex, 200, Map.of("frozen", data.frozen()));
             }
             case "GET /contacts" -> {

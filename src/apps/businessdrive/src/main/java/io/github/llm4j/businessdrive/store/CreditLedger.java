@@ -17,8 +17,13 @@ import java.util.Objects;
  */
 public final class CreditLedger {
 
-    /** What a run was charged in one month. */
-    public record Part(BigDecimal cost, long tokens) {}
+    /** What a run was charged in one month, in all and by crew member ({@code scout}, {@code writer}, …). */
+    public record Part(BigDecimal cost, long tokens, Map<String, BigDecimal> byCrew) {
+        /** Copies the split; a file written before it existed reads as no split. */
+        public Part {
+            byCrew = byCrew == null ? Map.of() : Map.copyOf(byCrew);
+        }
+    }
 
     /** The document on disk: by month ({@code yyyy-MM}), each run's charge in that month. */
     public record Book(Map<String, Map<String, Part>> months) {
@@ -42,27 +47,45 @@ public final class CreditLedger {
      * increase since its last report to {@code month}.
      */
     public synchronized void charge(YearMonth month, String run, BigDecimal cost, long tokens) {
+        charge(month, run, cost, tokens, Map.of());
+    }
+
+    /**
+     * As {@link #charge(YearMonth, String, BigDecimal, long)}, with the run's spend so far split by
+     * crew member; each member is charged only its own increase.
+     */
+    public synchronized void charge(YearMonth month, String run, BigDecimal cost, long tokens, Map<String, BigDecimal> byCrew) {
+        Objects.requireNonNull(byCrew, "byCrew");
         Objects.requireNonNull(month, "month");
         Objects.requireNonNull(run, "run");
         Objects.requireNonNull(cost, "cost");
         if (cost.signum() < 0 || tokens < 0) throw new IllegalArgumentException("a charge cannot be negative");
         BigDecimal costBefore = BigDecimal.ZERO;
         long tokensBefore = 0;
+        Map<String, BigDecimal> crewBefore = new HashMap<>();
         for (Map<String, Part> parts : file.get().months().values()) {
             Part p = parts.get(run);
             if (p != null) {
                 costBefore = costBefore.add(p.cost());
                 tokensBefore += p.tokens();
+                p.byCrew().forEach((k, v) -> crewBefore.merge(k, v, BigDecimal::add));
             }
         }
         BigDecimal addCost = cost.subtract(costBefore).max(BigDecimal.ZERO);
         long addTokens = Math.max(0, tokens - tokensBefore);
-        if (addCost.signum() == 0 && addTokens == 0 && file.get().months().getOrDefault(month.toString(), Map.of()).containsKey(run)) return;
+        Map<String, BigDecimal> addCrew = new HashMap<>();
+        byCrew.forEach((k, v) -> {
+            BigDecimal d = v.subtract(crewBefore.getOrDefault(k, BigDecimal.ZERO));
+            if (d.signum() > 0) addCrew.put(k, d);
+        });
+        if (addCost.signum() == 0 && addTokens == 0 && addCrew.isEmpty() && file.get().months().getOrDefault(month.toString(), Map.of()).containsKey(run)) return;
         file.update(book -> {
             Map<String, Map<String, Part>> months = new HashMap<>(book.months());
             Map<String, Part> parts = new LinkedHashMap<>(months.getOrDefault(month.toString(), Map.of()));
-            Part old = parts.getOrDefault(run, new Part(BigDecimal.ZERO, 0));
-            parts.put(run, new Part(old.cost().add(addCost), old.tokens() + addTokens));
+            Part old = parts.getOrDefault(run, new Part(BigDecimal.ZERO, 0, Map.of()));
+            Map<String, BigDecimal> crew = new HashMap<>(old.byCrew());
+            addCrew.forEach((k, v) -> crew.merge(k, v, BigDecimal::add));
+            parts.put(run, new Part(old.cost().add(addCost), old.tokens() + addTokens, crew));
             months.put(month.toString(), parts);
             return new Book(months);
         });
@@ -81,6 +104,13 @@ public final class CreditLedger {
     /** How many runs {@code month} has been charged for. */
     public synchronized int runs(YearMonth month) {
         return parts(month).size();
+    }
+
+    /** What each crew member has spent in {@code month}. */
+    public synchronized Map<String, BigDecimal> spentByCrew(YearMonth month) {
+        Map<String, BigDecimal> out = new java.util.TreeMap<>();
+        for (Part p : parts(month).values()) p.byCrew().forEach((k, v) -> out.merge(k, v, BigDecimal::add));
+        return out;
     }
 
     private Map<String, Part> parts(YearMonth month) {

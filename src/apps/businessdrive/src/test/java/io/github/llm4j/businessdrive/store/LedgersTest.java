@@ -28,6 +28,17 @@ class LedgersTest {
     }
 
     @Test
+    void eachCrewMemberIsChargedOnlyItsOwnIncrease() {
+        CreditLedger ledger = new CreditLedger(null);
+        ledger.charge(NOV, "run-1", new BigDecimal("0.30"), 100, java.util.Map.of("writer", new BigDecimal("0.20"), "scout", new BigDecimal("0.10")));
+        ledger.charge(NOV, "run-1", new BigDecimal("0.50"), 200, java.util.Map.of("writer", new BigDecimal("0.35"), "scout", new BigDecimal("0.10"), "checker", new BigDecimal("0.05")));
+        assertThat(ledger.spentByCrew(NOV)).containsOnlyKeys("writer", "scout", "checker");
+        assertThat(ledger.spentByCrew(NOV).get("writer")).isEqualByComparingTo("0.35");
+        assertThat(ledger.spentByCrew(NOV).get("scout")).isEqualByComparingTo("0.10");
+        assertThat(ledger.spent(NOV)).isEqualByComparingTo("0.50");
+    }
+
+    @Test
     void aRunThatPausesAcrossTheEndOfAMonthIsChargedOnceInAll() {
         CreditLedger ledger = new CreditLedger(null);
         ledger.charge(NOV, "run-1", new BigDecimal("0.40"), 1000);

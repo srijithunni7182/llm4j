@@ -161,6 +161,41 @@ class DriveServerTest {
     }
 
     @Test
+    void resumingSendsNeedsAReason() throws Exception {
+        call("POST", "/api/workspaces/default/freeze", ASHA, "{\"on\":true}");
+        assertThat(call("POST", "/api/workspaces/default/freeze", ASHA, "{\"on\":false}").statusCode()).isEqualTo(400);
+        assertThat(json(call("POST", "/api/workspaces/default/freeze", ASHA, "{\"on\":false,\"reason\":\"queue checked\"}")).path("frozen").asBoolean()).isFalse();
+    }
+
+    @Test
+    void theStateDocumentCarriesWhatTheConsoleShowsAndTheExactDraft() throws Exception {
+        call("POST", "/api/workspaces/default/runs", RAVI, "{\"workflow\":\"Campaign\"}");
+        JsonNode state = json(call("GET", "/api/workspaces/default/state", RAVI, null));
+        assertThat(state.path("workspace").path("user").path("name").asText()).isEqualTo("Ravi");
+        assertThat(state.path("workspace").path("sendState").asText()).isEqualTo("live");
+        assertThat(state.path("agents")).hasSize(5);
+        assertThat(state.path("value").path("crmConnected").asBoolean()).isFalse();
+        JsonNode decision = state.path("decide").get(0);
+        assertThat(decision.path("canAnswer").asBoolean()).isFalse();
+        assertThat(decision.path("expectedValue").isNull()).isTrue();
+        assertThat(decision.path("draft").path("text").asText()).startsWith("# ").contains("/go/");
+        assertThat(decision.path("draft").path("evidence").asText()).contains("30 currencies");
+        assertThat(json(call("GET", "/api/workspaces/default/state", ASHA, null)).path("decide").get(0).path("canAnswer").asBoolean()).isTrue();
+    }
+
+    @Test
+    void theConsoleIsServedUnderAStrictPolicy() throws Exception {
+        HttpResponse<String> page = call("GET", "/", null, null);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("/console/console.js");
+        assertThat(page.headers().firstValue("Content-Security-Policy")).get().asString().contains("script-src 'self'").contains("frame-ancestors 'none'");
+        assertThat(call("GET", "/console/console.js", null, null).headers().firstValue("Content-Type")).get().asString().startsWith("text/javascript");
+        assertThat(call("GET", "/console/tokens.css", null, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/console/..%2F..%2Fpom.xml", null, null).statusCode()).isEqualTo(404);
+        assertThat(call("GET", "/console/missing.js", null, null).statusCode()).isEqualTo(404);
+    }
+
+    @Test
     void anOversizedOrMalformedBodyIsRefused() throws Exception {
         assertThat(call("POST", "/api/workspaces/default/runs", RAVI, "x".repeat(DriveServer.MAX_BODY + 10)).statusCode()).isEqualTo(400);
         assertThat(call("POST", "/api/workspaces/default/runs", RAVI, "[1,2]").statusCode()).isEqualTo(400);

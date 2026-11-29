@@ -28,6 +28,11 @@ public final class Demo {
 
     /** The Ledgerline workspace: a website source, LinkedIn, X and a blog, email, and one admin who approves everything. */
     public static Workspace workspace() {
+        return workspace("");
+    }
+
+    /** The Ledgerline workspace, its admin signing in with the token whose SHA-256 is {@code adminTokenSha256}. */
+    public static Workspace workspace(String adminTokenSha256) {
         return new Workspace(
                 WORKSPACE,
                 "Ledgerline",
@@ -44,7 +49,7 @@ public final class Demo {
                         "blog", new Workspace.ChannelSettings("", "ledgerline-devto", Workspace.Ceiling.ASKS)),
                 new Workspace.Credits(new BigDecimal("50.00"), new BigDecimal("2.00"), 80),
                 List.of(new Workspace.Person("Asha", "asha@ledgerline.example",
-                        Set.of(Workspace.Role.ADMIN, Workspace.Role.BRAND_APPROVER, Workspace.Role.COMPLIANCE, Workspace.Role.MARKETER), "")),
+                        Set.of(Workspace.Role.ADMIN, Workspace.Role.BRAND_APPROVER, Workspace.Role.COMPLIANCE, Workspace.Role.MARKETER), adminTokenSha256)),
                 "");
     }
 
@@ -64,6 +69,22 @@ public final class Demo {
                 <p>Export every invoice to your accountant as a tidy CSV or PDF archive.</p>
                 </body></html>
                 """);
+    }
+
+    /**
+     * Gives an offline demo something to show: three contacts who opted in (two confirmed) and one
+     * campaign started, which reads the canned site and waits for approvals. Nothing is invented
+     * beyond that: no leads, clicks or spend.
+     */
+    public static void seed(Drive drive, io.github.llm4j.businessdrive.BusinessDrive app) {
+        var contacts = drive.data(WORKSPACE).contacts();
+        String now = drive.now().toString();
+        if (contacts.book().contacts().isEmpty()) {
+            contacts.add(new io.github.llm4j.businessdrive.store.ContactBook.Contact("ana@example.com", "Ana", "webinar sign-up form", now, true));
+            contacts.add(new io.github.llm4j.businessdrive.store.ContactBook.Contact("ben@example.com", "Ben", "pricing page form", now, true));
+            contacts.add(new io.github.llm4j.businessdrive.store.ContactBook.Contact("cy@example.com", "Cy", "trade show", now, false));
+        }
+        if (app.runs(WORKSPACE).isEmpty()) app.start(WORKSPACE, "Campaign", "Asha");
     }
 
     /** A drive for the demo workspace: data in memory, channels that record, the canned website. */

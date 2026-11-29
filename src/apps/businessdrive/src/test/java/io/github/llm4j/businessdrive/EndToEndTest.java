@@ -146,13 +146,63 @@ class EndToEndTest {
     }
 
     @Test
-    void freezingTheWorkspaceStopsEverySendEvenOfAnApprovedPost() {
+    void whileFrozenNothingCanBeApprovedButADeclineStillWorks() {
         app.start(Demo.WORKSPACE, "Campaign", "Ravi");
-        assertThatThrownBy(() -> app.freeze(Demo.WORKSPACE, true, "Ravi")).isInstanceOf(SecurityException.class);
-        app.freeze(Demo.WORKSPACE, true, "Asha");
-        approveEverything("Asha");
+        assertThatThrownBy(() -> app.freeze(Demo.WORKSPACE, "Ravi")).isInstanceOf(SecurityException.class);
+        app.freeze(Demo.WORKSPACE, "Asha");
+        Approval first = app.pending(Demo.WORKSPACE).get(0);
+        assertThatThrownBy(() -> app.answer(Demo.WORKSPACE, first.runId(), first.stepId(), true, "Asha"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("sends are stopped");
+        assertThat(app.pending(Demo.WORKSPACE)).hasSize(1);
+        app.answer(Demo.WORKSPACE, first.runId(), first.stepId(), false, "Asha");
         assertThat(connectors.posts()).isEmpty();
-        assertThat(drive.data(Demo.WORKSPACE).audit().entries()).extracting(AuditLog.Entry::kind).contains(AuditLog.Kind.FROZEN, AuditLog.Kind.REFUSED);
+        assertThat(drive.data(Demo.WORKSPACE).audit().entries()).extracting(AuditLog.Entry::kind).contains(AuditLog.Kind.FROZEN, AuditLog.Kind.DECLINED);
+    }
+
+    @Test
+    void whatWaitedWhileFrozenNeedsItsApprovalAfterResumingAndResumingNeedsAReason() {
+        app.start(Demo.WORKSPACE, "Campaign", "Ravi");
+        app.freeze(Demo.WORKSPACE, "Asha");
+        assertThatThrownBy(() -> app.resume(Demo.WORKSPACE, "Asha", " ")).hasMessageContaining("say why");
+        app.resume(Demo.WORKSPACE, "Asha", "checked the queue");
+        assertThat(connectors.posts()).isEmpty();
+        assertThat(app.pending(Demo.WORKSPACE)).hasSize(1);
+        approveEverything("Asha");
+        assertThat(connectors.posts()).hasSize(3);
+        assertThat(drive.data(Demo.WORKSPACE).audit().entries()).filteredOn(e -> e.kind() == AuditLog.Kind.UNFROZEN)
+                .singleElement().satisfies(e -> assertThat(e.text()).isEqualTo("checked the queue"));
+    }
+
+    @Test
+    void eachApprovalComesWithTheExactDraftItsEvidenceAndItsTrust() {
+        String run = app.start(Demo.WORKSPACE, "Campaign", "Ravi");
+        var draft = drive.data(Demo.WORKSPACE).drafts().of(run).orElseThrow();
+        assertThat(draft.kind()).isEqualTo("post");
+        assertThat(draft.channel()).isEqualTo("blog");
+        assertThat(draft.text()).startsWith("# ").contains("https://drive.ledgerline.example/go/");
+        assertThat(draft.evidence()).isEqualTo("Send invoices in any of 30 currencies, with exchange rates updated every hour");
+        assertThat(draft.source()).isEqualTo(Demo.SITE);
+        assertThat(draft.trust()).isEqualTo("always asks");
+        assertThat(draft.checked()).isEqualTo("none");
+    }
+
+    @Test
+    void anOutreachDraftShowsTheWholeEmailAsItWillGoOut() {
+        drive.data(Demo.WORKSPACE).contacts().add(new ContactBook.Contact("ana@example.com", "Ana", "webinar form", NOW.toString(), true));
+        String run = app.start(Demo.WORKSPACE, "Campaign", "Ravi");
+        approveUntil("newsletter");
+        var draft = drive.data(Demo.WORKSPACE).drafts().of(run).orElseThrow();
+        assertThat(draft.kind()).isEqualTo("newsletter");
+        assertThat(draft.to()).isEqualTo("1 opted-in contacts");
+        assertThat(draft.text()).startsWith("Subject: ").contains("Ledgerline Ltd, 1 Example Street").contains("{their own unsubscribe link}");
+    }
+
+    private void approveUntil(String kind) {
+        for (int guard = 0; guard < 20; guard++) {
+            Approval a = app.pending(Demo.WORKSPACE).get(0);
+            if (drive.data(Demo.WORKSPACE).drafts().of(a.runId()).map(d -> d.kind().equals(kind)).orElse(false)) return;
+            app.answer(Demo.WORKSPACE, a.runId(), a.stepId(), true, "Asha");
+        }
     }
 
     @Test

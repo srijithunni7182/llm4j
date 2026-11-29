@@ -87,8 +87,15 @@ public final class Main {
         LLMClientFactory models;
         PriceTable prices = null;
         UnaryOperator<io.github.llm4j.loom.host.LoomHost.Builder> setup = UnaryOperator.identity();
+        String demoToken = null;
         if (offline) {
-            Workspaces workspaces = Files.isDirectory(config) ? Workspaces.load(config) : new Workspaces(List.of(Demo.workspace()));
+            Workspaces workspaces;
+            if (Files.isDirectory(config)) {
+                workspaces = Workspaces.load(config);
+            } else {
+                demoToken = Tokens.generate();
+                workspaces = new Workspaces(List.of(Demo.workspace(AuditLog.sha256(demoToken))));
+            }
             Connectors connectors = new RecordingConnectors(RecordingConnectors.cannedWeb(Demo.pages()));
             byte[] key = new byte[Signer.MIN_KEY_BYTES];
             new SecureRandom().nextBytes(key);
@@ -111,6 +118,7 @@ public final class Main {
 
         BusinessDrive app = new BusinessDrive(script, data.resolve("runs"), drive, models, prices, setup);
         app.startSchedules();
+        if (demoToken != null) Demo.seed(drive, app);
         DriveServer server = new DriveServer(app, new InetSocketAddress(bind, port));
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -119,6 +127,9 @@ public final class Main {
         }));
         System.out.println("BusinessDrive is serving on http://" + bind.getHostAddress() + ":" + server.port()
                 + " (" + (offline ? "offline: stand-in models, fake channels" : "live") + ")");
+        if (demoToken != null) {
+            System.out.println("Sign in to the console with this token (the demo admin, Asha; it is made anew each start): " + demoToken);
+        }
     }
 
     /** The fingerprint of the policy files: the SHA-256 of their names and texts, in name order. */

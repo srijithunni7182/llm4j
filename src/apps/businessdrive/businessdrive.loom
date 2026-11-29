@@ -4,7 +4,8 @@
 // (src/main/java/io/github/llm4j/businessdrive): the credit allowance, which feature to announce,
 // whether a channel may post on its own, who may be emailed and the sends themselves. No wording in
 // a source page, a model's answer or a prospect's website can change a limit, reach a contact list
-// or skip an approval. Every text a model wrote is checked against the brand and claims policies
+// or skip an approval. Before each approval, PresentDraft records the exact text, its evidence and
+// its checks, so the person sees everything that will go out. Every text a model wrote is checked against the brand and claims policies
 // (policies/: brand, claims and conduct) before it can reach a task that publishes or sends; the runtime refuses it otherwise.
 //
 // The workspace a run is for comes from the schedule or the operator, never from a model.
@@ -120,6 +121,7 @@ workflow Campaign(workspace) {
                     run Publish(workspace = workspace, channel = slot.channel, text = draft, feature = pick.feature.name, link = slot.link, decided = "on_its_own") -> receipt
                         on_failure { note "The {slot.channel} post may not have been published: {_error}. Check the channel before trying again." }
                 } else {
+                    run PresentDraft(workspace = workspace, kind = "post", channel = slot.channel, text = draft, feature = pick.feature.name, link = slot.link, checked = verdict.action) -> shown
                     run Publish(workspace = workspace, channel = slot.channel, text = draft, feature = pick.feature.name, link = slot.link, decided = "person") approve "Publish this post?" -> receipt
                         on_declined { run RecordDecline(workspace = workspace, channel = slot.channel) -> declined }
                         on_failure { note "The {slot.channel} post may not have been published: {_error}. Check the channel before trying again." }
@@ -138,6 +140,7 @@ workflow Campaign(workspace) {
             check newsletter against Brand, Claims, Conduct using Compliance -> mailcheck on_violation { rewrite with Editor }
                 on_failure { note "The newsletter broke a rule even after a rewrite, so it was not sent." }
             alt (mailcheck.passed == "yes") {
+                run PresentDraft(workspace = workspace, kind = "newsletter", channel = "email", text = newsletter, feature = pick.feature.name, link = audience.link, checked = mailcheck.action) -> shown
                 run SendCampaign(workspace = workspace, text = newsletter, feature = pick.feature.name, link = audience.link) approve "Send this newsletter to every opted-in contact?" -> campaign
                     on_declined { note "The newsletter was not sent." }
                     on_failure { note "The newsletter may not have been sent to everyone: {_error}. Check the send log before trying again." }
@@ -176,6 +179,7 @@ workflow Prospects(workspace) {
                 check letter against Brand, Claims, Conduct using Compliance -> notecheck on_violation { rewrite with Editor }
                     on_failure { note "The note to {allowed.organisation} broke a rule even after a rewrite, so it was not sent." }
                 alt (notecheck.passed == "yes") {
+                    run PresentDraft(workspace = workspace, kind = "outreach", channel = "outreach", text = letter, to = allowed.email, organisation = allowed.organisation, link = allowed.link, checked = notecheck.action) -> shown
                     run SendOutreach(workspace = workspace, to = allowed.email, organisation = allowed.organisation, text = letter, link = allowed.link) approve "Send this first email to a prospect?" -> sent
                         on_declined { note "The email to {allowed.organisation} was not sent." }
                         on_failure { note "The email to {allowed.organisation} may not have been sent: {_error}." }

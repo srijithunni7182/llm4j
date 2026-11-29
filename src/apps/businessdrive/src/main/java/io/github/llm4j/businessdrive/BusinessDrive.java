@@ -43,11 +43,13 @@ public final class BusinessDrive implements AutoCloseable {
     public static final Set<String> WORKFLOWS = Set.of("Campaign", "Prospects", "WeeklyReport");
 
     private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(10);
-    private static final Duration TRIGGER_POLL = Duration.ofSeconds(30);
+    // Short, because an answered approval waits for the next look at the store (FRAMEWORK_GAPS.md, A6).
+    private static final Duration TRIGGER_POLL = Duration.ofSeconds(2);
 
     private final Drive drive;
     private final LoomHost host;
     private final Map<String, HarnessExecutor> executors = new ConcurrentHashMap<>();
+    private final Map<String, Crew> working = new ConcurrentHashMap<>();
 
     /**
      * Opens BusinessDrive.
@@ -73,8 +75,12 @@ public final class BusinessDrive implements AutoCloseable {
                 .clock(drive.clock())
                 .taskRegistry(Tasks.registry(drive, new TaskRegistry()))
                 .runListener(this::ended)
-                .customizer(this::started);
+                .customizer(executor -> {
+                    started(executor);
+                    executor.addTraceListener(event -> traced(executor, event));
+                });
         if (prices != null) builder.priceTable(prices);
+        drive.priced(prices != null);
         this.host = Objects.requireNonNull(hostSetup, "hostSetup").apply(builder).build();
         host.validate();
     }
@@ -119,6 +125,8 @@ public final class BusinessDrive implements AutoCloseable {
      */
     public void answer(String workspace, String runId, String stepId, boolean approve, String person) {
         Workspace w = drive.workspace(workspace);
+        if (approve && drive.data(w.id()).frozen())
+            throw new IllegalStateException("sends are stopped: this stays waiting, and can be approved once an admin resumes sends");
         Approval approval = pending(workspace).stream()
                 .filter(a -> a.runId().equals(runId) && a.stepId().equals(stepId))
                 .findFirst()
@@ -128,13 +136,44 @@ public final class BusinessDrive implements AutoCloseable {
         if (!result.recorded()) throw new IllegalStateException(result.message());
     }
 
-    /** Stops or allows every send of {@code workspace}, as {@code person}, who must be an admin. */
-    public void freeze(String workspace, boolean on, String person) {
+    /**
+     * Stops every send of {@code workspace} at once, as {@code person}, who must be an admin. Runs keep
+     * reading, writing and checking; whatever waits for approval keeps waiting.
+     */
+    public void freeze(String workspace, String person) {
         Workspace w = drive.workspace(workspace);
         requireRole(w, person, Workspace.Role.ADMIN);
-        drive.data(w.id()).freeze(on);
-        drive.data(w.id()).audit().append(new AuditLog.Entry(drive.now().toString(), "", on ? AuditLog.Kind.FROZEN : AuditLog.Kind.UNFROZEN,
-                "all", person, "", "", "", drive.policies(), on ? "every send is stopped" : "sends are allowed again"));
+        drive.data(w.id()).freeze(true);
+        drive.data(w.id()).audit().append(new AuditLog.Entry(drive.now().toString(), "", AuditLog.Kind.FROZEN,
+                "all", person, "", "", "", drive.policies(), "every send is stopped"));
+    }
+
+    /**
+     * Allows sends again, as {@code person}, who must be an admin and must say why. Nothing that waited
+     * is sent by this: each still needs its approval.
+     */
+    public void resume(String workspace, String person, String reason) {
+        Workspace w = drive.workspace(workspace);
+        requireRole(w, person, Workspace.Role.ADMIN);
+        if (reason == null || reason.isBlank()) throw new IllegalArgumentException("say why sends may resume");
+        drive.data(w.id()).freeze(false);
+        drive.data(w.id()).audit().append(new AuditLog.Entry(drive.now().toString(), "", AuditLog.Kind.UNFROZEN,
+                "all", person, "", reason.strip(), "", drive.policies(), "sends are allowed again; whatever waited still needs its approval"));
+    }
+
+    /** What each crew member of {@code workspace} is doing now: {@code running}, {@code waiting} or {@code idle}. */
+    public Map<Crew, String> crewStates(String workspace) {
+        Map<Crew, String> states = new java.util.EnumMap<>(Crew.class);
+        for (Crew c : Crew.values()) states.put(c, "idle");
+        for (RunRecord r : runs(workspace)) {
+            if (r.status() == RunRecord.Status.SUSPENDED && r.prompt() != null) {
+                states.put(Crew.PUBLISHER, "waiting");
+            } else if (r.status() == RunRecord.Status.RUNNING || r.status() == RunRecord.Status.RESUMING) {
+                Crew c = working.get(r.runId());
+                if (c != null) states.put(c, "running");
+            }
+        }
+        return states;
     }
 
     /** The runs of {@code workspace}, newest first. */
@@ -180,8 +219,26 @@ public final class BusinessDrive implements AutoCloseable {
         HarnessExecutor executor = executors.remove(record.runId());
         String workspace = record.inputs().get("workspace");
         if (executor == null || workspace == null || drive.workspaces().find(workspace).isEmpty()) return;
-        SpendReport.Totals total = executor.spend().total();
+        SpendReport spend = executor.spend();
+        SpendReport.Totals total = spend.total();
         BigDecimal cost = total.cost() == null ? BigDecimal.ZERO : total.cost();
-        drive.data(workspace).credits().charge(YearMonth.from(drive.now().atZone(ZoneOffset.UTC)), record.runId(), cost, total.tokens());
+        Map<String, BigDecimal> byCrew = new java.util.HashMap<>();
+        spend.byAgent().forEach((agent, t) -> Crew.of(agent).ifPresent(c ->
+                byCrew.merge(c.label(), t.cost() == null ? BigDecimal.ZERO : t.cost(), BigDecimal::add)));
+        drive.data(workspace).credits().charge(YearMonth.from(drive.now().atZone(ZoneOffset.UTC)), record.runId(), cost, total.tokens(), byCrew);
+        if (record.status() != RunRecord.Status.RUNNING) working.remove(record.runId());
+    }
+
+    /** Keeps track of which crew member each run is busy with, for the console. */
+    private void traced(HarnessExecutor executor, io.github.llm4j.loom.execution.TraceEvent event) {
+        String runId = executor.getRunId();
+        if (runId == null) return;
+        String name = switch (event.type()) {
+            case io.github.llm4j.loom.execution.TraceEvent.DELEGATE_START -> event.agent();
+            case io.github.llm4j.loom.execution.TraceEvent.TASK_START, io.github.llm4j.loom.execution.TraceEvent.EXTRACT_START -> event.text();
+            case io.github.llm4j.loom.execution.TraceEvent.POLICY_CHECK -> "Compliance";
+            default -> null;
+        };
+        if (name != null) Crew.of(name).ifPresent(c -> working.put(runId, c));
     }
 }

@@ -57,6 +57,7 @@ cases:
       PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
       PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: x, format: "a post", limit: 280, link: "https://drive.ledgerline.example/go/abc" } ] }
       ChannelTrust: { outcome: asks, reason: "x has 3 of the 10 approvals in a row it needs" }
+      PresentDraft: { outcome: ok }
       Publish: "https://x.com/i/web/status/1"
       SelectAudience: { outcome: none, reason: "no email provider is connected" }
     expect:
@@ -78,6 +79,7 @@ cases:
       PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
       PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: x, format: "a post", limit: 280, link: "https://drive.ledgerline.example/go/abc" } ] }
       ChannelTrust: { outcome: asks, reason: "x has 3 of the 10 approvals in a row it needs" }
+      PresentDraft: { outcome: ok }
       RecordDecline: { outcome: ok }
       SelectAudience: { outcome: none, reason: "no email provider is connected" }
     expect:
@@ -138,6 +140,7 @@ cases:
       PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
       PlanPosts: { outcome: ok, insights: "no results yet", slots: [] }
       SelectAudience: { outcome: ok, count: 120, link: "https://drive.ledgerline.example/go/mail" }
+      PresentDraft: { outcome: ok }
       SendCampaign: "120 sent"
     expect:
       result: { contains: "DONE" }
@@ -228,6 +231,7 @@ cases:
       PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
       PlanPosts: { outcome: ok, insights: "no results yet", slots: [] }
       SelectAudience: { outcome: ok, count: 120, link: "https://drive.ledgerline.example/go/mail" }
+      PresentDraft: { outcome: ok }
     expect:
       result: { contains: "DONE" }
-      calls: { SendCampaign: 0 }
+      calls: { SendCampaign: 0, PresentDraft: 1 }

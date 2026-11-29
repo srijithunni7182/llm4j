@@ -16,6 +16,7 @@ cases:
       ProspectCheck:
         - { outcome: allowed, link: "https://drive.ledgerline.example/go/out", email: "hello@northwind.example", organisation: "Northwind Traders" }
         - { outcome: refused, reason: "a free-mail address is a personal address" }
+      PresentDraft: { outcome: ok }
       SendOutreach: "sent"
     expect:
       result: { contains: "DONE" }
@@ -64,6 +65,7 @@ cases:
       CreditCheck: { outcome: ok }
       ProductBrief: { outcome: ok, text: "product: Ledgerline" }
       ProspectCheck: { outcome: allowed, link: "https://drive.ledgerline.example/go/out", email: "hello@northwind.example", organisation: "Northwind Traders" }
+      PresentDraft: { outcome: ok }
     expect:
       result: { contains: "DONE" }
       calls: { SendOutreach: 0 }

@@ -34,7 +34,7 @@ brought it.
 - Every email is approved, with consent records and a one-click unsubscribe.
 - It runs on a monthly credit allowance.
 
-A JSON API for a console, an audit log and a freeze switch. Runs with no API key.
+A console built to its v3 design (a field of live tiles), an audit log and a switch that stops every send. Runs with no API key.
 👉 [BusinessDrive](../src/apps/businessdrive/README.md)
 
 | | |

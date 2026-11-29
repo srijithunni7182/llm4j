@@ -23,6 +23,7 @@ public final class Tasks {
                 .register(new SendCampaign(drive))
                 .register(new ProductBrief(drive))
                 .register(new ProspectCheck(drive))
-                .register(new SendOutreach(drive));
+                .register(new SendOutreach(drive))
+                .register(new PresentDraft(drive));
     }
 }

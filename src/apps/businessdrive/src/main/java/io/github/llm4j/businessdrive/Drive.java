@@ -26,6 +26,7 @@ public final class Drive {
     private final Clock clock;
     private final String policies;
     private final Signer signer;
+    private volatile boolean priced;
     private final Map<String, WorkspaceData> data = new ConcurrentHashMap<>();
 
     /**
@@ -40,6 +41,16 @@ public final class Drive {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.policies = Objects.requireNonNull(policies, "policies");
         this.signer = Objects.requireNonNull(signer, "signer");
+    }
+
+    /** Whether model calls are priced: false offline, where spend is counted in tokens only. */
+    public boolean priced() {
+        return priced;
+    }
+
+    /** Says whether model calls are priced; the application sets it when it loads a price table. */
+    public void priced(boolean priced) {
+        this.priced = priced;
     }
 
     /** Signs and checks unsubscribe tokens. */

@@ -28,9 +28,38 @@ cd src/apps/businessdrive
 ```
 
 Offline, the models are stand-ins (`OfflineModels`) and the channels only record what they would have sent.
-The demo workspace is Ledgerline, a fictional invoicing product whose website is served from memory. The API
-below works the same way. Start a campaign and answer its approvals with the demo admin's token. A test does
-exactly this: `EndToEndTest`.
+The demo workspace is Ledgerline, a fictional invoicing product whose website is served from memory. On start,
+BusinessDrive prints a one-time token for the demo admin, adds three demo contacts (two confirmed) and starts one
+campaign, so there are drafts waiting. Open the console at `http://127.0.0.1:8790/` and sign in with that token.
+
+## The console
+
+The console is the v3 design: a field of nine live tiles, with the brand and the send state in a spine on the
+right. Each tile shows one number; hovering or focusing it slides its detail in, and Enter on a pinned tile
+opens its full view. It is plain HTML, CSS and JavaScript served by BusinessDrive itself (`src/main/resources/console`),
+with the design's tokens (`tokens.css`) as they were handed off, and no build step or dependency.
+
+| Tile | Shows | From |
+|---|---|---|
+| Value | leads this month, cost per lead, the chain from features to leads, leads by channel | the link book and the credit ledger |
+| Decide | each draft waiting for a person, on "paper", exactly as it will go out, with the evidence it rests on, the policy result and the channel's trust | the draft book (`PresentDraft`) |
+| Agents | the five agents (scout, writer, checker, publisher, prospector): what each is doing now and has spent; trust per channel; recent sends with receipts; **Stop all sends** | the host's trace, the credit ledger, the audit log |
+| Trace | each lead's trail, link ← feature ← source, and every feature with its evidence | the link book and the catalog |
+| Pipeline | leads, clicks and runs; start a run now | the host |
+| People | opted-in, unconfirmed and suppressed contacts; prospects written to | the contact book and the send log |
+| Trust | each channel's ladder | the trust ledger |
+| Ledger | every send, decline and refusal, with the exact text | the audit log |
+| System | fuel, channels, sources, people and roles (read-only: they live in the workspace file) | the workspace |
+
+The console never invents a number. Deals, meetings and pipeline need a CRM, so it says none is connected. An
+expected value per draft needs history, so it says "no estimate yet". Offline models have no price, so spend reads
+"unpriced". The sign-in token is kept in the browser tab's session only. The pages are served under a strict
+Content-Security-Policy (scripts only from BusinessDrive itself; fonts from Google Fonts, which you can self-host
+instead).
+
+**Stopping sends.** An admin's **Stop all sends** takes effect at once and is logged. Runs keep reading, writing
+and checking. While stopped, nothing can be approved (a decline still works), so whatever waited still waits.
+**Resume sends** asks for a reason, which goes into the ledger; waiting items still need their approvals.
 
 ## What a run does
 
@@ -105,6 +134,7 @@ workspace.
 | Method and path | Who | What |
 |---|---|---|
 | `GET /api/workspaces` | anyone with a token | the workspaces you work on, with your roles |
+| `GET /api/workspaces/{id}/state` | the workspace's people | everything the console shows, in one document, including each waiting draft's exact text and whether you may answer it |
 | `GET /api/workspaces/{id}/overview` | the workspace's people | leads this week and month, cost per lead, each channel's level, streak and results, credits, incidents |
 | `GET /api/workspaces/{id}/approvals` | the workspace's people | what runs are waiting on: kind (`post`, `newsletter`, `outreach`), the role that may answer, and the exact question with the exact text |
 | `POST /api/workspaces/{id}/approvals` `{runId, stepId, decision: approve\|decline}` | `brand_approver` for posts; `compliance` for email | answers one |
@@ -112,7 +142,7 @@ workspace.
 | `POST /api/workspaces/{id}/runs` `{workflow: Campaign\|Prospects\|WeeklyReport}` | `marketer` or `admin` | starts one now |
 | `GET /api/workspaces/{id}/features` | the workspace's people | the feature catalog, with evidence, sources and announcements |
 | `GET /api/workspaces/{id}/audit` | the workspace's people | the last 500 entries: every send, decline, refusal and freeze, with the exact text, who decided and the policies' fingerprint |
-| `POST /api/workspaces/{id}/freeze` `{on: true\|false}` | `admin` | stops or allows every send |
+| `POST /api/workspaces/{id}/freeze` `{on: true}` or `{on: false, reason}` | `admin` | stops every send; resuming needs a reason, logged in the ledger |
 | `GET`/`POST /api/workspaces/{id}/contacts`, `POST …/contacts/erase` `{email}` | `compliance` or `admin` | export, add one contact (with `consentSource`, `consentAt`, `confirmed`), erase one (GDPR): the address is then suppressed for good |
 | `GET /go/{code}` | public | counts a click and redirects to the product with `utm_source=businessdrive`, `utm_medium=<channel>`, `utm_campaign=<feature>`, `utm_content=<code>` |
 | `GET`/`POST /u/{workspace}/{token}` | public (signed token) | the unsubscribe page, and the one-click unsubscribe |
@@ -121,7 +151,7 @@ workspace.
 ## Tests
 
 ```bash
-mvn test        # 85 tests: the rules, the adapters, the server, a whole campaign on the real Loom host, and the script's own checks
+mvn test        # 103 tests: the rules, the adapters, the server, a whole campaign on the real Loom host, and the script's own checks
 ```
 
 - `WorkflowScriptTest` runs `weave check` (the golden-case gate and the policy exits), the 22 trajectory cases in
@@ -136,14 +166,17 @@ drafted by an assistant. Your compliance reviewer should read and correct them b
 
 ## What is not built yet
 
-- **The console.** The API is in place; the UI is being designed.
+- **Edit before approving.** An approval is yes or no; to change a draft, decline it and the next run writes
+  another (a Loom gap: see [FRAMEWORK_GAPS.md](FRAMEWORK_GAPS.md), A4).
+- **Drafts the checker held back.** A draft that still breaks a rule after its rewrite is dropped and noted in the
+  run; the console doesn't list it yet.
+- **Expected value per draft.** Shown as "no estimate yet" until there is a defined method and enough history.
 - **Per-workspace schedules.** The script's schedules run the workspace `default`. For more workspaces, add a
   `schedule` block for each, or start runs through the API from your own scheduler.
 - **Instagram publishing.** A post there needs an image. Instagram is read as a source only.
 - **CRM sync.** Leads arrive by webhook and stay in BusinessDrive; pushing them to HubSpot or Salesforce comes next.
-- **Editing a draft before approving it.** An approval is yes or no. To change a post, decline it and the next
-  run writes another.
 - **Rate limits on the public endpoints.** Put them in the reverse proxy.
 - **Single sign-on.** People sign in with API tokens.
 
-The design, its bounds and its failure decisions are in [HARNESS.md](HARNESS.md).
+The design, its bounds and its failure decisions are in [HARNESS.md](HARNESS.md). What llm4j and Loom did not do
+for us while building it, and how we worked around each, is in [FRAMEWORK_GAPS.md](FRAMEWORK_GAPS.md).

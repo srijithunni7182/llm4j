@@ -21,6 +21,7 @@ public final class WorkspaceData {
     private final LinkBook links;
     private final SendLog sends;
     private final AuditLog audit;
+    private final DraftBook drafts;
     private volatile boolean frozenInMemory;
 
     /** The data of one workspace in {@code dir}, or in memory when it is null. */
@@ -33,6 +34,7 @@ public final class WorkspaceData {
         this.links = new LinkBook(file("links.json"));
         this.sends = new SendLog(file("sends.json"));
         this.audit = new AuditLog(file("audit.jsonl"));
+        this.drafts = new DraftBook(file("drafts.json"));
     }
 
     /** Data kept in memory only, for tests and checks. */
@@ -53,6 +55,8 @@ public final class WorkspaceData {
     public SendLog sends() { return sends; }
 
     public AuditLog audit() { return audit; }
+
+    public DraftBook drafts() { return drafts; }
 
     /** Whether every send of this workspace is stopped. */
     public boolean frozen() {

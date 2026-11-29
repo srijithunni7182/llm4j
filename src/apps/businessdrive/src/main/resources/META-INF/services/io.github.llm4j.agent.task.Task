@@ -11,3 +11,4 @@ io.github.llm4j.businessdrive.tasks.RecordDecline
 io.github.llm4j.businessdrive.tasks.SelectAudience
 io.github.llm4j.businessdrive.tasks.SendCampaign
 io.github.llm4j.businessdrive.tasks.SendOutreach
+io.github.llm4j.businessdrive.tasks.PresentDraft

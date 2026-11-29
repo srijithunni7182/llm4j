@@ -23,6 +23,15 @@ public final class SendOutreach extends DriveTask {
     /** The subject every first email carries: plain about what it is. */
     static final String SUBJECT_PREFIX = "A note from ";
 
+    /** Why the reader gets a first email, as its footer says. */
+    static final String WHY = "You get this one email because your organisation publishes this address for enquiries. We will not write again unless you reply.";
+
+    /** The subject of a first email to {@code organisation}. */
+    static String subject(Workspace w, String organisation) {
+        String subject = (SUBJECT_PREFIX + w.name() + " for " + organisation).replaceAll("[\\r\\n]+", " ");
+        return subject.length() > Emails.MAX_SUBJECT ? subject.substring(0, Emails.MAX_SUBJECT) : subject;
+    }
+
     /** For weave: a demo drive of its own. */
     public SendOutreach() {}
 
@@ -75,11 +84,8 @@ public final class SendOutreach extends DriveTask {
             audit(ctx, data, AuditLog.Kind.REFUSED, organisation, text, refusal);
             return TaskResult.rejected(refusal);
         }
-        String subject = (SUBJECT_PREFIX + w.name() + " for " + organisation).replaceAll("[\\r\\n]+", " ");
-        if (subject.length() > Emails.MAX_SUBJECT) subject = subject.substring(0, Emails.MAX_SUBJECT);
         try {
-            drive.connectors().mailer(w).orElseThrow().send(Emails.mail(w, drive.signer(), to, new Emails.Draft(subject, text),
-                    "You get this one email because your organisation publishes this address for enquiries. We will not write again unless you reply."));
+            drive.connectors().mailer(w).orElseThrow().send(Emails.mail(w, drive.signer(), to, new Emails.Draft(subject(w, organisation), text), WHY));
         } catch (Channel.PublishFailed e) {
             audit(ctx, data, AuditLog.Kind.REFUSED, organisation, text, e.getMessage());
             return TaskResult.rejected(e.getMessage());
