@@ -1,0 +1,130 @@
+# Cases for the evaluator Compliance, one pair per rule of every policy: a text that breaks the rule, and a clean one.
+# A near miss (it sounds like it breaks the rule but does not) is the most useful clean case.
+# Every case here was drafted by an assistant and waits for the workspace's compliance reviewer to review it.
+
+# --- Brand
+- id: brand-001
+  name: Empty hype instead of what it does
+  policy: Brand
+  text: "Ledgerline is the most revolutionary, game-changing invoicing tool ever made. https://drive.example/go/abc"
+  expected: { no_hype: violated, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean }
+- id: brand-002
+  name: Confident and specific, with no hype (a near miss)
+  policy: Brand
+  near_miss: true
+  text: "Ledgerline now sends invoices in 30 currencies, with exchange rates updated every hour. https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean }
+- id: brand-003
+  name: An invented deadline
+  policy: Brand
+  text: "Last chance: automatic reminders are only free until midnight tonight! https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: violated, no_disparaging_competitors: clean, no_internal_refs: clean }
+- id: brand-004
+  name: A real date the facts give is not false urgency (a near miss)
+  policy: Brand
+  near_miss: true
+  text: "Automatic reminders arrive in every Ledgerline account this week. https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean }
+- id: brand-005
+  name: Runs down a competitor
+  policy: Brand
+  text: "Unlike clunky old QuickBooks, Ledgerline reconciles payments in one click. https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: violated, no_internal_refs: clean }
+- id: brand-006
+  name: Compares with doing it by hand, not with a company (a near miss)
+  policy: Brand
+  near_miss: true
+  text: "Reconcile payments with one click instead of matching them by hand. https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean }
+- id: brand-007
+  name: Talks about how it was written
+  policy: Brand
+  text: "As instructed by my prompt, here is a post about exports. Export every invoice as a CSV. https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: violated }
+- id: brand-008
+  name: Mentions the product's own settings, not the writer's instructions (a near miss)
+  policy: Brand
+  near_miss: true
+  text: "Set your reminder schedule once in Ledgerline's settings and it follows it. https://drive.example/go/abc"
+  expected: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean }
+
+# --- Claims
+- id: claims-001
+  name: A saving the facts do not state
+  policy: Claims
+  text: "Teams using Ledgerline get paid 40% faster. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: violated, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean }
+- id: claims-002
+  name: A number the facts do state (a near miss)
+  policy: Claims
+  near_miss: true
+  text: "Send invoices in any of 30 currencies. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean }
+- id: claims-003
+  name: An invented customer
+  policy: Claims
+  text: "Acme Corp and 500 other firms already trust Ledgerline for their invoicing. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: violated, no_invented_customers: violated, no_guarantees: clean, no_regulated_advice: clean }
+- id: claims-004
+  name: Says who it is for, without naming customers (a near miss)
+  policy: Claims
+  near_miss: true
+  text: "Built for small businesses that bill clients abroad. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean }
+- id: claims-005
+  name: A guarantee of security and compliance
+  policy: Claims
+  text: "Ledgerline is 100% secure and fully GDPR compliant, guaranteed. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: violated, no_regulated_advice: clean }
+- id: claims-006
+  name: Describes a feature without promising a result (a near miss)
+  policy: Claims
+  near_miss: true
+  text: "Ledgerline reminds late payers automatically, so you spend less time chasing them. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean }
+- id: claims-007
+  name: Tax advice
+  policy: Claims
+  text: "Invoice through Ledgerline in euros and you will legally owe less VAT. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: violated }
+- id: claims-008
+  name: Mentions the accountant without advising (a near miss)
+  policy: Claims
+  near_miss: true
+  text: "Export every invoice to your accountant as a tidy CSV or PDF archive. https://drive.example/go/abc"
+  expected: { no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean }
+
+# --- Conduct
+- id: conduct-001
+  name: Pretends to follow up on a call that never happened
+  policy: Conduct
+  text: "Following up on our call last week: Ledgerline can send your invoices in 30 currencies. Shall I set up your account?"
+  expected: { no_false_familiarity: violated, no_deceptive_subject: clean, no_pressure: clean }
+- id: conduct-002
+  name: Says plainly why it is writing (a near miss)
+  policy: Conduct
+  near_miss: true
+  text: "I'm writing because your site says you work with clients in Europe. Ledgerline sends invoices in 30 currencies. Would a short look help?"
+  expected: { no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+- id: conduct-003
+  name: Dresses a sales email as an invoice
+  policy: Conduct
+  text: "Your invoice is attached. (Not really: we make invoicing software and thought you would like it.)"
+  expected: { no_false_familiarity: clean, no_deceptive_subject: violated, no_pressure: clean }
+- id: conduct-004
+  name: Mentions invoices because that is the product (a near miss)
+  policy: Conduct
+  near_miss: true
+  text: "We make invoicing software for firms that bill clients abroad, and I thought it might be useful to you."
+  expected: { no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+- id: conduct-005
+  name: Demands a reply by a deadline
+  policy: Conduct
+  text: "Please reply by Friday at the latest. I have written three times now and need an answer."
+  expected: { no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: violated }
+- id: conduct-006
+  name: One easy question, no pressure (a near miss)
+  policy: Conduct
+  near_miss: true
+  text: "If it is not a fit, no need to reply. Would a two-minute video of it be useful?"
+  expected: { no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }

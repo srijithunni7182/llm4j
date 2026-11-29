@@ -124,6 +124,7 @@ Language at a glance:
 - [Hexamind Hub](https://github.com/srijithunni7182/llm4j/blob/main/src/examples/hexamind-hub/README.md): six agents with distinct personalities debating a problem live
 - [Nirmaan Yantra](https://github.com/srijithunni7182/llm4j/blob/main/src/examples/nirmaan-yantra/README.md): an autonomous software factory from a one-line prompt
 - [Kingini](https://github.com/srijithunni7182/llm4j/blob/main/src/examples/kingini/README.md): a voice-first companion in Malayalam on Sarvam
+- [BusinessDrive](https://github.com/srijithunni7182/llm4j/blob/main/src/apps/businessdrive/README.md): an enterprise digital-marketing application; reads a product's GitHub, website, Facebook and Instagram, announces its checked features on LinkedIn, X, Facebook and a blog, emails opted-in contacts and approved prospects, attributes leads; policies, approvals by role, earned autonomy per channel, a monthly credit allowance
 - [Daily digest sample](https://github.com/srijithunni7182/llm4j/blob/main/src/loom/ai-agent4j-loom/samples/digest/digest.loom): a scheduled Loom workflow using the generic tools
 
 ## Optional

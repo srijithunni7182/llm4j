@@ -1,0 +1,16 @@
+script: ../businessdrive.loom
+workflow: WeeklyReport
+cases:
+  - name: the weekly report is sent by code, with no model
+    input: { workspace: "default" }
+    tasks:
+      NotifyOwner: { outcome: ok }
+    expect:
+      result: { contains: "DONE" }
+      calls: { NotifyOwner: 1 }
+  - name: a report that cannot be sent stops the run loudly
+    input: { workspace: "default" }
+    fail:
+      NotifyOwner: { always: true, category: server_error }
+    expect:
+      final: halted

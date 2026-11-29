@@ -1,0 +1,6 @@
+var/
+target/
+.loom/
+workspaces/
+prices.properties
+eval/last-run-fingerprints.json

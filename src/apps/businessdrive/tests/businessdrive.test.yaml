@@ -1,0 +1,233 @@
+script: ../businessdrive.loom
+workflow: Campaign
+cases:
+  - name: with the credits used up, nothing is written and the owner is told
+    input: { workspace: "default" }
+    tasks:
+      CreditCheck: { outcome: exhausted, reason: "this month has used 49.00 of its 50.00 allowance" }
+      NotifyOwner: { outcome: ok }
+    expect:
+      result: { contains: "PAUSED_NO_CREDITS" }
+      calls: { NotifyOwner: 1, ReadSources: 0, ProductFacts: 0, Copywriter: 0, Publish: 0 }
+      asked: []
+
+  - name: when every feature was announced lately, the run writes nothing
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/\nLedgerline" }
+      PickFeature: { outcome: nothing_new, reason: "every feature was announced in the last 30 days" }
+    expect:
+      result: { contains: "NOTHING_NEW" }
+      calls: { Copywriter: 0, Publish: 0, SendCampaign: 0 }
+
+  - name: a channel that has earned it posts without asking
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "Ledgerline now sends invoices in 30 currencies. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: linkedin, format: "a post", limit: 2800, link: "https://drive.ledgerline.example/go/abc" } ] }
+      ChannelTrust: { outcome: acts, reason: "linkedin has earned the right to post on its own" }
+      Publish: "https://example.com/linkedin/1"
+      SelectAudience: { outcome: none, reason: "no contact has confirmed their consent" }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Publish: 1, Editor: 0, RecordDecline: 0, SendCampaign: 0 }
+      asked: []
+
+  - name: a channel that has not earned it asks, and a yes publishes
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "Ledgerline now sends invoices in 30 currencies. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    humans: [ "yes" ]
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: x, format: "a post", limit: 280, link: "https://drive.ledgerline.example/go/abc" } ] }
+      ChannelTrust: { outcome: asks, reason: "x has 3 of the 10 approvals in a row it needs" }
+      Publish: "https://x.com/i/web/status/1"
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    expect:
+      result: { contains: "DONE" }
+      asked: [ "Publish this post?" ]
+      calls: { Publish: 1, RecordDecline: 0 }
+
+  - name: a no publishes nothing and sends the channel back to asking
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "Ledgerline now sends invoices in 30 currencies. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    humans: [ "no" ]
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: x, format: "a post", limit: 280, link: "https://drive.ledgerline.example/go/abc" } ] }
+      ChannelTrust: { outcome: asks, reason: "x has 3 of the 10 approvals in a row it needs" }
+      RecordDecline: { outcome: ok }
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Publish: 0, RecordDecline: 1 }
+
+  - name: a post that breaks a rule is rewritten, checked again, and only then published
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "The most revolutionary invoicing tool ever! https://drive.ledgerline.example/go/abc"
+      Editor: "Ledgerline now sends invoices in 30 currencies. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance:
+        - { no_hype: violated, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+        - { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: linkedin, format: "a post", limit: 2800, link: "https://drive.ledgerline.example/go/abc" } ] }
+      ChannelTrust: { outcome: acts, reason: "earned" }
+      Publish: "https://example.com/linkedin/1"
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Editor: 1, Compliance: 2, Publish: 1 }
+
+  - name: a post that still breaks a rule after the rewrite is not published, and the run goes on
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "Guaranteed to double your revenue! https://drive.ledgerline.example/go/abc"
+      Editor: "Guaranteed results, 100% of the time. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: violated, no_invented_customers: clean, no_guarantees: violated, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: linkedin, format: "a post", limit: 2800, link: "https://drive.ledgerline.example/go/abc" } ] }
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Publish: 0, ChannelTrust: 0 }
+
+  - name: a newsletter always asks a person, and a yes sends it
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "New in Ledgerline: multi-currency invoices\n\nSend invoices in 30 currencies. https://drive.ledgerline.example/go/mail"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    humans: [ "yes" ]
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [] }
+      SelectAudience: { outcome: ok, count: 120, link: "https://drive.ledgerline.example/go/mail" }
+      SendCampaign: "120 sent"
+    expect:
+      result: { contains: "DONE" }
+      asked: [ "Send this newsletter to every opted-in contact?" ]
+      calls: { SendCampaign: 1, Publish: 0 }
+
+  - name: a page that cannot be read at all stops the run before any model is called
+    input: { workspace: "default" }
+    tasks:
+      CreditCheck: { outcome: ok }
+    fail:
+      ReadSources: { always: true, category: tool_error }
+    expect:
+      final: halted
+      calls: { ProductFacts: 0, Copywriter: 0 }
+
+  - name: low credits warn the owner and the run carries on, even when the warning cannot be sent
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+    tasks:
+      CreditCheck: { outcome: low, reason: "this month has used 41.00 of its 50.00 allowance" }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: nothing_new, reason: "every feature was announced in the last 30 days" }
+    fail:
+      NotifyOwner: { always: true, category: server_error }
+    expect:
+      result: { contains: "NOTHING_NEW" }
+
+  - name: a publish whose outcome is unknown is reported, never repeated, and the run goes on
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "Ledgerline now sends invoices in 30 currencies. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: linkedin, format: "a post", limit: 2800, link: "https://drive.ledgerline.example/go/abc" } ] }
+      ChannelTrust: { outcome: acts, reason: "earned" }
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    fail:
+      Publish: { always: true, category: timeout }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Publish: 1 }
+
+  - name: a writer that fails skips that post and the run goes on
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: linkedin, format: "a post", limit: 2800, link: "https://drive.ledgerline.example/go/abc" } ] }
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    fail:
+      Copywriter: { always: true, category: server_error }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Publish: 0, Compliance: 0 }
+
+  - name: the extractor failing stops the run before anything is written
+    input: { workspace: "default" }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+    fail:
+      ProductFacts: { always: true, category: server_error }
+    expect:
+      final: halted
+      calls: { Copywriter: 0, PickFeature: 0 }
+
+  - name: a declined newsletter sends nothing
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "New in Ledgerline: multi-currency invoices\n\nSend invoices in 30 currencies. https://drive.ledgerline.example/go/mail"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    humans: [ "no" ]
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [] }
+      SelectAudience: { outcome: ok, count: 120, link: "https://drive.ledgerline.example/go/mail" }
+    expect:
+      result: { contains: "DONE" }
+      calls: { SendCampaign: 0 }

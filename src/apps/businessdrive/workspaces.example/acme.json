@@ -1,0 +1,30 @@
+{
+  "id": "acme",
+  "name": "Acme Widgets",
+  "productUrl": "https://acme.example/",
+  "publicBaseUrl": "https://drive.acme.example",
+  "owner": "marketing-lead@acme.example",
+  "sender": "news@acme.example",
+  "postalAddress": "Acme Ltd, 1 Example Road, Exampletown",
+  "mailSecret": "acme-sendgrid",
+  "sources": [
+    { "kind": "github",    "location": "acme/widget" },
+    { "kind": "website",   "location": "https://acme.example/features" },
+    { "kind": "facebook",  "location": "100000000000001", "secret": "acme-meta" },
+    { "kind": "instagram", "location": "17800000000000001", "secret": "acme-meta" }
+  ],
+  "channels": {
+    "linkedin": { "target": "12345678", "secret": "acme-linkedin", "ceiling": "acts" },
+    "x":        { "secret": "acme-x",       "ceiling": "acts" },
+    "facebook": { "target": "100000000000001", "secret": "acme-meta", "ceiling": "acts" },
+    "blog":     { "secret": "acme-devto",   "ceiling": "asks" }
+  },
+  "credits": { "monthlyAllowance": 150.00, "perRunReserve": 3.00, "alertPercent": 80 },
+  "people": [
+    { "name": "Asha", "email": "asha@acme.example", "roles": ["admin"],          "tokenSha256": "" },
+    { "name": "Ravi", "email": "ravi@acme.example", "roles": ["marketer"],       "tokenSha256": "" },
+    { "name": "Mei",  "email": "mei@acme.example",  "roles": ["brand_approver"], "tokenSha256": "" },
+    { "name": "Omar", "email": "omar@acme.example", "roles": ["compliance"],     "tokenSha256": "" }
+  ],
+  "leadTokenSha256": ""
+}
