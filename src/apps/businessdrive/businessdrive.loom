@@ -109,11 +109,18 @@ workflow Campaign(workspace) {
 
     for each slot in plan.slots max 8 {
         delegate "<facts> product: {facts.product} | what it is: {facts.one_liner} | for: {facts.audience} | feature: {pick.feature.name} | benefit: {pick.feature.benefit} | evidence: {pick.feature.evidence} | what worked lately: {plan.insights} </facts>\nChannel: {slot.channel}. Format: {slot.format}. At most {slot.limit} characters. Link: {slot.link}" to Copywriter -> draft budget 20000 tokens
-            on_failure { note "No {slot.channel} post this time: the writer failed ({_error})." }
+            on_failure {
+                // cleared, so nothing from the previous pass of the loop is taken for this slot's draft
+                set draft = ""
+                note "No {slot.channel} post this time: the writer failed ({_error})."
+            }
 
-        alt (draft != missing) {
+        alt (draft != "") {
             check draft against Brand, Claims, Conduct using Compliance -> verdict on_violation { rewrite with Editor }
-                on_failure { note "The {slot.channel} post broke a rule even after a rewrite, so it was not published." }
+                on_failure {
+                    set verdict = { passed: "no" }
+                    note "The {slot.channel} post broke a rule even after a rewrite, so it was not published."
+                }
 
             alt (verdict.passed == "yes") {
                 run ChannelTrust(workspace = workspace, channel = slot.channel) -> trust
@@ -174,10 +181,16 @@ workflow Prospects(workspace) {
         run ProspectCheck(workspace = workspace, email = prospect.contact_email, source = prospect.source_url, organisation = prospect.organisation) -> allowed
         alt (allowed.outcome == "allowed") {
             delegate "<facts> to: {allowed.organisation} | why them: {prospect.why} | product: {brief.text} | link: {allowed.link} </facts>" to OutreachWriter -> letter budget 15000 tokens
-                on_failure { note "No note for {allowed.organisation}: the writer failed ({_error})." }
-            alt (letter != missing) {
+                on_failure {
+                    set letter = ""
+                    note "No note for {allowed.organisation}: the writer failed ({_error})."
+                }
+            alt (letter != "") {
                 check letter against Brand, Claims, Conduct using Compliance -> notecheck on_violation { rewrite with Editor }
-                    on_failure { note "The note to {allowed.organisation} broke a rule even after a rewrite, so it was not sent." }
+                    on_failure {
+                        set notecheck = { passed: "no" }
+                        note "The note to {allowed.organisation} broke a rule even after a rewrite, so it was not sent."
+                    }
                 alt (notecheck.passed == "yes") {
                     run PresentDraft(workspace = workspace, kind = "outreach", channel = "outreach", text = letter, to = allowed.email, organisation = allowed.organisation, link = allowed.link, checked = notecheck.action) -> shown
                     run SendOutreach(workspace = workspace, to = allowed.email, organisation = allowed.organisation, text = letter, link = allowed.link) approve "Send this first email to a prospect?" -> sent

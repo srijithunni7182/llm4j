@@ -78,7 +78,7 @@ public final class SendOutreach extends DriveTask {
         else if (drive.connectors().mailer(w).isEmpty()) refusal = "no email provider is connected";
         else if (!text.contains(link)) refusal = "the email does not carry its tracked link";
         else if (data.contacts().isSuppressed(to)) refusal = "the address is suppressed";
-        else if (!data.sends().claim("outreach:" + io.github.llm4j.businessdrive.store.ContactBook.normalise(to), drive.now()))
+        else if (!data.sends().claim(claimOf(to), drive.now()))
             refusal = "the address has been written to before";
         if (refusal != null) {
             audit(ctx, data, AuditLog.Kind.REFUSED, organisation, text, refusal);
@@ -87,11 +87,16 @@ public final class SendOutreach extends DriveTask {
         try {
             drive.connectors().mailer(w).orElseThrow().send(Emails.mail(w, drive.signer(), to, new Emails.Draft(subject(w, organisation), text), WHY));
         } catch (Channel.PublishFailed e) {
+            data.sends().release(claimOf(to)); // refused: nothing went out, so they may be written to later
             audit(ctx, data, AuditLog.Kind.REFUSED, organisation, text, e.getMessage());
             return TaskResult.rejected(e.getMessage());
         }
         audit(ctx, data, AuditLog.Kind.OUTREACH_SENT, organisation, text, "sent to " + organisation);
         return TaskResult.value("sent");
+    }
+
+    private static String claimOf(String to) {
+        return "outreach:" + io.github.llm4j.businessdrive.store.ContactBook.normalise(to);
     }
 
     private void audit(TaskContext ctx, WorkspaceData data, AuditLog.Kind kind, String organisation, String text, String receipt) {

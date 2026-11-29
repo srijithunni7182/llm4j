@@ -43,6 +43,20 @@ public final class SendLog {
         return true;
     }
 
+    /**
+     * Gives up a claim, for a send the provider definitely refused (nothing went out), so it may be
+     * tried again. Never call it for a send whose outcome is unknown: that claim must stay.
+     */
+    public synchronized void release(String key) {
+        Objects.requireNonNull(key, "key");
+        if (!file.get().sent().containsKey(key)) return;
+        file.update(b -> {
+            Map<String, String> sent = new LinkedHashMap<>(b.sent());
+            sent.remove(key);
+            return new Book(sent);
+        });
+    }
+
     /** When {@code key} was claimed, if it was. */
     public synchronized Optional<Instant> when(String key) {
         return Optional.ofNullable(file.get().sent().get(key)).map(Instant::parse);

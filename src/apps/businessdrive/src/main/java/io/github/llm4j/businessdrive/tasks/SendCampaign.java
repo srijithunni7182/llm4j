@@ -92,7 +92,8 @@ public final class SendCampaign extends DriveTask {
         List<ContactBook.Contact> to = data.contacts().mailable().stream().limit(MAX_RECIPIENTS).toList();
         int sent = 0, already = 0, refused = 0, unknown = 0;
         for (ContactBook.Contact contact : to) {
-            if (!data.sends().claim("newsletter:" + ctx.idempotencyKey() + ":" + contact.email(), drive.now())) {
+            String claim = "newsletter:" + ctx.idempotencyKey() + ":" + contact.email();
+            if (!data.sends().claim(claim, drive.now())) {
                 already++;
                 continue;
             }
@@ -101,6 +102,7 @@ public final class SendCampaign extends DriveTask {
                         "You get this because you signed up (" + contact.consentSource() + ")."));
                 sent++;
             } catch (Channel.PublishFailed e) {
+                data.sends().release(claim); // refused: nothing went out, so a retry of the step may send it
                 refused++;
             } catch (UnknownOutcomeException e) {
                 unknown++;

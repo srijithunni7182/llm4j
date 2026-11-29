@@ -31,6 +31,16 @@ public final class ProspectCheck extends DriveTask {
     public static final int PER_WEEK = 10;
 
     private static final java.util.regex.Pattern ORGANISATION = java.util.regex.Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} &.,'()-]{0,79}");
+    /**
+     * Domains many organisations' pages sit under: an address there is the platform's, not the
+     * organisation's. Not a public-suffix list; it names the common ones, and the approver sees the
+     * address before anything is sent.
+     */
+    private static final Set<String> SHARED = Set.of(
+            "github.io", "gitlab.io", "wordpress.com", "blogspot.com", "medium.com", "substack.com", "wixsite.com",
+            "squarespace.com", "netlify.app", "vercel.app", "herokuapp.com", "pages.dev", "web.app", "firebaseapp.com",
+            "notion.site", "carrd.co", "webflow.io", "co.uk", "org.uk", "ac.uk", "com.au", "co.nz", "co.in", "co.jp", "com.br");
+
     private static final Set<String> FREE_MAIL = Set.of(
             "gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com",
             "aol.com", "proton.me", "protonmail.com", "gmx.com", "gmx.de", "mail.com", "yandex.com", "zoho.com", "qq.com", "163.com");
@@ -103,6 +113,7 @@ public final class ProspectCheck extends DriveTask {
             return "the page it was found on is not a valid address";
         }
         if (FREE_MAIL.contains(domain)) return "a free-mail address is a personal address";
+        if (SHARED.contains(domain)) return "the address is on a hosting platform's or a public domain, not the organisation's own";
         if (!host.equals(domain) && !host.endsWith("." + domain)) return "the address is not on the domain of the page it was found on";
         if (data.contacts().isSuppressed(address)) return "the address is suppressed";
         if (data.contacts().find(address).isPresent()) return "the address is already an opted-in contact";

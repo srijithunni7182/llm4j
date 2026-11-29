@@ -37,6 +37,10 @@
   const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
   const CHANNEL_NAMES = { linkedin: 'LinkedIn', x: 'X', facebook: 'Facebook', blog: 'Blog', email: 'Email', outreach: 'Outreach', untracked: 'Untracked' };
   const channel = (c) => CHANNEL_NAMES[c] || cap(c);
+  // a source is a link only when it is an https address; anything else is shown as text
+  const sourceChip = (url) => /^https:\/\/[^\s"'<>]+$/.test(String(url || ''))
+    ? `<a class="chip chip--root" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(String(url).replace(/^https:\/\//, ''))}</a>`
+    : (url ? `<span class="chip">${esc(url)}</span>` : '');
   const fuelText = (n) => S.state && S.state.fuel.priced === false ? 'unpriced' : usd(n);
   const has = (role) => !!(S.state && S.state.workspace.user.roles.includes(role));
 
@@ -255,7 +259,7 @@
 
   function trail(parts) {
     return `<span style="display:flex;gap:6px;flex-wrap:wrap">${parts.filter(Boolean).map((p, i, all) =>
-      i === all.length - 1 && /^https:\/\//.test(p) ? `<a class="chip chip--root" href="${esc(p)}" rel="noopener noreferrer" target="_blank">${esc(p.replace(/^https:\/\//, ''))}</a>` : `<span class="chip">${esc(p)}</span>`).join('<span class="muted" aria-hidden="true">←</span>')}</span>`;
+      i === all.length - 1 ? sourceChip(p) : `<span class="chip">${esc(p)}</span>`).join('<span class="muted" aria-hidden="true">←</span>')}</span>`;
   }
 
   function kindLabel(d) {
@@ -316,7 +320,7 @@
           <span style="font-size:14px;line-height:19px">${esc(x.draft ? x.draft.title : x.question.split('\n')[0])}</span>
           <span class="cap muted">no estimate yet</span></button>`).join('');
       const evidence = dr && dr.evidence ? `<span style="font-size:13.5px;line-height:19px;color:var(--bd-color-text-secondary)">“${esc(dr.evidence)}”</span>
-          <span style="display:flex;gap:6px;flex-wrap:wrap">${dr.source ? `<a class="chip chip--root" href="${esc(dr.source)}" target="_blank" rel="noopener noreferrer">${esc(dr.source.replace(/^https:\/\//, ''))}</a>` : ''}<span class="chip">feature: ${esc(dr.feature)}</span></span>`
+          <span style="display:flex;gap:6px;flex-wrap:wrap">${sourceChip(dr.source)}<span class="chip">feature: ${esc(dr.feature)}</span></span>`
         : `<span class="cap">${d.kind === 'outreach' ? 'The organisation and its address were checked in code: a business address on the site it was found on.' : 'No feature evidence was recorded for this draft.'}</span>`;
       const policy = dr ? `<span class="ok">✓ Passed every policy (${esc(dr.policy.version)})${dr.policy.rewritten ? ' · rewritten once to pass' : ''}</span>` : '';
       const trust = dr ? `<div class="panel"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="label">Trust</span><span class="serif" style="font-size:22px">${esc(dr.trust.label)}</span></div>
@@ -388,7 +392,7 @@
     trace() {
       const st = S.state;
       const leads = st.leads.map((l) => `<tr><td>${esc(time(l.at))}</td><td>${esc(l.source || '—')}</td><td>${l.trail.length ? trail(l.trail) : '<span class="muted">no tracked link</span>'}</td></tr>`).join('');
-      const features = st.features.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="cap">${esc(f.benefit)}</span></td><td>“${esc(f.evidence)}”</td><td><a class="chip chip--root" href="${esc(f.source)}" target="_blank" rel="noopener noreferrer">${esc(f.source.replace(/^https:\/\//, ''))}</a></td><td class="mono">${f.announced ? num(f.announced) + '×' : 'not yet'}</td></tr>`).join('');
+      const features = st.features.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="cap">${esc(f.benefit)}</span></td><td>“${esc(f.evidence)}”</td><td>${sourceChip(f.source)}</td><td class="mono">${f.announced ? num(f.announced) + '×' : 'not yet'}</td></tr>`).join('');
       return shell('trace', '', `<h1 class="title" id="view-title">From a lead back to its proof</h1>
         <section class="panel"><h2 class="label">Leads and their trail</h2>${leads ? `<div class="scroll"><table><thead><tr><th>When</th><th>Where it came in</th><th>Trail: link ← feature ← source</th></tr></thead><tbody>${leads}</tbody></table></div>` : '<p class="empty">No leads yet this month.</p>'}</section>
         <section class="panel"><h2 class="label">Features, with the words that prove them</h2>${features ? `<div class="scroll"><table><thead><tr><th>Feature</th><th>Evidence, as the source states it</th><th>Source</th><th>Announced</th></tr></thead><tbody>${features}</tbody></table></div>` : '<p class="empty">No campaign has read the sources yet.</p>'}</section>`);

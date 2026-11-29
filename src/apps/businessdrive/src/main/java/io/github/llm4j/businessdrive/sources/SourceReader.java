@@ -28,6 +28,10 @@ public final class SourceReader {
     /** The Graph API version BusinessDrive is written against. */
     public static final String GRAPH = "https://graph.facebook.com/v21.0/";
 
+    /** What starts a source's section: the line {@code SOURCE: <address>}. */
+    public static final String LABEL = "SOURCE: ";
+
+    private static final java.util.regex.Pattern FORGED_LABEL = java.util.regex.Pattern.compile("(?m)^\\s*(SOURCE:)");
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int RELEASES = 3;
     private static final int POSTS = 10;
@@ -57,10 +61,14 @@ public final class SourceReader {
 
     /** One source's text, and the address its evidence is cited by. */
     public record Reading(String address, String text) {
-        /** The text with its label, cut to {@link #MAX_PER_SOURCE}. */
+        /**
+         * The text with its label, cut to {@link #MAX_PER_SOURCE}. A line of the source's own text that
+         * reads like a label is indented, so a page can never open a section under an address it
+         * chose and pass off its own claims as another source's evidence.
+         */
         public String labelled() {
             String body = text.length() > MAX_PER_SOURCE ? text.substring(0, MAX_PER_SOURCE) + " …(cut)" : text;
-            return "SOURCE: " + address + "\n" + body.strip() + "\n";
+            return LABEL + address + "\n" + FORGED_LABEL.matcher(body.strip()).replaceAll("  $1") + "\n";
         }
     }
 

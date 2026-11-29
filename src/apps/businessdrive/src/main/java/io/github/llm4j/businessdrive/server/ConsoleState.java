@@ -128,14 +128,16 @@ final class ConsoleState {
             d.put("stepId", a.stepId());
             d.put("kind", a.kind().name().toLowerCase(Locale.ROOT));
             d.put("role", a.kind().role().name().toLowerCase(Locale.ROOT));
-            d.put("canAnswer", person.roles().contains(a.kind().role()));
+            boolean canAnswer = person.roles().contains(a.kind().role());
+            d.put("canAnswer", canAnswer);
             d.put("asked", a.asked());
             d.put("question", a.prompt());
             d.put("bulkAllowed", false);
             d.put("expectedValue", null);
-            // the step's exact arguments, as Loom will hand them to it: what will really be sent
-            d.put("arguments", app.arguments(a.workspace(), a.runId(), a.stepId()).orElse(Map.of()));
-            Optional<DraftBook.Draft> draft = data.drafts().of(a.runId());
+            // the exact, unmasked text and arguments only for someone who may approve them (the
+            // contract of Loom's payload); everyone else sees the question, which masks personal data
+            d.put("arguments", canAnswer ? app.arguments(a.workspace(), a.runId(), a.stepId()).orElse(Map.of()) : Map.of());
+            Optional<DraftBook.Draft> draft = canAnswer ? data.drafts().of(a.runId()) : Optional.empty();
             d.put("draft", draft.filter(x -> matches(x, a)).map(ConsoleState::draft).orElse(null));
             out.add(d);
         }

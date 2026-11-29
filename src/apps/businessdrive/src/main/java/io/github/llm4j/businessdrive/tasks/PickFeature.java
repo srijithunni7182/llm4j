@@ -131,6 +131,7 @@ public final class PickFeature extends DriveTask {
         if (name.isEmpty() || benefit.isEmpty() || name.length() > MAX_NAME || benefit.length() > MAX_BENEFIT || evidence.length() > MAX_EVIDENCE) return Optional.empty();
         String quote = normal(evidence);
         if (quote.split(" ").length < MIN_EVIDENCE_WORDS) return Optional.empty();
+        if (!source.startsWith("https://")) return Optional.empty();
         String section = sections.get(source);
         if (section == null || !normal(section).contains(quote)) return Optional.empty();
         String key;

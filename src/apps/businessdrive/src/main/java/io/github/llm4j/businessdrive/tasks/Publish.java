@@ -72,7 +72,7 @@ public final class Publish extends DriveTask {
         Channel channel = refusal == null ? drive.connectors().channel(w, channelName) : null;
         if (refusal == null && text.length() > channel.limit()) refusal = "the post has " + text.length() + " characters; " + channelName + " takes at most " + channel.limit();
         else if (refusal == null && !text.contains(link)) refusal = "the post does not carry its tracked link, so its results could not be counted";
-        else if (refusal == null && !data.sends().claim("post:" + ctx.idempotencyKey(), drive.now())) refusal = "this step already sent its post; it is not sent twice";
+        else if (refusal == null && !data.sends().claim(claimOf(ctx), drive.now())) refusal = "this step already sent its post; it is not sent twice";
         if (refusal != null) {
             audit(ctx, data, AuditLog.Kind.REFUSED, channelName, decided, feature, text, refusal);
             return TaskResult.rejected(refusal);
@@ -82,6 +82,7 @@ public final class Publish extends DriveTask {
         try {
             receipt = channel.publish(text);
         } catch (Channel.PublishFailed e) {
+            data.sends().release(claimOf(ctx)); // refused: nothing was published
             audit(ctx, data, AuditLog.Kind.REFUSED, channelName, decided, feature, text, e.getMessage());
             return TaskResult.rejected(e.getMessage());
         }
@@ -90,6 +91,10 @@ public final class Publish extends DriveTask {
         data.catalog().markAnnounced(FeatureCatalog.keyOf(feature), drive.now());
         audit(ctx, data, AuditLog.Kind.PUBLISHED, channelName, decided, feature, text, receipt.url().isEmpty() ? receipt.id() : receipt.url());
         return TaskResult.value(receipt.url().isEmpty() ? receipt.id() : receipt.url()).with("id", receipt.id());
+    }
+
+    private static String claimOf(TaskContext ctx) {
+        return "post:" + ctx.idempotencyKey();
     }
 
     private void audit(TaskContext ctx, WorkspaceData data, AuditLog.Kind kind, String channel, String decided, String feature, String text, String receipt) {

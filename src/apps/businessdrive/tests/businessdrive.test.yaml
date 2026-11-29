@@ -235,3 +235,24 @@ cases:
     expect:
       result: { contains: "DONE" }
       calls: { SendCampaign: 0, PresentDraft: 1 }
+
+  - name: when the second slot's writer fails, the first slot's draft is not put up for it
+    input: { workspace: "default" }
+    models:
+      ProductFacts: { product: "Ledgerline", one_liner: "Invoicing software.", audience: "small businesses", features: [] }
+      Copywriter: "Ledgerline now sends invoices in 30 currencies. https://drive.ledgerline.example/go/abc"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ReadSources: { outcome: ok, text: "SOURCE: https://ledgerline.example/" }
+      PickFeature: { outcome: ok, feature: { name: "Multi-currency invoices", benefit: "Bill in 30 currencies.", evidence: "Send invoices in any of 30 currencies", source: "https://ledgerline.example/" } }
+      PlanPosts: { outcome: ok, insights: "no results yet", slots: [ { channel: linkedin, format: "a post", limit: 2800, link: "https://drive.ledgerline.example/go/abc" }, { channel: x, format: "a post", limit: 280, link: "https://drive.ledgerline.example/go/def" } ] }
+      ChannelTrust: { outcome: acts, reason: "earned" }
+      Publish: "https://example.com/linkedin/1"
+      SelectAudience: { outcome: none, reason: "no email provider is connected" }
+    fail:
+      Copywriter: { on_calls: [2], category: server_error }
+    expect:
+      result: { contains: "DONE" }
+      calls: { Copywriter: 2, Compliance: 1, ChannelTrust: 1, Publish: 1, PresentDraft: 0 }

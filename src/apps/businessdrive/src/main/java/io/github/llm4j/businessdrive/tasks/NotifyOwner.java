@@ -81,10 +81,12 @@ public final class NotifyOwner extends DriveTask {
             audit(ctx, data, AuditLog.Kind.REFUSED, message.getKey(), "no email provider is connected, so the owner was not emailed");
             return TaskResult.rejected("no email provider is connected, so the owner was not emailed");
         }
-        if (!data.sends().claim("notice:" + kind + ":" + period, drive.now())) return TaskResult.outcome("already_sent");
+        String claim = "notice:" + kind + ":" + period;
+        if (!data.sends().claim(claim, drive.now())) return TaskResult.outcome("already_sent");
         try {
             mailer.get().send(new Mailer.Mail(w.sender(), w.owner(), message.getKey(), message.getValue(), Map.of()));
         } catch (Channel.PublishFailed e) {
+            data.sends().release(claim); // refused: nothing went out, so the next run may send it
             audit(ctx, data, AuditLog.Kind.REFUSED, message.getKey(), e.getMessage());
             return TaskResult.rejected(e.getMessage());
         }

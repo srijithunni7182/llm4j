@@ -168,10 +168,10 @@ public final class DriveServer implements AutoCloseable {
         Workspace w = drive.workspaces().find(workspace).orElseThrow(() -> new NotFound("there is no such workspace"));
         if (!Tokens.matches(bearer(ex), w.leadTokenSha256())) throw new SecurityException("the lead token is missing or wrong");
         JsonNode body = json(ex);
-        String email = text(body, "email", 254);
+        String given = text(body, "email", 254);
+        String email = given.isEmpty() ? "" : ContactBook.normalise(given);
         String code = text(body, "code", 20);
         String source = text(body, "source", 200);
-        if (!email.isEmpty()) ContactBook.normalise(email);
         LinkBook.Lead lead = drive.data(w.id()).links().lead(code.isEmpty() ? null : code, email, source, drive.now());
         send(ex, 201, Map.of("channel", lead.channel(), "feature", lead.feature(), "attributed", !lead.code().isEmpty()));
     }

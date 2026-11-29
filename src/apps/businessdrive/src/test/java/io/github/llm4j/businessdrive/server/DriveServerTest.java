@@ -175,8 +175,8 @@ class DriveServerTest {
         assertThat(state.path("workspace").path("sendState").asText()).isEqualTo("live");
         assertThat(state.path("agents")).hasSize(5);
         assertThat(state.path("value").path("crmConnected").asBoolean()).isFalse();
-        JsonNode decision = state.path("decide").get(0);
-        assertThat(decision.path("canAnswer").asBoolean()).isFalse();
+        assertThat(state.path("decide").get(0).path("canAnswer").asBoolean()).isFalse();
+        JsonNode decision = json(call("GET", "/api/workspaces/default/state", ASHA, null)).path("decide").get(0);
         assertThat(decision.path("expectedValue").isNull()).isTrue();
         assertThat(decision.path("draft").path("text").asText()).startsWith("# ").contains("/go/");
         assertThat(decision.path("draft").path("evidence").asText()).contains("30 currencies");
@@ -185,6 +185,23 @@ class DriveServerTest {
         assertThat(decision.path("arguments").path("text").asText()).contains("https://drive.ledgerline.example/go/").doesNotContain("[URL]");
         assertThat(decision.path("question").asText()).doesNotContain("https://drive.ledgerline.example/go/");
         assertThat(json(call("GET", "/api/workspaces/default/state", ASHA, null)).path("decide").get(0).path("canAnswer").asBoolean()).isTrue();
+    }
+
+    @Test
+    void someoneWhoMayNotApproveSeesOnlyTheMaskedQuestion() throws Exception {
+        call("POST", "/api/workspaces/default/runs", RAVI, "{\"workflow\":\"Campaign\"}");
+        JsonNode decision = json(call("GET", "/api/workspaces/default/state", RAVI, null)).path("decide").get(0);
+        assertThat(decision.path("canAnswer").asBoolean()).isFalse();
+        assertThat(decision.path("arguments").size()).isZero();
+        assertThat(decision.path("draft").isNull()).isTrue();
+        assertThat(decision.path("question").asText()).doesNotContain("https://drive.ledgerline.example/go/");
+    }
+
+    @Test
+    void aLeadsAddressIsStoredAsContactsAreCompared() throws Exception {
+        call("POST", "/leads/default", LEADS, "{\"email\":\" Jane@Acme.COM \",\"source\":\"form\"}");
+        assertThat(drive.data("default").links().leadsSince(java.time.Instant.EPOCH)).singleElement()
+                .satisfies(l -> assertThat(l.email()).isEqualTo("jane@acme.com"));
     }
 
     @Test
