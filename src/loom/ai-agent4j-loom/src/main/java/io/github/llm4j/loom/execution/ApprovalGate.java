@@ -34,7 +34,7 @@ final class ApprovalGate {
                             + " wants to call "
                             + tool
                             + " with "
-                            + args
+                            + masked // the exact arguments travel in the hints' payload
                             + (thought == null || thought.isBlank()
                                     ? ""
                                     : ". Reason: " + thought.strip())

@@ -63,6 +63,28 @@ class StaticSinkStepArgsTest {
     }
 
     @Test
+    void aCheckedFieldMayBeHandedOnWhileItsUncheckedSiblingMayNot() throws Exception {
+        String extract = "extract X from reply -> x\n  check x.text against P using E\n  ";
+        assertThat(errors(main(extract + "run Send(text = x.text) -> sent"))).isEmpty();
+        assertThat(errors(main(extract + "run Send(text = \"Dear {x.text}\") -> sent"))).isEmpty();
+        assertThat(errors(main(extract + "run Send(text = reply) -> sent"))).hasSize(1);
+    }
+
+    @Test
+    void aFieldCheckedOnOneRoadOnlyIsNotCheckedAfterTheBranch() throws Exception {
+        String body = "extract X from reply -> x\n  alt (q == \"a\") {\n    check x.text against P using E\n  }\n  ";
+        assertThat(errors(main(body + "run Send(text = x.text) -> sent"))).hasSize(1);
+        String both = "extract X from reply -> x\n  check x.text against P using E\n  alt (q == \"a\") {\n    set other = \"y\"\n  }\n  ";
+        assertThat(errors(main(both + "run Send(text = x.text) -> sent"))).isEmpty();
+    }
+
+    @Test
+    void bindingTheVariableAgainForgetsTheCheckedField() throws Exception {
+        String body = "extract X from reply -> x\n  check x.text against P using E\n  delegate \"{q}\" to W -> again\n  extract X from again -> x\n  ";
+        assertThat(errors(main(body + "run Send(text = x.text) -> sent"))).hasSize(1);
+    }
+
+    @Test
     void aTaskThatOnlyReadsIsNotAnExit() throws Exception {
         assertThat(errors(main("run Lookup(text = reply) -> found"))).isEmpty();
     }

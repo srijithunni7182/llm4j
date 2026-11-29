@@ -176,6 +176,19 @@ class ApprovalsAndSettingsTest {
     }
 
     @Test
+    void theQuestionMasksPersonalDataInAToolCallsArgumentsLikeAStepsQuestionDoes() {
+        List<String> withAnAddress =
+                List.of(
+                        ToolsTest.call("Publish", "{\"post\": \"write to jane@example.com\", \"channel\": \"main\"}"),
+                        ToolsTest.done("posted"));
+        executor(SCRIPT, withAnAddress, answering("yes"), null).executeWorkflow("Main", Map.of());
+        assertThat(questions).singleElement().satisfies(q -> assertThat(q)
+                .contains("Agent Poster wants to call Publish with")
+                .doesNotContain("jane@example.com"));
+        assertThat(published).hasSize(1);
+    }
+
+    @Test
     void v6_2_rejectedCallsDontRunAndTheAgentIsTold() {
         executor(SCRIPT, PUBLISH_THEN_DONE, answering("no"), null)
                 .executeWorkflow("Main", Map.of());
