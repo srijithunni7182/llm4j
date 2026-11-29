@@ -2,6 +2,14 @@
 
 All eleven artifacts are at `6.2.0`, aligned ([VERSION_MATRIX.md](VERSION_MATRIX.md)). This release is the field findings program ([docs/specs/FIELD_FINDINGS.md](specs/FIELD_FINDINGS.md)), a Loom tutorial and a starter set. Each item says what changed for you.
 
+## Approvals show what they approve, `weave check` guards every exit, and spend per part of a run
+
+Three gaps found while building an application on Loom (`src/apps/businessdrive`, its `FRAMEWORK_GAPS.md`):
+
+- **An approver sees the exact arguments.** The question's text masks personal data, so it could never show the link or the address a post or an email would carry. The exact arguments now go to the host beside it: `QuestionListener.asked(run, step, prompt, choices, payload)`, `HumanInterface.Hints.payload()`, and `LoomHost.payload(runId, stepId)`, which reads them back from the run's journal after a restart. The question's text, the audit log and the trace stay masked.
+- **`weave check` follows model text into the steps that change things.** Under a policy it already followed a model's text to a workflow's `return`; it now also follows it into the arguments of a `run` of a task whose effect is `CHANGES` (when the task's class is on the class path) and of a `use` of a declared tool that changes things, the other exits the runtime guards. `weave test` runs the check at load, so a test fails where the real run would have. Before, a scripted task passed and only a real run failed.
+- **What a run spent, per part.** A resumed run's `spend()` covers the whole run (earlier parts are read back from the journal); this is now documented, `HarnessExecutor.spendThisPart()` gives only this part's calls, and `RunListener.ended(record, variables, spend)` hands a host both, so it can charge each call once without reading the executor.
+
 ## `weave` sees a project's dependencies
 
 When `weave` uses a project's `target/classes`, it now also uses the jars `target/classpath.txt` lists (what `mvn dependency:build-classpath -Dmdep.outputFile=target/classpath.txt` writes). When the pom names dependencies beyond llm4j and that list is missing or older than the pom, `weave` says so with the command, instead of `weave check` passing and the run failing on a missing class. weave's own classes still come first.

@@ -45,12 +45,30 @@ before replays that run's journal.
 The **run listener** is told how every run ended, with the workflow's values at that moment: `record.status()` is
 `COMPLETED`, `SUSPENDED`, `STOPPED` or `FAILED`, and for a finished run `variables.get("result")` is what the
 workflow returned. It is told for a run started in the background and for one carried on by an answer, which hand
-nothing back to their caller.
+nothing back to their caller. To charge a run, override the overload that also takes what it spent:
+
+```java
+.runListener(new RunListener() {
+    public void ended(RunRecord record, Map<String, Object> variables) {}
+    public void ended(RunRecord record, Map<String, Object> variables, RunSpend spend) {
+        charge(record.runId(), spend.thisPart().total());   // only the calls since this part began
+    }
+})
+```
+
+`spend.run()` is the whole run so far, earlier parts included (what one uninterrupted run reports);
+`spend.thisPart()` is only this part's calls. Add up `thisPart()` across a run's parts, or keep the latest `run()`,
+and each call is counted once.
 
 ## A question to a person
 
 When a step asks (`human_prompt`, `approve`), the run stops and holds no thread. The **question listener** is told the
 run, the step and the question, once the run is recorded as suspended. Keep the step id: the answer needs it.
+
+The question's text masks personal data (an address, a link), as the audit log and the trace do. For an approval,
+the exact arguments of the step come beside it, so the approver sees what will really be sent: override
+`asked(run, step, prompt, choices, payload)`, or read them later with `host.payload(run, step)`, which finds them in the
+run's journal after a restart too. Show them only to people who may approve.
 
 ```java
 AnswerResult taken = host.answer(run, step, "yes", approverName);      // from a web request, later

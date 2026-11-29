@@ -2402,9 +2402,22 @@ public class HarnessExecutor implements LoomEngine {
         return budgets.agentBudget(agentName);
     }
 
-    /** What the run has spent so far: totals, per agent and per step. */
+    /**
+     * What the run has spent so far, totals, per agent and per step, for the whole run: a resumed
+     * run includes what its earlier parts spent (read back from the journal), so it equals one
+     * uninterrupted run. What this executor's own calls cost is {@link #spendThisPart()}. Empty when
+     * the script declares no budget, since nothing is metered then.
+     */
     public SpendReport spend() {
         return budgets.spend();
+    }
+
+    /**
+     * What this executor's own model calls cost: for a resumed run, the part since it resumed; for
+     * a replay that calls no model, nothing. Charge this to count each call once across a run's parts.
+     */
+    public SpendReport spendThisPart() {
+        return budgets.spendThisPart();
     }
 
     /** Variables as the current block sees them: workflow variables plus block-local names. */

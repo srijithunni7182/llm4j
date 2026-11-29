@@ -66,7 +66,7 @@ Use `weave deploy`, not a hand-written Dockerfile. It reads the script and write
 
 ## Approvals on the channel
 
-A `use ... approve` or `run ... approve` step puts one question to a person through the same channel as an agent's `approve:` (console, Telegram, a host's `HumanInterface`, the Fabric page): the exact arguments, with personal data masked, and the question's own heading. The answer is journaled under the step and a hash of the arguments, so a restart never asks twice and never runs a step whose answer was no. A no runs the step's `on_declined` block; it is not an incident.
+A `use ... approve` or `run ... approve` step puts one question to a person through the same channel as an agent's `approve:` (console, Telegram, a host's `HumanInterface`, the Fabric page): the arguments with personal data masked, and the question's own heading; a host also gets the exact arguments (`LoomHost.payload`, a question listener's `payload`) to show an approver what will really be sent. The answer is journaled under the step and a hash of the arguments, so a restart never asks twice and never runs a step whose answer was no. A no runs the step's `on_declined` block; it is not an incident.
 
 ## Policy checks, once it is live
 

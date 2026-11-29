@@ -520,11 +520,12 @@ workflow Main(question) {
 ```text check
 ⚠ line 8: workflow Main: receipt is set here and never used (warning)
 ✗ line 8: use Notify: Notify changes things and is not marked safe to repeat, so a retry after an unknown outcome could do it twice; remove retry, or declare the tool idempotent
+✗ line 8: use Notify in Main: a value written by a model (Support, line 7) is handed to use Notify, which changes things, without a check against HouseRules. Add: check <variable> against HouseRules using <Evaluator> before this step.
 ✗ line 9: return in Main: a value written by a model (Support, line 7) reaches this return without a check against HouseRules. Add: check <variable> against HouseRules using <Evaluator> before the return.
-2 problems in main.loom
+3 problems in main.loom
 ```
 
-Each line names the step and says what to do. The exit code is 2, and `weave check --format json` gives the same problems as data, so a loop can read them, fix them and run the check again. The draft has two errors and a warning: a retry on a step that changes something could post twice, the reply reaches the caller with no check against the policy, and the receipt is never used. The agent fixes the errors, puts the check before the send, and asks a person once about the exact text. The second run has only the warning left, which it can fix or leave:
+Each line names the step and says what to do. The exit code is 2, and `weave check --format json` gives the same problems as data, so a loop can read them, fix them and run the check again. The draft has three errors and a warning: a retry on a step that changes something could post twice, the reply is handed to that send and reaches the caller with no check against the policy, and the receipt is never used. The agent fixes the errors, puts the check before the send, and asks a person once about the exact text. The second run has only the warning left, which it can fix or leave:
 
 ```loom
 tool Notify { use: webhook  url: env.SLACK_WEBHOOK  format: slack  effect: changes }

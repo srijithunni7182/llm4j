@@ -28,8 +28,11 @@ public interface HumanInterface {
      * @param kind what is being asked
      * @param choices the answers that make sense, or an empty list for free text
      * @param to the name the script asked ({@code ask: support-lead}), or null
+     * @param payload for an approval, the exact arguments of the step, unmasked, so the approver
+     *     sees what they approve (the question's text masks personal data); empty otherwise. Show
+     *     it only to people who may approve; Loom never writes it to the audit log or the trace
      */
-    record Hints(Kind kind, java.util.List<String> choices, String to) {
+    record Hints(Kind kind, java.util.List<String> choices, String to, java.util.Map<String, Object> payload) {
         public enum Kind {
             PROMPT,
             APPROVAL,
@@ -38,11 +41,27 @@ public interface HumanInterface {
 
         public Hints {
             choices = choices == null ? java.util.List.of() : java.util.List.copyOf(choices);
+            payload = payload == null
+                    ? java.util.Map.of()
+                    : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(payload));
+        }
+
+        /** Hints with no payload: what a question that is not an approval carries. */
+        public Hints(Kind kind, java.util.List<String> choices, String to) {
+            this(kind, choices, to, java.util.Map.of());
         }
 
         public static Hints none() {
             return new Hints(Kind.PROMPT, java.util.List.of(), null);
         }
+    }
+
+    /**
+     * The journal key under which an approval's exact arguments are kept, for the question whose
+     * step id is {@code questionKey}: a host reads them back with it after a restart.
+     */
+    static String payloadKey(String questionKey) {
+        return questionKey + "#payload";
     }
 
     /**

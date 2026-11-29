@@ -14,8 +14,11 @@ import io.github.llm4j.loom.ast.LoomScript;
 
 /**
  * The static side of the boundary (docs/specs/26-policy-boundary, R8): follows each model-written
- * value from where it is bound to the {@code return} of a workflow nobody else {@code call}s, and
- * reports an error for any path with no {@code check} against every declared policy. It uses the
+ * value from where it is bound to the exits the runtime guards (the {@code return} of a workflow
+ * nobody else {@code call}s, and the arguments of a {@code run} of a task whose effect is {@code
+ * CHANGES} or a {@code use} of a tool that changes things), and reports an error for any path with
+ * no {@code check} against every declared policy. A task is judged by its effect only when its class
+ * is known to the check (registered, or on the class path); one it cannot see is left to the runtime. It uses the
  * same three levels as the runtime ({@link Provenance}), so the two cannot disagree about what
  * counts.
  *
@@ -37,20 +40,29 @@ public final class StaticSinkChecks {
 
     private final LoomScript script;
     private final Report report;
+    private final java.util.function.Function<String, io.github.llm4j.agent.task.TaskEffect> stepEffect;
     private final List<String> declared;
     private final Set<String> reported = new HashSet<>();
     private final Set<String> inProgress = new HashSet<>();
 
-    private StaticSinkChecks(LoomScript script, List<String> declared, Report report) {
+    private StaticSinkChecks(
+            LoomScript script,
+            List<String> declared,
+            Report report,
+            java.util.function.Function<String, io.github.llm4j.agent.task.TaskEffect> stepEffect) {
         this.script = script;
         this.declared = declared;
         this.report = report;
+        this.stepEffect = stepEffect;
     }
 
     static void run(ScriptValidator.Checker c) {
         if (c.script().getPolicies().isEmpty() || !c.context().staticSinkChecks) return;
         List<String> declared = c.script().getPolicies().stream().map(PolicyDef::getName).toList();
-        new StaticSinkChecks(c.script(), declared, (line, where, message) -> c.error(line, where, message)).all();
+        io.github.llm4j.agent.task.TaskRegistry tasks = c.context().tasks();
+        java.util.function.Function<String, io.github.llm4j.agent.task.TaskEffect> taskEffect =
+                name -> tasks != null && tasks.contains(name) ? tasks.get(name).effect() : null;
+        new StaticSinkChecks(c.script(), declared, (line, where, message) -> c.error(line, where, message), taskEffect).all();
     }
 
     /**
@@ -60,7 +72,7 @@ public final class StaticSinkChecks {
      */
     public static List<String> modelTextExits(LoomScript script) {
         List<String> out = new ArrayList<>();
-        new StaticSinkChecks(script, List.of("a policy"), (line, where, message) -> out.add(message)).all();
+        new StaticSinkChecks(script, List.of("a policy"), (line, where, message) -> out.add(message), name -> null).all();
         return out;
     }
 
@@ -116,7 +128,12 @@ public final class StaticSinkChecks {
         } else if (s instanceof HumanPromptStmt h) {
             env.put(h.getVariableName(), new Known(Provenance.NOT_MODEL, 0, null));
         } else if (s instanceof RunStmt r) {
+            if (stepEffect.apply(r.getTaskName()) == io.github.llm4j.agent.task.TaskEffect.CHANGES)
+                stepSink(w, r.getLine(), "run " + r.getTaskName(), args(r.getArgs(), env));
             if (r.getVariableName() != null) env.put(r.getVariableName(), new Known(Provenance.NOT_MODEL, 0, null));
+        } else if (s instanceof UseStmt u) {
+            if (toolChanges(u.getTool())) stepSink(w, u.getLine(), "use " + u.getTool(), args(u.getArgs(), env));
+            if (u.getVariableName() != null) env.put(u.getVariableName(), new Known(Provenance.NOT_MODEL, 0, null));
         } else if (s instanceof CheckStmt k) {
             check(k, env);
         } else if (s instanceof SetStmt set) {
@@ -233,6 +250,46 @@ public final class StaticSinkChecks {
         } finally {
             inProgress.remove(callee.getName());
         }
+    }
+
+    /** The worst of what a step is handed, argument by argument, as the runtime tags them. */
+    private Known args(List<RunStmt.Arg> args, Map<String, Known> env) {
+        Known out = new Known(Provenance.NOT_MODEL, 0, null);
+        for (RunStmt.Arg a : args) {
+            Known k = switch (a.kind()) {
+                case REFERENCE -> lookup(a.text(), env);
+                case STRING -> fromText(a.text(), env);
+                default -> new Known(Provenance.NOT_MODEL, 0, null);
+            };
+            out = worse(out, k);
+        }
+        return out;
+    }
+
+    /** Whether {@code tool} changes things, by the resolver the runtime and the audit share. */
+    private boolean toolChanges(String tool) {
+        Map<String, ToolDef> tools = new HashMap<>();
+        script.getTools().forEach(t -> tools.put(t.getName(), t));
+        if (!tools.containsKey(tool)) return false; // a tool the host registers is the runtime's to judge
+        return io.github.llm4j.loom.security.Capabilities.resolve(tool, tools, Map.of()).level()
+                == io.github.llm4j.agent.task.TaskEffect.CHANGES;
+    }
+
+    private void stepSink(WorkflowDef w, int line, String step, Known value) {
+        if (Provenance.mayLeave(value.tag(), "x", declared)) return;
+        String key = w.getName() + ":" + line + ":" + step;
+        if (!reported.add(key)) return;
+        List<String> missing = Provenance.missing(value.tag(), declared);
+        report.path(
+                line,
+                step + " in " + w.getName(),
+                "a value written by a model"
+                        + (value.agent() == null ? "" : " (" + value.agent() + ", line " + value.line() + ")")
+                        + " is handed to " + step + ", which changes things, without a check against "
+                        + String.join(", ", missing)
+                        + ". Add: check <variable> against "
+                        + missing.get(0)
+                        + " using <Evaluator> before this step.");
     }
 
     private void sink(WorkflowDef w, ReturnStmt ret, Known value) {
