@@ -180,6 +180,10 @@ class DriveServerTest {
         assertThat(decision.path("expectedValue").isNull()).isTrue();
         assertThat(decision.path("draft").path("text").asText()).startsWith("# ").contains("/go/");
         assertThat(decision.path("draft").path("evidence").asText()).contains("30 currencies");
+        // the step's exact arguments, unmasked, straight from Loom: the tracked link is there, not [URL]
+        assertThat(decision.path("arguments").path("channel").asText()).isEqualTo("blog");
+        assertThat(decision.path("arguments").path("text").asText()).contains("https://drive.ledgerline.example/go/").doesNotContain("[URL]");
+        assertThat(decision.path("question").asText()).doesNotContain("https://drive.ledgerline.example/go/");
         assertThat(json(call("GET", "/api/workspaces/default/state", ASHA, null)).path("decide").get(0).path("canAnswer").asBoolean()).isTrue();
     }
 

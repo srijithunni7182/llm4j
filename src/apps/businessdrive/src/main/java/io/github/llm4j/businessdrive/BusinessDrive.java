@@ -48,7 +48,6 @@ public final class BusinessDrive implements AutoCloseable {
 
     private final Drive drive;
     private final LoomHost host;
-    private final Map<String, HarnessExecutor> executors = new ConcurrentHashMap<>();
     private final Map<String, Crew> working = new ConcurrentHashMap<>();
 
     /**
@@ -74,11 +73,18 @@ public final class BusinessDrive implements AutoCloseable {
                 .scriptFile(script)
                 .clock(drive.clock())
                 .taskRegistry(Tasks.registry(drive, new TaskRegistry()))
-                .runListener(this::ended)
-                .customizer(executor -> {
-                    started(executor);
-                    executor.addTraceListener(event -> traced(executor, event));
-                });
+                .runListener(new io.github.llm4j.loom.host.RunListener() {
+                    @Override
+                    public void ended(RunRecord record, Map<String, Object> variables) {
+                        // the host calls the overload with the spend
+                    }
+
+                    @Override
+                    public void ended(RunRecord record, Map<String, Object> variables, io.github.llm4j.loom.host.RunSpend spend) {
+                        charge(record, spend);
+                    }
+                })
+                .customizer(executor -> executor.addTraceListener(event -> traced(executor, event)));
         if (prices != null) builder.priceTable(prices);
         drive.priced(prices != null);
         this.host = Objects.requireNonNull(hostSetup, "hostSetup").apply(builder).build();
@@ -176,6 +182,14 @@ public final class BusinessDrive implements AutoCloseable {
         return states;
     }
 
+    /**
+     * The exact arguments of the step run {@code runId} of {@code workspace} waits to have approved,
+     * unmasked, as Loom keeps them in the run's journal: what will really be sent.
+     */
+    public Optional<Map<String, Object>> arguments(String workspace, String runId, String stepId) {
+        return run(workspace, runId).flatMap(r -> host.payload(r.runId(), stepId));
+    }
+
     /** The runs of {@code workspace}, newest first. */
     public List<RunRecord> runs(String workspace) {
         return host.runs().stream().filter(r -> workspace.equals(r.inputs().get("workspace")))
@@ -205,21 +219,15 @@ public final class BusinessDrive implements AutoCloseable {
         throw new SecurityException(person + " needs the role " + List.of(roles) + " for this in workspace " + w.id());
     }
 
-    /** Each executor runs one part of a run: the first start, or a resume. */
-    private void started(HarnessExecutor executor) {
-        String runId = executor.getRunId();
-        if (runId != null) executors.put(runId, executor);
-    }
-
     /**
-     * Reports what the run has spent so far to its workspace's ledger. An executor's spend covers
-     * the whole run, the replayed steps of earlier parts included, so the ledger charges only the increase.
+     * Reports what the run has spent so far to its workspace's ledger. Loom reports the whole run's
+     * spend each time part of it ends (earlier parts included), and the ledger charges only the
+     * increase, so each model call is counted once.
      */
-    private void ended(RunRecord record, Map<String, Object> variables) {
-        HarnessExecutor executor = executors.remove(record.runId());
+    private void charge(RunRecord record, io.github.llm4j.loom.host.RunSpend runSpend) {
         String workspace = record.inputs().get("workspace");
-        if (executor == null || workspace == null || drive.workspaces().find(workspace).isEmpty()) return;
-        SpendReport spend = executor.spend();
+        if (workspace == null || drive.workspaces().find(workspace).isEmpty()) return;
+        SpendReport spend = runSpend.run();
         SpendReport.Totals total = spend.total();
         BigDecimal cost = total.cost() == null ? BigDecimal.ZERO : total.cost();
         Map<String, BigDecimal> byCrew = new java.util.HashMap<>();

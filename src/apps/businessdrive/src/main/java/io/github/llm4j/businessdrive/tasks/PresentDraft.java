@@ -13,10 +13,10 @@ import io.github.llm4j.businessdrive.workspace.Workspace;
 import java.util.Set;
 
 /**
- * Puts a checked draft up for a person, just before the step that asks them: it records the exact
- * text that will go out (for an email, with the subject, the footer and the unsubscribe line code
- * adds), where it goes, the evidence its feature rests on, how the policy check ended and the
- * channel's trust, so the approver sees all of it and nothing is summarised. It sends nothing.
+ * Puts a checked draft up for a person, just before the step that asks them, with what the step's
+ * own arguments can't show (Loom hands the host those, unmasked, through {@code LoomHost.payload}):
+ * an email as it will really arrive, with the subject, footer and unsubscribe line code adds; the
+ * evidence its feature rests on; how the policy check ended; and the channel's trust. It sends nothing.
  */
 public final class PresentDraft extends DriveTask {
 

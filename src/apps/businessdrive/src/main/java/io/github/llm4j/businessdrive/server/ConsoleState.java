@@ -54,7 +54,7 @@ final class ConsoleState {
         out.put("workspace", workspace(w, data, person));
         out.put("fuel", fuel(drive, w, data));
         out.put("value", value(data, audit, monthStart, now, data.credits().spent(drive.month())));
-        out.put("decide", decide(data, pending, person));
+        out.put("decide", decide(app, data, pending, person));
         out.put("agents", agents(app, w, data, audit, pending, now, drive));
         out.put("trust", trust(w, data));
         out.put("activity", activity(audit));
@@ -120,7 +120,7 @@ final class ConsoleState {
         return out;
     }
 
-    private static List<Map<String, Object>> decide(WorkspaceData data, List<Approval> pending, Workspace.Person person) {
+    private static List<Map<String, Object>> decide(BusinessDrive app, WorkspaceData data, List<Approval> pending, Workspace.Person person) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Approval a : pending) {
             Map<String, Object> d = new LinkedHashMap<>();
@@ -133,6 +133,8 @@ final class ConsoleState {
             d.put("question", a.prompt());
             d.put("bulkAllowed", false);
             d.put("expectedValue", null);
+            // the step's exact arguments, as Loom will hand them to it: what will really be sent
+            d.put("arguments", app.arguments(a.workspace(), a.runId(), a.stepId()).orElse(Map.of()));
             Optional<DraftBook.Draft> draft = data.drafts().of(a.runId());
             d.put("draft", draft.filter(x -> matches(x, a)).map(ConsoleState::draft).orElse(null));
             out.add(d);
