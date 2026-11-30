@@ -281,6 +281,7 @@
                 <module>src/examples/expense-desk</module>
                 <module>src/examples/tinker-robot</module>
                 <module>src/examples/injection-weather</module>
+                <module>src/apps/businessdrive</module>
             </modules>
         </profile>
 

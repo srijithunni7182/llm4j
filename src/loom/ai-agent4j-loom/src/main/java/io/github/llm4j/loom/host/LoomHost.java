@@ -291,10 +291,11 @@ public final class LoomHost implements AutoCloseable {
             return failed(runId, record, previous, t);
         } finally {
             Map<String, Object> variables = variablesOf(ex);
+            RunSpend spend = spendOf(ex);
             if (ex != null) closeExecutor(ex);
             live.remove(runId);
             release(runId);
-            tellEnded(runId, variables);
+            tellEnded(runId, variables, spend);
             tellListeners(runId);
         }
     }
@@ -305,14 +306,20 @@ public final class LoomHost implements AutoCloseable {
         return Collections.unmodifiableMap(new LinkedHashMap<>(ex.getContext().getAll()));
     }
 
+    /** What the run and this part of it spent, read before the executor is closed. */
+    private static RunSpend spendOf(HarnessExecutor ex) {
+        if (ex == null) return RunSpend.NONE;
+        return new RunSpend(ex.spend(), ex.spendThisPart());
+    }
+
     /** Tells the run listeners how {@code runId} ended, from the record that was just saved. */
-    private void tellEnded(String runId, Map<String, Object> variables) {
+    private void tellEnded(String runId, Map<String, Object> variables, RunSpend spend) {
         if (o.runListeners.isEmpty()) return;
         RunRecord record = registry.find(runId).orElse(null);
         if (record == null) return;
         for (RunListener listener : o.runListeners) {
             try {
-                listener.ended(record, variables);
+                listener.ended(record, variables, spend);
             } catch (RuntimeException e) {
                 log.log(java.util.logging.Level.WARNING, e, () -> "a run listener failed for run " + runId);
             }
@@ -482,10 +489,11 @@ public final class LoomHost implements AutoCloseable {
             }
         } finally {
             Map<String, Object> variables = variablesOf(ex);
+            RunSpend spend = spendOf(ex);
             closeExecutor(ex);
             live.remove(runId);
             release(runId);
-            tellEnded(runId, variables);
+            tellEnded(runId, variables, spend);
             tellListeners(runId);
         }
     }
@@ -556,6 +564,24 @@ public final class LoomHost implements AutoCloseable {
             }
         }
         return new AnswerResult(true, "Recorded: " + chosen);
+    }
+
+    /**
+     * The exact arguments of the approval run {@code runId} asked at {@code stepId}, as the step
+     * will receive them: unmasked, for showing an approver what they approve. Read from the run's
+     * journal, so it is there after a restart. Empty when there is no such run, no such question,
+     * or the question is not an approval.
+     */
+    public Optional<Map<String, Object>> payload(String runId, String stepId) {
+        if (!persistence.durable() || registry.find(runId).isEmpty() || stepId == null) return Optional.empty();
+        return persistence.journal(runId)
+                .get(io.github.llm4j.loom.runtime.HumanInterface.payloadKey(stepId))
+                .filter(e -> e.value() instanceof Map<?, ?>)
+                .map(e -> {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    ((Map<?, ?>) e.value()).forEach((k, v) -> out.put(String.valueOf(k), v));
+                    return Collections.unmodifiableMap(out);
+                });
     }
 
     public List<RunRecord> runs() {

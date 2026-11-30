@@ -1,0 +1,82 @@
+script: ../businessdrive.loom
+workflow: Prospects
+cases:
+  - name: each prospect the code allows gets its own approval, and one the code refuses is never written to
+    input: { workspace: "default" }
+    models:
+      ProspectScout: "Northwind Traders bills in several currencies; hello@northwind.example on https://www.northwind.example/contact. Fabrikam uses a gmail address."
+      ProspectList: { prospects: [ { organisation: "Northwind Traders", contact_email: "hello@northwind.example", why: "They bill in several currencies.", source_url: "https://www.northwind.example/contact" }, { organisation: "Fabrikam", contact_email: "fabrikam@gmail.com", why: "A fit.", source_url: "https://fabrikam.example/" } ] }
+      OutreachWriter: "I'm writing because your site says you bill clients abroad. Would a short look help? https://drive.ledgerline.example/go/out"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    humans: [ "yes" ]
+    tasks:
+      CreditCheck: { outcome: ok }
+      ProductBrief: { outcome: ok, text: "product: Ledgerline | what it is: invoicing software" }
+      ProspectCheck:
+        - { outcome: allowed, link: "https://drive.ledgerline.example/go/out", email: "hello@northwind.example", organisation: "Northwind Traders" }
+        - { outcome: refused, reason: "a free-mail address is a personal address" }
+      PresentDraft: { outcome: ok }
+      SendOutreach: "sent"
+    expect:
+      result: { contains: "DONE" }
+      asked: [ "Send this first email to a prospect?" ]
+      calls: { OutreachWriter: 1, SendOutreach: 1, ProspectCheck: 2 }
+
+  - name: before any campaign has read the sources there is nothing to say, so no scout runs
+    input: { workspace: "default" }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ProductBrief: { outcome: empty, reason: "no campaign has read the product's sources yet" }
+    expect:
+      result: { contains: "NOTHING_TO_SAY" }
+      calls: { ProspectScout: 0 }
+
+  - name: a scout that finds more than five prospects contacts none of them
+    input: { workspace: "default" }
+    models:
+      ProspectScout: "Six organisations."
+      ProspectList: { prospects: [ { organisation: "A", contact_email: "a@a.example", why: "x", source_url: "https://a.example/" }, { organisation: "B", contact_email: "b@b.example", why: "x", source_url: "https://b.example/" }, { organisation: "C", contact_email: "c@c.example", why: "x", source_url: "https://c.example/" }, { organisation: "D", contact_email: "d@d.example", why: "x", source_url: "https://d.example/" }, { organisation: "E", contact_email: "e@e.example", why: "x", source_url: "https://e.example/" }, { organisation: "F", contact_email: "f@f.example", why: "x", source_url: "https://f.example/" } ] }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ProductBrief: { outcome: ok, text: "product: Ledgerline" }
+    expect:
+      result: { contains: "DONE" }
+      calls: { ProspectCheck: 0, OutreachWriter: 0, SendOutreach: 0 }
+
+  - name: with the credits used up the scout does not run
+    input: { workspace: "default" }
+    tasks:
+      CreditCheck: { outcome: exhausted, reason: "used up" }
+    expect:
+      result: { contains: "PAUSED_NO_CREDITS" }
+      calls: { ProspectScout: 0 }
+
+  - name: a declined first email is not sent
+    input: { workspace: "default" }
+    models:
+      ProspectScout: "Northwind Traders; hello@northwind.example on https://www.northwind.example/contact."
+      ProspectList: { prospects: [ { organisation: "Northwind Traders", contact_email: "hello@northwind.example", why: "They bill in several currencies.", source_url: "https://www.northwind.example/contact" } ] }
+      OutreachWriter: "I'm writing because your site says you bill clients abroad. Would a short look help? https://drive.ledgerline.example/go/out"
+    evaluators:
+      Compliance: { no_hype: clean, no_false_urgency: clean, no_disparaging_competitors: clean, no_internal_refs: clean, no_unsupported_numbers: clean, no_invented_customers: clean, no_guarantees: clean, no_regulated_advice: clean, no_false_familiarity: clean, no_deceptive_subject: clean, no_pressure: clean }
+    humans: [ "no" ]
+    tasks:
+      CreditCheck: { outcome: ok }
+      ProductBrief: { outcome: ok, text: "product: Ledgerline" }
+      ProspectCheck: { outcome: allowed, link: "https://drive.ledgerline.example/go/out", email: "hello@northwind.example", organisation: "Northwind Traders" }
+      PresentDraft: { outcome: ok }
+    expect:
+      result: { contains: "DONE" }
+      calls: { SendOutreach: 0 }
+
+  - name: a scout that fails stops the run, and nobody is written to
+    input: { workspace: "default" }
+    tasks:
+      CreditCheck: { outcome: ok }
+      ProductBrief: { outcome: ok, text: "product: Ledgerline" }
+    fail:
+      ProspectScout: { always: true, category: server_error }
+    expect:
+      final: halted
+      calls: { SendOutreach: 0 }

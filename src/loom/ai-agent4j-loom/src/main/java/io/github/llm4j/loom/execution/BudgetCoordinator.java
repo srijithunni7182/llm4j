@@ -70,6 +70,7 @@ final class BudgetCoordinator {
             new java.util.concurrent.atomic.AtomicBoolean();
     private final List<SpendReport.Line> spendLines =
             new java.util.concurrent.CopyOnWriteArrayList<>();
+    private int restoredLines;
     private boolean spendRestored;
 
     /**
@@ -122,7 +123,16 @@ final class BudgetCoordinator {
 
     /** What the run has spent so far: totals, per agent and per step. */
     SpendReport spend() {
-        List<SpendReport.Line> lines = List.copyOf(spendLines);
+        return report(List.copyOf(spendLines));
+    }
+
+    /** What this executor spent itself: the whole run's spend less what it restored from the journal. */
+    SpendReport spendThisPart() {
+        List<SpendReport.Line> all = List.copyOf(spendLines);
+        return report(all.subList(Math.min(restoredLines, all.size()), all.size()));
+    }
+
+    private SpendReport report(List<SpendReport.Line> lines) {
         java.util.Set<String> unpriced = new java.util.TreeSet<>();
         for (SpendReport.Line l : lines)
             if (l.model() != null && (priceTable == null || priceTable.price(l.model()).isEmpty())) unpriced.add(l.model());
@@ -318,6 +328,7 @@ final class BudgetCoordinator {
     synchronized void restoreSpend() {
         if (spendRestored) return;
         spendRestored = true;
+        List<SpendReport.Line> restored = new java.util.ArrayList<>();
         for (Map.Entry<String, RunJournal.Entry> e : host.journal().all().entrySet()) {
             if (!"usage".equals(e.getValue().kind())
                     || !(e.getValue().value() instanceof Map<?, ?> raw)) continue;
@@ -336,9 +347,12 @@ final class BudgetCoordinator {
             String agent = String.valueOf(u.get("agent"));
             if (agentBudgets.containsKey(agent)) agentBudgets.get(agent).restore(spent, at);
             String stepId = e.getKey().substring(0, e.getKey().indexOf(USAGE));
-            spendLines.add(
+            restored.add(
                     new SpendReport.Line(stepId, agent, String.valueOf(u.get("model")), charge));
         }
+        // earlier parts come first, so this part's own calls are always the lines after them
+        spendLines.addAll(0, restored);
+        restoredLines = restored.size();
     }
 
     private io.github.llm4j.budget.BudgetSet budgetsFor(String agentName) {

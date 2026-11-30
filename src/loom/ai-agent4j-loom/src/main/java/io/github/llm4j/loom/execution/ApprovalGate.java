@@ -34,7 +34,7 @@ final class ApprovalGate {
                             + " wants to call "
                             + tool
                             + " with "
-                            + args
+                            + masked // the exact arguments travel in the hints' payload
                             + (thought == null || thought.isBlank()
                                     ? ""
                                     : ". Reason: " + thought.strip())
@@ -44,11 +44,7 @@ final class ApprovalGate {
                             .promptHuman(
                                     key,
                                     question,
-                                    new io.github.llm4j.loom.runtime.HumanInterface.Hints(
-                                            io.github.llm4j.loom.runtime.HumanInterface.Hints.Kind
-                                                    .APPROVAL,
-                                            java.util.List.of("yes", "no"),
-                                            null)); // may pause the run
+                                    approvalHints(journal, key, args)); // may pause the run
             journal.put(key, new RunJournal.Entry("human", answer));
         }
         boolean yes = yes(answer);
@@ -92,16 +88,29 @@ final class ApprovalGate {
                             .promptHuman(
                                     key,
                                     question,
-                                    new io.github.llm4j.loom.runtime.HumanInterface.Hints(
-                                            io.github.llm4j.loom.runtime.HumanInterface.Hints.Kind
-                                                    .APPROVAL,
-                                            java.util.List.of("yes", "no"),
-                                            null)); // may pause the run
+                                    approvalHints(journal, key, args)); // may pause the run
             journal.put(key, new RunJournal.Entry("human", answer));
         }
         boolean yes = yes(answer);
         audit(yes ? "approval_granted" : "approval_rejected", null, name, masked);
         return yes;
+    }
+
+    /**
+     * The exact arguments, kept in the run's journal beside the question (where the run's own
+     * values already are), so a host can show an approver what they approve, after a restart too.
+     */
+    private static io.github.llm4j.loom.runtime.HumanInterface.Hints approvalHints(
+            RunJournal journal, String key, Map<String, Object> args) {
+        Map<String, Object> exact = new LinkedHashMap<>(args);
+        journal.put(
+                io.github.llm4j.loom.runtime.HumanInterface.payloadKey(key),
+                new RunJournal.Entry("approval_payload", exact));
+        return new io.github.llm4j.loom.runtime.HumanInterface.Hints(
+                io.github.llm4j.loom.runtime.HumanInterface.Hints.Kind.APPROVAL,
+                java.util.List.of("yes", "no"),
+                null,
+                exact);
     }
 
     static boolean yes(String answer) {

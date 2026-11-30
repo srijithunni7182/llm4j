@@ -22,4 +22,14 @@ public interface RunListener {
      *     got as far as having any
      */
     void ended(RunRecord record, Map<String, Object> variables);
+
+    /**
+     * As {@link #ended(RunRecord, Map)}, with what the run spent. The host calls this one; by
+     * default it calls the other, so a listener written before spend was reported still hears
+     * every ending. Override it to charge a run: add up {@link RunSpend#thisPart()} across the run's
+     * parts, or keep the latest {@link RunSpend#run()}, and each model call is counted once.
+     */
+    default void ended(RunRecord record, Map<String, Object> variables, RunSpend spend) {
+        ended(record, variables);
+    }
 }

@@ -120,7 +120,9 @@ its budget can be resumed with a bigger one (`--max-tokens`, or edit the script)
 refused step.
 
 **Spend report.** `executor.spend()` gives totals, per agent and per step (`total()`, `byAgent()`,
-`byStep()`, `table()`). `weave run` prints the table at the end of any budgeted run:
+`byStep()`, `table()`), for the whole run: a resumed run includes its earlier parts, read back from the
+journal. `executor.spendThisPart()` is only what this executor's own calls cost; a host that charges a
+run gets both from `RunListener.ended(record, variables, spend)`. `weave run` prints the table at the end of any budgeted run:
 
 ```text
 💸 Spend

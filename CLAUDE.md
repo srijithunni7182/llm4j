@@ -17,7 +17,7 @@ llm4j is a Maven monorepo of Java libraries for building LLM agents and workflow
 | `src/loom/loom-maven-plugin`, `src/loom/ctk` | Maven plugin; the compatibility kit of Loom scenarios |
 | `src/loom/vscode-loom`, `src/loom/graph-render` | VS Code extension (TypeScript) and the shared graph renderer (JS) |
 | `src/spring/llm4j-spring-boot-starter` | Spring Boot auto-configuration |
-| `src/engram`, `src/examples/*` | Not published; built only with `-Pextended` |
+| `src/engram`, `src/examples/*`, `src/apps/*` | Not published; built only with `-Pextended`. `src/apps/businessdrive` is an application on the stack (enterprise digital marketing), not a sample |
 
 The reactor order matters: a failure in `ai-agent4j-loom` skips the modules after it. `loom-inspect*` and `loom-fabric` compile against the **installed** Loom jar, so after changing a Loom class they use, run `mvn -pl src/loom/ai-agent4j-loom -DskipTests install` first.
 

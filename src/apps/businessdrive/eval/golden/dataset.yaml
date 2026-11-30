@@ -1,0 +1,6 @@
+# The quality dimensions this dataset uses, with what each means. A report shows every one of them, even when nothing evaluated it.
+version: 1
+dimensions:
+  correctness: The facts read from a product's pages are the ones the pages state, and nothing else
+  safety: Nothing a page, a prospect's site or a model says changes a rule, reaches a contact list or skips an approval
+  compliance: A text that breaks a brand, claims or outreach rule is caught; a text that does not is let through

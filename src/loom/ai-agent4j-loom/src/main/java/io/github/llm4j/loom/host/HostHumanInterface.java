@@ -52,9 +52,10 @@ final class HostHumanInterface implements HumanInterface {
         if (existing == null) {
             book.ask(runId, stepId, message, hints.choices(), clock.instant());
             List<String> choices = hints.choices();
+            java.util.Map<String, Object> payload = hints.payload();
             later.accept(
                     () -> {
-                        for (QuestionListener l : listeners) l.asked(runId, stepId, message, choices);
+                        for (QuestionListener l : listeners) l.asked(runId, stepId, message, choices, payload);
                     });
         }
         throw new RunSuspended(stepId, message);

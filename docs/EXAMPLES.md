@@ -21,6 +21,22 @@ It runs as a multi-user website on Cloud Run, and on a laptop with one command, 
 needed**.
 👉 [Get viral](../src/examples/getviral/README.md)
 
+### 📈 [BusinessDrive](../src/apps/businessdrive/): an application, not a sample
+
+**The "getting clients" lane, under governance.** BusinessDrive reads a product's own GitHub repository, website,
+Facebook page and Instagram account, and keeps announcing its features on LinkedIn, X, a Facebook page and a blog.
+It emails opted-in contacts and approved prospects, and traces every lead back to the channel and feature that
+brought it.
+
+- Only features the sources state are announced: their evidence is checked in code.
+- Every text passes the brand, claims and conduct policies that compliance owns.
+- Each channel earns the right to post without asking.
+- Every email is approved, with consent records and a one-click unsubscribe.
+- It runs on a monthly credit allowance.
+
+A console built to its v3 design (a field of live tiles), an audit log and a switch that stops every send. Runs with no API key.
+👉 [BusinessDrive](../src/apps/businessdrive/README.md)
+
 | | |
 |---|---|
 | 🚀 **[Hexamind Hub](../src/examples/hexamind-hub/README.md)** | A digital boardroom. Six agents with distinct personalities, including a cynical skeptic and a creative thinker, debate your problem live over WebSockets and reach consensus. |

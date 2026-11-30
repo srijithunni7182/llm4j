@@ -1,0 +1,6 @@
+# How BusinessDrive's runs are watched: what counts as trouble, per agent. Nothing here changes how an agent runs.
+Copywriter     { same_output: 3 times;  context_nearly_full: warn at 85%, high at 95% }
+Editor         { same_output: 3 times }
+ProspectScout  { same_action: 4 times;  tool_failures: 3 times;  tool_success_rate: below 60% over 10 calls;  injection_scan: on }
+OutreachWriter { same_output: 3 times }
+*              { paused_longer_than: 24h }    # approvals may wait a day; longer than that, someone should look

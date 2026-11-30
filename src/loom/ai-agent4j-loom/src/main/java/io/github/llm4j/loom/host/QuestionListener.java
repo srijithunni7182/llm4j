@@ -10,4 +10,14 @@ import java.util.List;
 @FunctionalInterface
 public interface QuestionListener {
     void asked(String runId, String stepId, String prompt, List<String> choices);
+
+    /**
+     * As {@link #asked(String, String, String, List)}, with the exact arguments of an approval
+     * (empty for other questions): the question's text masks personal data, so show the approver
+     * this. The host calls this one; by default it calls the other, so a listener written before
+     * payloads were passed still hears every question. {@link LoomHost#payload} reads it back later.
+     */
+    default void asked(String runId, String stepId, String prompt, List<String> choices, java.util.Map<String, Object> payload) {
+        asked(runId, stepId, prompt, choices);
+    }
 }

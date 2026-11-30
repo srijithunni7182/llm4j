@@ -139,7 +139,8 @@ each model call, journaled effects that a crash never repeats, secrets that neve
 [**GetViral**](../src/examples/getviral/) turns one idea into a ready-to-post pack: twelve agents, one Loom workflow, every
 module here, and no API key needed to try it. Also a [boardroom of debating agents](../src/examples/hexamind-hub/README.md), an
 [autonomous software factory](../src/examples/nirmaan-yantra/README.md), a [Malayalam voice companion](../src/examples/kingini/README.md)
-and a [Gmail MCP app](../src/examples/gmail-mcp-app/). [All examples](EXAMPLES.md)
+and a [Gmail MCP app](../src/examples/gmail-mcp-app/). [BusinessDrive](../src/apps/businessdrive/README.md) is an
+application on the stack: governed digital marketing that announces a product's features and traces the leads back. [All examples](EXAMPLES.md)
 
 ## Documentation
 

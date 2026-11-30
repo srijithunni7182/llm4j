@@ -75,6 +75,7 @@ Most changes below are **additive**: a script or program that does not use the n
 | 6.2.0 | `weave audit` counts an agent given the result of a `run` step as reading untrusted content, unless the task is pure or returns `false` from `Task.returnsOutsideContent()`; a script can gain LA01 findings | Keep that agent away from private data or a way out, or say in the task that its result is the program's own | [Tasks: the result an agent is given](#tasks-the-result-an-agent-is-given) |
 | 6.2.0 | A condition that is not one test is a load error where it used to be read as a glued name (always false): words left over, arithmetic, an unknown function, an unclosed bracket. A bare word on the right that is also a variable of the workflow fails `weave check` | Write the test the grammar has (`and`, `or`, `not`, `contains`, `in`, `size`), `{name}` for a variable, `"word"` for a word | [Conditions](#conditions-alt-loop-until-rewind-when) |
 | 6.2.0 | A backslash in a string now escapes: `"C:\\dir"` and `"\\d+"` hold one backslash where they held two, and `"C:\"` is an unterminated string | Write `\\` for each backslash you want, and `\\\\` where you meant two | [Strings](#judge-validation-strings-and-cli-options) |
+| 6.2.0 | Under a policy, `weave check` (and so `weave test`, which runs it at load) also reports model-written text handed unchecked to a `run` of a task whose effect is `CHANGES` (when it can see the task's class) or to a `use` of a declared tool that changes things. Such a script failed at run time already; now it fails the check | Put a `check … against …` before the step, or declare the task's effect as it really is | [Policies and evaluators](#policies-and-evaluators-phases-26a-to-26d) |
 | 6.2.0 | `run(question, null)` on `ReActAgent` no longer compiles (ambiguous) | Write `run(question)` or `run(question, (RunHandle) null)` | [Media with agents](#media-with-agents-masking-budgets-and-compaction-phase-31d) |
 | 6.2.0 | An agent or extractor with `pii: mask\|block` that is sent media now fails | Add `media: unscanned` if that is intended | [Media in Loom](#media-in-loom-phase-31e) |
 | 6.2.0 | A `MaskingLLMClient` refuses a request that carries media | Call `allowUnscannedMedia()` | [Media with agents](#media-with-agents-masking-budgets-and-compaction-phase-31d) |
@@ -269,6 +270,8 @@ New and additive. It runs workflows from an application and resumes them from a 
 | `RunRequest`, `RunOutcome` (`Completed`, `Suspended`, `Stopped`), `RunRecord`, `AnswerResult` | Request and result types |
 | `QuestionListener`, `LoomRunFailedException` | Questions to a person; failure |
 | `RunListener` (`LoomHost.Builder.runListener`) | How each run ended, with its values (added in 6.2.0) |
+| `RunSpend`, `RunListener.ended(record, variables, spend)` | What a run spent, for the whole run and for this part (added in 6.2.0; a default method, so existing listeners are unchanged) |
+| `QuestionListener.asked(run, step, prompt, choices, payload)`, `LoomHost.payload(runId, stepId)` | An approval's exact arguments for the approver (added in 6.2.0; a default method) |
 | `Persistence`, `DurabilityGuard` | Where runs are kept |
 
 - `Persistence.file(dir)` uses the folder layout `weave` uses.
@@ -280,6 +283,9 @@ Beside it:
 - `ScriptSource` and `LoomLoader.load(location, source)` read a script and its imports from anywhere (a jar, say).
 - `LootLoader.loadIntoRegistry(Reader, ToolRegistry)` and `LootLoader.reaches(Reader)` do the same for a loot file.
 - `LoomRun.start(executor, label, workflow, inputs, origin, invoker, runner, onDone)` runs on a thread the application provides, for a named person, and reports when it ends.
+
+- `HarnessExecutor.spendThisPart()` (added in 6.2.0): what this executor's own model calls cost. `spend()` is unchanged and is documented as the whole run's spend, earlier parts of a resumed run included.
+- `HumanInterface.Hints` gains a fourth component, `payload` (the exact arguments of an approval; empty otherwise), at the end; the three-argument constructor stays. `HumanInterface.payloadKey(questionKey)` names the journal entry (kind `approval_payload`) the arguments are kept under.
 
 **Unchanged:** `LoomLoader.load(String)`, `LootLoader.loadIntoRegistry(String, ToolRegistry)`, `LootLoader.reaches(Path)` and the other `LoomRun.start` forms.
 
@@ -306,7 +312,7 @@ All additive, except the one behaviour change below.
 - The trace events `sink_blocked` and `tool_refused_by_policy`.
 - In eval4j: `WorkflowTrace.checks`, `ruleViolated` and `checkActions`, with `WorkflowTraceAssert.checksPolicy`, `violated` and `actionTaken`.
 
-**Behaviour change.** A script that declares a policy now refuses model-written text at its exits and fails `weave check` for a path with no check. Scripts that declare no policy are unchanged.
+**Behaviour change.** A script that declares a policy now refuses model-written text at its exits and fails `weave check` for a path with no check. Scripts that declare no policy are unchanged. Since 6.2.0 the check follows the arguments of a `run` of a task that changes things (whose class it can see) and of a `use` of a declared tool that changes things, as well as the `return`.
 
 ### `use` and `approve` on a step (phase 27b)
 

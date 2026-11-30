@@ -69,6 +69,29 @@ class BudgetDurabilityTest {
     }
 
     @Test
+    void aResumedRunsSpendCoversTheWholeRunAndThisPartOnlyItsOwnCalls() {
+        RunJournal journal = RunJournal.inMemory();
+        BudgetScript first = new BudgetScript(script(300), e -> e.setJournal(journal));
+        assertThatThrownBy(first::run).isInstanceOf(BudgetExceeded.class);
+        assertThat(first.executor.spendThisPart().total().tokens()).isEqualTo(300);
+
+        BudgetScript resumed = new BudgetScript(script(1000), e -> e.setJournal(journal)).run();
+        assertThat(resumed.executor.spend().total().tokens()).isEqualTo(600);
+        assertThat(resumed.executor.spendThisPart().total().tokens()).isEqualTo(300);
+        assertThat(resumed.executor.spendThisPart().total().calls()).isEqualTo(2);
+        assertThat(resumed.executor.spendThisPart().byStep()).hasSize(2);
+    }
+
+    @Test
+    void aReplayThatCallsNoModelSpendsNothingInThisPart() {
+        RunJournal journal = RunJournal.inMemory();
+        new BudgetScript(script(1000), e -> e.setJournal(journal)).run();
+        BudgetScript replay = new BudgetScript(script(1000), e -> e.setJournal(journal)).run();
+        assertThat(replay.executor.spendThisPart().total().tokens()).isZero();
+        assertThat(replay.executor.spend().total().tokens()).isEqualTo(600);
+    }
+
+    @Test
     void v7_4_limitsComeFromTheScriptNotTheJournal() {
         RunJournal journal = RunJournal.inMemory();
         assertThatThrownBy(new BudgetScript(script(300), e -> e.setJournal(journal))::run)
