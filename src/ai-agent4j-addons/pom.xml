@@ -171,6 +171,15 @@
 
     <build>
         <plugins>
+            <!-- One JVM per test class. ONNX Runtime keeps one environment per JVM, and DJL's ONNX engine cannot start
+                 after OnnxEmbeddingProvider has created it, so the two integration tests fail or pass by run order. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <reuseForks>false</reuseForks>
+                </configuration>
+            </plugin>
             <!-- A floor, not a target: the ONNX, DJL, pgvector and Pinecone code needs real services and is covered only by the integration tests (52% by the default tests when this was set). Raise it as unit tests land. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
