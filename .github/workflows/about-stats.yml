@@ -38,7 +38,11 @@ jobs:
           git add docs/ABOUT.md
           git commit -m "docs: refresh About stats"
           git push --force origin "$branch"
-          gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
-            --title "docs: refresh About stats" \
-            --body "Automated run of \`scripts/about-stats.sh\`. Only the block between the stats markers in \`docs/ABOUT.md\` changes." \
-            || gh pr edit "$branch" --body "Automated run of \`scripts/about-stats.sh\`."
+          if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$branch" --body "Automated run of \`scripts/about-stats.sh\`."
+          elif ! gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+              --title "docs: refresh About stats" \
+              --body "Automated run of \`scripts/about-stats.sh\`. Only the block between the stats markers in \`docs/ABOUT.md\` changes."; then
+            # The repository setting "Allow GitHub Actions to create and approve pull requests" is off.
+            echo "::warning title=About stats::Pushed branch $branch, but this repository does not let Actions open pull requests. Open it by hand: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${GITHUB_REF_NAME}...${branch}"
+          fi
