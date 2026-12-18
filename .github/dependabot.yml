@@ -1,0 +1,133 @@
+# Dependabot version updates for llm4j.
+#
+# Without this file Dependabot only sends security fixes, and only for packages with a published alert.
+# With it, it also proposes regular upgrades:
+#   - minor and patch bumps come together, in one grouped PR per ecosystem each week;
+#   - major bumps come one PR each, so a breaking upgrade can be looked at (or closed) on its own.
+# Security fixes are not affected by the groups below (they keep their own PRs).
+#
+# Note: PR builds run the default reactor only. The example applications (built with -Pextended) are
+# checked by the weekly scheduled build, so a bump that only touches an example is verified there.
+
+version: 2
+
+updates:
+  # ---------------------------------------------------------------------------
+  # Java (Maven)
+  # ---------------------------------------------------------------------------
+  # The root pom lists every library module, and its "extended" profile lists engram and the example
+  # applications; Dependabot follows profile modules too, so "/" covers all of them. The Loom CTK is a
+  # standalone build (run from its own folder in CI), so it is listed separately.
+  # (src/loom/ai-agent4j-loom/src/main/resources/templates/_java-tests/pom.xml is a code-generation
+  # template, not a build, and is deliberately not listed.)
+  - package-ecosystem: "maven"
+    directories:
+      - "/"
+      - "/src/loom/ctk"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      maven-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # llm4j's own artifacts (the CTK and the examples name the core by version). Their versions move
+      # with the release step, not with Dependabot.
+      - dependency-name: "io.github.srijithunni7182:*"
+
+      # The Spring Boot starter is built against the OLDEST Spring Boot it supports (3.2.3 / Spring 6.1.4)
+      # on purpose; .github/workflows/spring-starter.yml tests that baseline and the newest 3.x. Raising
+      # these would raise the minimum Spring Boot for every user of the starter.
+      - dependency-name: "org.springframework.boot:spring-boot-autoconfigure"
+      - dependency-name: "org.springframework.boot:spring-boot-configuration-processor"
+      - dependency-name: "org.springframework.boot:spring-boot-test"
+      - dependency-name: "org.springframework:spring-jdbc"
+
+      # The example applications use Spring Boot 3.x (starter parent, or the BOM in getviral). Moving to
+      # Spring Boot 4 is a migration, not a version bump, so it is left to be done by hand.
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
+
+  # ---------------------------------------------------------------------------
+  # JavaScript (npm)
+  # ---------------------------------------------------------------------------
+  # The Loom VS Code extension (published to the Marketplace).
+  # src/loom/graph-render has a package.json with no dependencies, so there is nothing to update there.
+  - package-ecosystem: "npm"
+    directory: "/src/loom/vscode-loom"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      vscode-loom-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # @types/vscode must not be newer than "engines.vscode" in package.json, or vsce refuses to package
+      # the extension. Raise both together, by hand, when the minimum VS Code version is raised.
+      - dependency-name: "@types/vscode"
+      # @types/node should follow the Node version the extension runs on, not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # The example applications' front ends.
+  - package-ecosystem: "npm"
+    directories:
+      - "/src/examples/nirmaan-yantra"
+      - "/src/examples/nirmaan-yantra/nirmaan-yantra-ui"
+      - "/src/examples/hexamind-hub/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      examples-npm-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # The Hexamind front end is built with react-scripts 5, which only supports TypeScript 4.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # @types/node should follow the Node version in use, not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # ---------------------------------------------------------------------------
+  # GitHub Actions used by the workflows
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
