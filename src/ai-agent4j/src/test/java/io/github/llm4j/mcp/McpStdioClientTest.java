@@ -84,7 +84,10 @@ class McpStdioClientTest {
 
     @Test
     void aCallThatTakesTooLongTimesOut() throws Exception {
-        McpClient client = client(scrubbed(server()), Duration.ofMillis(400));
+        // The timeout also covers initialize, which waits for the fake server's JVM to start;
+        // on a busy CI runner that alone can pass 400 ms, so allow startup and still time out
+        // long before the 30 s sleep.
+        McpClient client = client(scrubbed(server()), Duration.ofSeconds(3));
 
         assertThatThrownBy(() -> client.callTool("sleep", Map.of("ms", 30_000)))
                 .isInstanceOf(McpTimeoutException.class)
