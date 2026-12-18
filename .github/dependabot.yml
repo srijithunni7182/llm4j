@@ -5,6 +5,8 @@
 #   - minor and patch bumps come together, in one grouped PR per ecosystem each week;
 #   - major bumps come one PR each, so a breaking upgrade can be looked at (or closed) on its own.
 # Security fixes are not affected by the groups below (they keep their own PRs).
+# Dependabot only changes version numbers. When an upgrade (for example Spring Boot 4 in the example
+# applications) needs code changes, its PR fails to build and the code changes are made separately.
 #
 # Note: PR builds run the default reactor only. The example applications (built with -Pextended) are
 # checked by the weekly scheduled build, so a bump that only touches an example is verified there.
@@ -50,11 +52,6 @@ updates:
       - dependency-name: "org.springframework.boot:spring-boot-configuration-processor"
       - dependency-name: "org.springframework.boot:spring-boot-test"
       - dependency-name: "org.springframework:spring-jdbc"
-
-      # The example applications use Spring Boot 3.x (starter parent, or the BOM in getviral). Moving to
-      # Spring Boot 4 is a migration, not a version bump, so it is left to be done by hand.
-      - dependency-name: "org.springframework.boot:*"
-        update-types: ["version-update:semver-major"]
 
   # ---------------------------------------------------------------------------
   # JavaScript (npm)
