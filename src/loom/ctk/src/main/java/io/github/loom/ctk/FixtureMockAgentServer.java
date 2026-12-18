@@ -91,27 +91,29 @@ public class FixtureMockAgentServer implements MockAgentServer {
      * @param fixturePath path to the fixture JSON file
      * @throws IOException if the file cannot be read or parsed
      */
-    @SuppressWarnings("unchecked")
     private void loadFixtureFile(Path fixturePath) throws IOException {
-        String content = Files.readString(fixturePath);
-        
-        // Construct the nested map type: Map<String, Map<String, String>>
-        var innerMapType = objectMapper.getTypeFactory().constructMapType(
-            Map.class,
-            objectMapper.getTypeFactory().constructType(String.class),
-            objectMapper.getTypeFactory().constructType(String.class)
-        );
-        var outerMapType = objectMapper.getTypeFactory().constructMapType(
-            Map.class,
-            objectMapper.getTypeFactory().constructType(String.class),
-            innerMapType
-        );
-        
-        Map<String, Map<String, String>> fixtureData = objectMapper.readValue(content, outerMapType);
-        
-        // Merge fixture data into the main fixtures map
-        fixtureData.forEach((agentName, payloadMap) -> {
-            fixtures.computeIfAbsent(agentName, k -> new HashMap<>()).putAll(payloadMap);
+        com.fasterxml.jackson.databind.JsonNode root = objectMapper.readTree(Files.readString(fixturePath));
+        if (root == null || !root.isObject()) {
+            return;
+        }
+        // An agent fixture maps each payload to the text the agent answers. mocks/ also holds fixtures
+        // for other runners (a2a_call.json gives the states an A2A remote moves through); entries that
+        // are not payload-to-text maps belong to those and are left to them.
+        root.fields().forEachRemaining(agent -> {
+            com.fasterxml.jackson.databind.JsonNode payloads = agent.getValue();
+            if (!payloads.isObject()) {
+                return;
+            }
+            Map<String, String> answers = new HashMap<>();
+            var it = payloads.fields();
+            while (it.hasNext()) {
+                var payload = it.next();
+                if (!payload.getValue().isTextual()) {
+                    return;
+                }
+                answers.put(payload.getKey(), payload.getValue().asText());
+            }
+            fixtures.computeIfAbsent(agent.getKey(), k -> new HashMap<>()).putAll(answers);
         });
     }
     
