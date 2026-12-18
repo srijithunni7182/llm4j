@@ -299,12 +299,7 @@ IDEA: {creatorIdea}
 NICHE: {creatorNiche}
 TONE: {creatorTone}
 CREATOR: @{creatorHandle}
-FEEDBACK: {criticReport}" to Showrunner -> revisionCast expecting {
-                    // Only the flagged specialists are re-cast, so this answer is partial: it is not held
-                    // to the Showrunner's full casting schema.
-                    creative_direction: string,
-                    prompts: {}
-                } retry 1 on_failure {
+FEEDBACK: {criticReport}" to Showrunner -> revisionCast expecting { creative_direction: string, prompts: {} } retry 1 on_failure {
                     note "Recast failed — revising with current prompts."
                 }
                 parallel {
