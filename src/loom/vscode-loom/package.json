@@ -713,7 +713,7 @@
   ],
   "dependencies": {
     "vscode-languageclient": "9.0.1",
-    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver": "11.0.2",
     "vscode-languageserver-textdocument": "1.0.11"
   },
   "devDependencies": {
