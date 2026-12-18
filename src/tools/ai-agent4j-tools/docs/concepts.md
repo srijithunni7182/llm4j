@@ -81,6 +81,13 @@ record. When a run is repeated on the same journal:
   With `idempotency`, a receiver that honours `Idempotency-Key` removes the duplicate, so these tools always retry.
 - reads (`http` GET, `file` read and list, `sql`) are never journaled.
 
+Because a call is found by its arguments, a host that resumes a run must call again with the **same** arguments, or the
+record is not found and the call is made again under a new key. Loom's `use` and `run` steps record their arguments before
+the first try and send exactly those on a resume; an agent's model chooses its own arguments, so a send that must never
+repeat belongs in such a step. Before resuming past an unknown outcome, check whether the call happened, and trust a "not
+found" only after checking the lookup's target (the right ID, not a guessed one) and that the same lookup finds an item
+known to exist.
+
 `create(name, options, baseDir)` uses a journal in memory, which prevents a duplicate within one process. For a durable
 guarantee give `create(name, options, baseDir, context)` an `EffectContext` whose `journal()` is backed by a file or a
 database. `EffectContext` (in `ai-agent4j`) also carries the audit and trace hooks, the current step, the clock and the sleeper

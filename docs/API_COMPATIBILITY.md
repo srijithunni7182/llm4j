@@ -72,6 +72,7 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | What you do | Entry |
 |---|---|---|---|
+| after 6.2.0 | A retried or resumed `run` of a task that changes things, or `use` of a tool that changes things, sends the arguments recorded before its first try, not arguments worked out again | Nothing, unless a workflow relied on a resumed send picking up a new value; to send a new value, rewind to before the step | [A step that changes things records what it sends](#a-step-that-changes-things-records-what-it-sends-after-620) |
 | 6.2.0 | `weave audit` counts an agent given the result of a `run` step as reading untrusted content, unless the task is pure or returns `false` from `Task.returnsOutsideContent()`; a script can gain LA01 findings | Keep that agent away from private data or a way out, or say in the task that its result is the program's own | [Tasks: the result an agent is given](#tasks-the-result-an-agent-is-given) |
 | 6.2.0 | A condition that is not one test is a load error where it used to be read as a glued name (always false): words left over, arithmetic, an unknown function, an unclosed bracket. A bare word on the right that is also a variable of the workflow fails `weave check` | Write the test the grammar has (`and`, `or`, `not`, `contains`, `in`, `size`), `{name}` for a variable, `"word"` for a word | [Conditions](#conditions-alt-loop-until-rewind-when) |
 | 6.2.0 | A backslash in a string now escapes: `"C:\\dir"` and `"\\d+"` hold one backslash where they held two, and `"C:\"` is an unterminated string | Write `\\` for each backslash you want, and `\\\\` where you meant two | [Strings](#judge-validation-strings-and-cli-options) |
@@ -410,6 +411,14 @@ All additive. Nothing existing changes. The default transcript behaviour is unch
 - Every `weave` command gains `-v` / `-vv`.
 - **Behaviour change:** the default log level of `weave run`, `resume`, `tick` and `daemon` is now WARNING.
 - `ProjectClasses.use` gains an overload with an `auto` flag; the old signature is unchanged.
+
+### A step that changes things records what it sends (after 6.2.0)
+
+**Behaviour change on resume; the journal gains an entry kind.**
+
+- A `run` of a task whose effect is `CHANGES`, and a `use` of a tool that changes things, write `<step>#effect-args` (kind `effect_args`: the arguments, and for a task the effect key and the idempotency key) before the first try.
+- **Behaviour change:** a retried or resumed step, and one an operator retries, sends those recorded arguments, not arguments worked out again. Before, arguments that came out different on resume made a new effect record and a new idempotency key, so an unknown outcome did not stop the step and a finished call could be made again. The audit log gains `task_args_replayed` and `use_args_replayed`.
+- A journal written by an earlier version has no such entry. A `run` step then finds its effect record by the step and the task (in the same attempt of the step), so an unknown outcome still stops it and a finished call is reused. Keys and kinds that were there before are unchanged, and an older reader ignores the new key.
 
 ---
 

@@ -21,7 +21,10 @@ import java.util.Map;
  *
  * <p>A task that {@link TaskEffect#CHANGES changes things} follows the same journal protocol as an
  * effect tool: {@code effect_pending} before the call, {@code effect_done} after it, so a process
- * that dies in between is never silently allowed to repeat a payment.
+ * that dies in between is never silently allowed to repeat a payment. Before the first try it also
+ * records the exact arguments and the idempotency key ({@link RecordedSend}), and every later try
+ * of the step sends those, so arguments that come out different on a resume cannot turn the same
+ * call into a new one.
  */
 final class TaskRunner {
 
@@ -93,6 +96,24 @@ final class TaskRunner {
             return;
         }
 
+        TaskEffect effect = task.effect();
+        boolean changes = effect == TaskEffect.CHANGES;
+        // An earlier try of this step got as far as recording what it was about to send: send
+        // exactly that again, under the same key. Working the arguments out again could give
+        // different ones, and different arguments must not look like a different call.
+        RecordedSend sent = changes ? RecordedSend.of(journal, stepId).orElse(null) : null;
+        if (sent != null) {
+            if (!sent.sameArgumentsAs(args)) {
+                Map<String, Object> replayedArgs = data(name, effect, null, 0);
+                replayedArgs.put(
+                        "detail",
+                        "the arguments worked out again differ from the ones recorded before the"
+                                + " earlier try; the recorded ones are used");
+                executor.audit("task_args_replayed", replayedArgs);
+            }
+            args = sent.args();
+        }
+
         if (executor.decisions().asking()) {
             Object known =
                     executor.decisions()
@@ -113,8 +134,6 @@ final class TaskRunner {
             }
         }
 
-        TaskEffect effect = task.effect();
-        boolean changes = effect == TaskEffect.CHANGES;
         // What a task that changes things is handed leaves the workflow with it (R6.4).
         if (changes) executor.guardSink("run " + name, args, argsOrigin);
         if (executor.simulatingTasks() && changes) {
@@ -157,13 +176,7 @@ final class TaskRunner {
                 !changes
                         || policy.idempotent()
                         || policy.onUnknown() == EffectPolicy.OnUnknown.RETRY;
-        String effectKey =
-                executor.identityStep()
-                        + "#effect:"
-                        + name
-                        + ":"
-                        + CanonicalArgs.hash12(name, args)
-                        + "#0";
+        String effectKey = sent != null ? sent.effectKey() : effectKey(journal, name, args);
         String idempotencyKey = "";
 
         if (changes) {
@@ -200,8 +213,13 @@ final class TaskRunner {
                                     + policy.maxPerRun()
                                     + " runs per run, and has used them.";
                 } else {
+                    idempotencyKey =
+                            sent != null
+                                    ? sent.idempotencyKey()
+                                    : idempotencyKey(journal, effectKey);
+                    // the arguments and the key first, so a pending record always has them
+                    new RecordedSend(args, effectKey, idempotencyKey).writeFor(journal, stepId);
                     journal.put(effectKey, new RunJournal.Entry(PENDING, ""));
-                    idempotencyKey = idempotencyKey(journal, effectKey);
                 }
             }
             if (reuse) {
@@ -433,6 +451,34 @@ final class TaskRunner {
             return Double.valueOf(text);
         }
     }
+
+    /**
+     * The key of this step's effect record when no try of it recorded its arguments yet: the step,
+     * the task and a hash of the arguments.
+     *
+     * <p>A journal written before the arguments were recorded may hold a record for this step under
+     * a hash of other arguments (worked out differently by the try that wrote it). In the same
+     * attempt of the step, that record is this call's: it is used, so an unknown outcome still
+     * stops the step and a finished call is not made again. In a later attempt after a rewind,
+     * different arguments are a call of their own, as before.
+     */
+    private String effectKey(RunJournal journal, String name, Map<String, Object> args) {
+        String identity = executor.identityStep();
+        String prefix = identity + "#effect:" + name + ":";
+        String fresh = prefix + CanonicalArgs.hash12(name, args) + FIRST_CALL;
+        if (!identity.equals(executor.currentStep())) return fresh;
+        String pending = null;
+        for (Map.Entry<String, RunJournal.Entry> e : journal.all().entrySet()) {
+            String key = e.getKey();
+            if (!key.startsWith(prefix) || !key.endsWith(FIRST_CALL)) continue;
+            if (DONE.equals(e.getValue().kind())) return key;
+            if (PENDING.equals(e.getValue().kind())) pending = key;
+        }
+        return pending != null ? pending : fresh;
+    }
+
+    /** A task step makes one call, so its effect key always ends with the first ordinal. */
+    private static final String FIRST_CALL = "#0";
 
     private static long callsSoFar(RunJournal journal, String task) {
         String marker = "#effect:" + task + ":";

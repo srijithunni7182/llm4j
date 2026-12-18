@@ -129,7 +129,10 @@ it again does not do it again.
 
 **Mark the crash window.** Write "about to do" before an effect and "done" after. If the process dies in between, a resumed run knows
 the outcome is unknown. For an idempotent effect it repeats with the same key. For one that is not idempotent it stops and asks a
-person to check, then resumes on their word. It never guesses.
+person to check, then resumes on their word. It never guesses. The "about to do" record holds the exact arguments and the key, and a
+retry sends those, not arguments worked out again (a model may word the email differently the second time). A person checking
+whether it happened confirms the lookup first: the right ID, and the same lookup finding an item known to exist, because a lookup in
+the wrong place says "not found" for something that happened.
 
 **Keep state in the harness, not in the conversation.** Plans, decisions, progress and partial results are variables and records the
 harness owns. For a run longer than one context window, keep a progress artifact (what is done, what is next, what was decided and
