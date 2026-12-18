@@ -9,23 +9,30 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import io.github.llm4j.hexamind.config.SecurityConfig;
 import io.github.llm4j.hexamind.model.User;
+import io.github.llm4j.hexamind.service.CustomUserDetailsService;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import io.github.llm4j.hexamind.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import java.util.Optional;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// The app signs users in with a form login (SecurityConfig), so these tests run
+// with that config and a signed-in test user.
 @WebMvcTest(CollaborationController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(username = "test@example.com")
 class CollaborationControllerTest {
 
         @Autowired
@@ -39,6 +46,9 @@ class CollaborationControllerTest {
 
         @MockBean
         private UserService userService;
+
+        @MockBean
+        private CustomUserDetailsService customUserDetailsService;
 
         @MockBean
         private io.github.llm4j.hexamind.repository.SessionRepository sessionRepository;
@@ -56,7 +66,7 @@ class CollaborationControllerTest {
                 String json = "{\"problem\": \"Solve X\"}";
 
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isOk())
@@ -108,7 +118,7 @@ class CollaborationControllerTest {
                 String json = "{\"problem\": \"\"}";
 
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isOk())
@@ -124,7 +134,7 @@ class CollaborationControllerTest {
                 String json = "{\"problem\": null}";
 
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isOk());
@@ -137,7 +147,7 @@ class CollaborationControllerTest {
                 String malformedJson = "{\"problem\": \"Test\" invalid}";
 
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(malformedJson))
                                 .andExpect(status().isBadRequest());
@@ -153,7 +163,7 @@ class CollaborationControllerTest {
                 String json = String.format("{\"problem\": \"%s\"}", longProblem);
 
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isOk())
@@ -169,7 +179,7 @@ class CollaborationControllerTest {
                 String json = "{\"problem\": \"Test with \\\"quotes\\\" and \\n newlines \\t tabs\"}";
 
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isOk());
@@ -182,7 +192,7 @@ class CollaborationControllerTest {
                 String json = "{\"feedback\": \"\"}";
 
                 mockMvc.perform(post("/api/sessions/session-123/feedback")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isAccepted());
@@ -195,7 +205,7 @@ class CollaborationControllerTest {
                 String json = "{\"feedback\": null}";
 
                 mockMvc.perform(post("/api/sessions/session-123/feedback")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(json))
                                 .andExpect(status().isAccepted());
@@ -208,7 +218,7 @@ class CollaborationControllerTest {
                 String malformedJson = "{\"feedback\": invalid}";
 
                 mockMvc.perform(post("/api/sessions/session-123/feedback")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(malformedJson))
                                 .andExpect(status().isBadRequest());
@@ -222,7 +232,7 @@ class CollaborationControllerTest {
                 when(orchestrator.getSession(specialId)).thenReturn(null);
 
                 mockMvc.perform(get("/api/sessions/" + specialId)
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com"))))
+                                .with(user("test@example.com")))
                                 .andExpect(status().isNotFound());
         }
 
@@ -234,7 +244,7 @@ class CollaborationControllerTest {
                 when(orchestrator.getSession("session-completed")).thenReturn(session);
 
                 mockMvc.perform(get("/api/sessions/session-completed")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com"))))
+                                .with(user("test@example.com")))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.sessionId").value("session-completed"))
                                 .andExpect(jsonPath("$.status").value("COMPLETED"))
@@ -249,7 +259,7 @@ class CollaborationControllerTest {
                 when(orchestrator.getSession("session-failed")).thenReturn(session);
 
                 mockMvc.perform(get("/api/sessions/session-failed")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com"))))
+                                .with(user("test@example.com")))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.status").value("FAILED"));
         }
@@ -281,7 +291,7 @@ class CollaborationControllerTest {
         @Test
         void testEmptyRequestBody() throws Exception {
                 mockMvc.perform(post("/api/problems")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com")))
+                                .with(user("test@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"))
                                 .andExpect(status().isOk());
@@ -304,7 +314,7 @@ class CollaborationControllerTest {
                 when(sharedKnowledgeService.getKnowledgeStats(sessionId)).thenReturn(kStats);
 
                 mockMvc.perform(get("/api/sessions/" + sessionId + "/stats")
-                                .with(oauth2Login().attributes(attrs -> attrs.put("email", "test@example.com"))))
+                                .with(user("test@example.com")))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.knowledgeNodes").value(10))
                                 .andExpect(jsonPath("$.memoryVectors").value(5))

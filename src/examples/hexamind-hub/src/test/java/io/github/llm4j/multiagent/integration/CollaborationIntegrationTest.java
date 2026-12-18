@@ -36,7 +36,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "GOOGLE_API_KEY=test-api-key",
                 "GOOGLE_SEARCH_CX=test-search-cx",
                 "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1",
-                "spring.jpa.hibernate.ddl-auto=create-drop"
+                "spring.jpa.hibernate.ddl-auto=create-drop",
+                // No UI pauses between thoughts, so a full debate finishes inside the wait below.
+                "hexamind.burst-delay-ms=0"
 })
 class CollaborationIntegrationTest {
 
