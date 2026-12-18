@@ -34,6 +34,14 @@ class PGVectorStoreIntegrationTest {
                 .withUsername("engram")
                 .withPassword("engram_secret");
         postgres.start();
+        // PGVectorStore expects the extension to exist already (see its class comment)
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection(
+                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                java.sql.Statement st = c.createStatement()) {
+            st.execute("CREATE EXTENSION IF NOT EXISTS vector");
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("Could not create the pgvector extension", e);
+        }
         store = new PGVectorStore(
                 postgres.getJdbcUrl(),
                 postgres.getUsername(),

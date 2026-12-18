@@ -4,7 +4,7 @@ import io.github.llm4j.businessdrive.channels.Channel;
 import io.github.llm4j.businessdrive.channels.Connectors;
 import io.github.llm4j.businessdrive.channels.Mailer;
 import io.github.llm4j.businessdrive.net.Web;
-import io.github.llm4j.businessdrive.secret.NoSecrets;
+import io.github.llm4j.secret.InMemorySecretStore;
 import io.github.llm4j.businessdrive.sources.SourceReader;
 import io.github.llm4j.businessdrive.workspace.Workspace;
 import java.util.ArrayList;
@@ -30,7 +30,7 @@ public final class RecordingConnectors implements Connectors {
 
     /** Reads sources through {@code web}. */
     public RecordingConnectors(Web web) {
-        this.sources = new SourceReader(kind -> web, new NoSecrets());
+        this.sources = new SourceReader(kind -> web, new InMemorySecretStore());
     }
 
     /** Makes every publish and send on {@code channel} ({@code email} for the mailer) throw what {@code failure} gives. */

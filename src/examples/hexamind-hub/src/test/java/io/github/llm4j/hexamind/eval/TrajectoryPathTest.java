@@ -42,7 +42,7 @@ class TrajectoryPathTest {
             assertThat(delegations(d, a)).as(a).isEqualTo(5);
         }
         assertThat(delegations(d, "Moderator")).isEqualTo(1);
-        assertThat(delegations(d, "Coordinator")).isEqualTo(1);
+        assertThat(delegations(d, "Coordinator")).isEqualTo(2); // the synthesis and the handoff
         // 6 agents x 5 rounds + moderator + coordinator + the handoff back to the coordinator
         assertThat(model.calls()).isEqualTo(33);
     }
