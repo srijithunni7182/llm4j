@@ -43,13 +43,21 @@ final class Recorder implements TraceListener {
     /** Records what an agent was told on one call (everything from the user side). */
     void told(String agent, String text) {
         if (text == null || text.isEmpty()) return;
-        told.computeIfAbsent(agent, k -> new StringBuilder()).append(text).append('\n');
+        // the branches of a parallel block call the same agent at once, and a StringBuilder is
+        // not safe to append to from two threads, so each append holds the builder's lock
+        StringBuilder b = told.computeIfAbsent(agent, k -> new StringBuilder());
+        synchronized (b) {
+            b.append(text).append('\n');
+        }
     }
 
     /** Everything an agent was told over the run, in order. */
     String toldTo(String agent) {
         StringBuilder b = told.get(agent);
-        return b == null ? "" : b.toString();
+        if (b == null) return "";
+        synchronized (b) {
+            return b.toString();
+        }
     }
 
     int calls(String name) {
