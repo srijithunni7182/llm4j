@@ -50,7 +50,7 @@ Task policy = Task.pure("RefundPolicy", ctx -> {
 | `args()`, `arg(name)`, `arg(name, Type)`, `requireArg(name[, Type])` | the explicit inputs. `requireArg` throws `TaskNotPerformed` when one is missing or unusable |
 | `variables()`, `variable(path[, Type])` | a read-only copy of the workflow's variables |
 | `stepId()` | where in the run this is, such as `Main/s2` |
-| `idempotencyKey()` | stable when the step is retried or the run is resumed; unique per run. Pass it to a payments or ticketing API |
+| `idempotencyKey()` | stable when the step is retried or the run is resumed; unique per run. Pass it to a payments or ticketing API. Loom records it with the step's arguments before the first try, and a retry or resume gets both back unchanged |
 
 Every collection in a context is an **immutable deep copy**. A task cannot change workflow state behind the runtime's back; it returns a result and the runtime binds it.
 That is what makes a run replayable.

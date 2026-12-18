@@ -15,7 +15,9 @@ import java.util.Map;
  * agent would be given, so the same reach checks, secrets and effect protocol apply; this class adds
  * only what a written step needs: the arguments resolved like a {@code run}'s, an optional question
  * to a person, a journaled result so a resumed run does not call twice, and retry, backoff and
- * timeout.
+ * timeout. For a tool that changes things it records the arguments before the call ({@link
+ * RecordedSend}) and a resumed step sends exactly those, so the tool's effect journal, which finds
+ * a call by its arguments, finds the same record.
  */
 final class UseRunner {
 
@@ -50,6 +52,14 @@ final class UseRunner {
             return;
         }
         Map<String, Object> args = origin.value();
+        boolean changes = executor.toolEffect(name) == TaskEffect.CHANGES;
+        // An earlier try of this step recorded what it was about to send: send exactly that, so
+        // the tool's effect journal finds the same record and hands the receiver the same key.
+        RecordedSend sent = changes ? RecordedSend.of(journal, stepId).orElse(null) : null;
+        if (sent != null) {
+            if (!sent.sameArgumentsAs(args)) argumentsReplayed(name, stepId);
+            args = sent.args();
+        }
         String mismatch = parameterProblem(tool, name, args);
         if (mismatch != null) {
             fail(stmt, stepId, mismatch, null, 0);
@@ -57,8 +67,7 @@ final class UseRunner {
         }
 
         // What a tool that changes things is handed leaves the workflow with it (phase 26, R6.3).
-        if (executor.toolEffect(name) == TaskEffect.CHANGES)
-            executor.guardSink("use " + name, args, origin);
+        if (changes) executor.guardSink("use " + name, args, origin);
 
         if (stmt.isApprove()
                 && !executor.approvals().approveStep("Tool", name, args, stmt.getApproveHeading())) {
@@ -71,6 +80,8 @@ final class UseRunner {
             return;
         }
 
+        if (changes && sent == null) RecordedSend.argumentsOnly(args).writeFor(journal, stepId);
+        Map<String, Object> callArgs = args;
         long timeout = stmt.getTimeoutMillis();
         int maxAttempts = stmt.getRetryCount() + 1;
         Throwable last = null;
@@ -86,8 +97,8 @@ final class UseRunner {
                 String result =
                         timeout > 0
                                 ? executor.callWithTimeout(
-                                        () -> call(tool, args, stepId), timeout, "use " + name)
-                                : call(tool, args, stepId);
+                                        () -> call(tool, callArgs, stepId), timeout, "use " + name)
+                                : call(tool, callArgs, stepId);
                 done(stmt, stepId, result, tried, started, origin.tag());
                 return;
             } catch (io.github.llm4j.agent.AgentInterrupt pause) {
@@ -148,6 +159,17 @@ final class UseRunner {
                         throw new IllegalStateException(e.getMessage(), e);
                     }
                 });
+    }
+
+    private void argumentsReplayed(String name, String stepId) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("tool", name);
+        data.put("step", stepId);
+        data.put(
+                "detail",
+                "the arguments worked out again differ from the ones recorded before the earlier"
+                        + " try; the recorded ones are used");
+        executor.audit("use_args_replayed", data);
     }
 
     /** Resolved like a {@code run}'s: a variable keeps its type, a text has its {@code {…}} filled. */

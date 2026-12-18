@@ -582,7 +582,13 @@ again after, in the run journal:
 - If the process died *between* acting and recording (the outcome is unknown), the call is not repeated by default
   (`on_unknown: skip`): a missed notification shows up, a second one to the whole team can't be taken back.
   `on_unknown: retry` repeats it. `webhook` and `http` with `idempotency: true` send an `Idempotency-Key` header, the
-  same one on every attempt, so a receiver that supports it removes the duplicate; they always retry.
+  same one on every attempt, so a receiver that supports it removes the duplicate; they always retry. Before you resume
+  past an unknown outcome, check whether the call happened, and before you trust a "not found", make sure the lookup could
+  have found it: the right target (not a guessed ID), and the same lookup finding an item you know exists.
+- A call is found again by its arguments. A `use` step records its arguments before the call and sends exactly those when
+  it is resumed, so it finds its record. An agent chooses its tool's arguments itself, so a resumed agent step whose model
+  writes the message differently makes a different call. For a send that must not go twice, let the agent write the
+  message and send it from a `use` or `run` step after the agent: those steps send what they recorded.
 - Reads (`http` GET, `file` read and list, `sql`) are never journaled.
 - With the in-memory journal a duplicate is only prevented within one process. For a durable run use `--journal`.
 
@@ -1992,7 +1998,7 @@ workflow Announce(draft) {
 }
 ```
 
-- `use Tool(name = value, …) -> var` runs a declared tool, a built-in, an OpenAPI or MCP tool, or a tool your host registers, with named arguments resolved like a `run`'s (a variable keeps its type; a quoted text has its `{…}` filled). It is the same tool object an agent would be given, so the same reach checks, secrets and effect protocol apply, and a resumed run does not call it twice. `-> var` is optional and binds the result (the parsed object for a tool that returns JSON). `retry`, `backoff`, `timeout` and `on_failure` work as on `run`; `weave check` refuses `retry` on a tool that changes things and is not marked safe to repeat. An unknown or missing argument fails the step and names the parameters the tool takes. `use` is a statement only where a tool name and `(` follow, so `use partial` and `use:` are unchanged.
+- `use Tool(name = value, …) -> var` runs a declared tool, a built-in, an OpenAPI or MCP tool, or a tool your host registers, with named arguments resolved like a `run`'s (a variable keeps its type; a quoted text has its `{…}` filled). It is the same tool object an agent would be given, so the same reach checks, secrets and effect protocol apply, and a resumed run does not call it twice: for a tool that changes things, the step records its arguments before the call and a resumed step sends exactly those, so the tool's effect journal finds the same record even when the arguments, worked out again, differ. `-> var` is optional and binds the result (the parsed object for a tool that returns JSON). `retry`, `backoff`, `timeout` and `on_failure` work as on `run`; `weave check` refuses `retry` on a tool that changes things and is not marked safe to repeat. An unknown or missing argument fails the step and names the parameters the tool takes. `use` is a statement only where a tool name and `(` follow, so `use partial` and `use:` are unchanged.
 - **`approve`** (also on `run`) asks a person once before the step runs, through the same channel as an agent's `approve:`. The question's text shows the arguments with personal data masked, as the audit log and the trace do; the exact arguments go to the host beside it (`Hints.payload()`, a question listener's `payload`, and `LoomHost.payload(runId, stepId)`, which reads them back from the run's journal after a restart), so an approver can see exactly what they approve. `approve "Post this?"` sets the question's heading. A yes runs the step. A no is a decision, not a failure: `on_declined { … }` runs, the step binds nothing, and the run goes on after the block; without `on_declined` a no fails the step and `on_failure` runs. Anything but a clear yes is a no. The answer is journaled: a resumed run never asks again, and never runs a step whose answer was no. On `run`, `approve` works for any task and asks once even if the task also asks in Java.
 - Prefer this to `approve:` on an agent when the agent only decides *what* to send: let it propose, approve once at the edge, and send with code. Keep `approve:` for an assistant that asks "may I run this?" as it works.
 - Under a declared policy, a `use` of a tool whose effect is `changes` is an exit: its text arguments must have been checked.
@@ -2158,6 +2164,15 @@ Do not build a client of your own inside a task: it would bypass the budgets, th
   use). If the process dies in between, a resumed run does **not** repeat a payment: for a non-idempotent task the step fails with *"outcome is unknown ...
   check whether it happened, then resume the step with a retry"*; for an idempotent task it runs again with the **same** `idempotencyKey`, so the provider
   recognises the repeat. Once you have checked, an operator `retry` journal entry for the step makes it run.
+- **The record holds what was about to be sent.** Before the first try, the step writes the exact arguments and the idempotency key to the journal
+  (`<step>#effect-args`, kind `effect_args`), under the step's own id. Every later try of the step (a `retry`, a resume, an operator `retry`) sends
+  those arguments under that key, even when the arguments, worked out again, come out different: a value read at run time, or a text a model wrote.
+  A different version of the same email is not a different email, and some receivers match a repeat only when the body is byte for byte the same.
+  The audit log notes `task_args_replayed` when the recorded arguments were used in place of different ones. A journal written by an earlier version
+  of Loom has no such record; the step then finds its effect record by the step alone, so an unknown outcome still stops it.
+- **Checking whether it happened.** Before you trust a "not found", make sure the lookup could have found it. Check that you are looking under the right
+  target (the right account, message, order or article ID, not a guessed one), and that the same lookup finds an item you know exists. A lookup that
+  points at the wrong place says "not found" for something that happened, and a retry on that answer sends the duplicate the stop was there to prevent.
 - **Simulated runs** (a `weave fork ... --effects simulate` copy of a run, or `setSimulate(true)` from Java) run `NONE` and `READS` tasks and *describe* `CHANGES` tasks: the variable becomes `{outcome: "simulated"}` and nothing is recorded as done, so you can try a changed policy against a copy of the past without paying anyone.
 - **`rewind`.** A `CHANGES` task between a `checkpoint` and a `rewind` needs a `side effects:` clause, like a tool that changes things; `side effects: repeat`
   is refused for a task that is not idempotent.
