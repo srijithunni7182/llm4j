@@ -77,8 +77,10 @@ public class RoutingIntegrationTest {
         // Verify broadcast combined results
         String analysisResults = (String) ctx.getVariable("analysis_results");
         assertNotNull(analysisResults);
+        // Only {name} is replaced by a variable's value since 14 Nov, so the bare word "data" in
+        // the script's payload stays as written and both workers get it.
         assertTrue(
-                analysisResults.contains("Analyze this: hello"),
+                analysisResults.contains("Analyze this: data"),
                 "Should contain mocked broadcast result: " + analysisResults);
 
         // Verify Alt (if branch was taken)

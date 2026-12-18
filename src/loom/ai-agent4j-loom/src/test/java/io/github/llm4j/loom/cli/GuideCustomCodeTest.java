@@ -145,7 +145,7 @@ class GuideCustomCodeTest {
         // and exactly as the guide says to run it: weave's own jar with the compiled classes beside
         // it, through the real command line
         String cp = System.getProperty("java.class.path") + java.io.File.pathSeparator + classes;
-        Process p =
+        ProcessBuilder pb =
                 new ProcessBuilder(
                                 "java",
                                 "-cp",
@@ -156,8 +156,10 @@ class GuideCustomCodeTest {
                                 "--loot",
                                 loot.toString(),
                                 "--no-env")
-                        .redirectErrorStream(true)
-                        .start();
+                        .redirectErrorStream(true);
+        // weave prints the loader's info lines only when asked (-v or WEAVE_LOG=info)
+        pb.environment().put("WEAVE_LOG", "info");
+        Process p = pb.start();
         String out = new String(p.getInputStream().readAllBytes());
         p.waitFor();
         assertThat(out)

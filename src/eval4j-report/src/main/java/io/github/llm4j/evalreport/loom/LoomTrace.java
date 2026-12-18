@@ -201,17 +201,18 @@ public final class LoomTrace {
         for (WorkflowTrace.Event e : events) {
             String node = null;
             String actor = actorOf(e);
+            boolean handoff = isHandoff(e);
             if (actor != null) {
                 int from = last.getOrDefault(actor, -1);
                 int idx = -1;
                 for (int i = from + 1; i < slots.size() && idx < 0; i++) {
-                    if (belongs(slots.get(i), actor)) {
+                    if (belongs(slots.get(i), actor, handoff)) {
                         idx = i;
                     }
                 }
                 boolean wrapped = false;
                 for (int i = 0; i <= from && idx < 0; i++) {
-                    if (belongs(slots.get(i), actor)) {
+                    if (belongs(slots.get(i), actor, handoff)) {
                         idx = i;
                         wrapped = true;
                     }
@@ -281,7 +282,19 @@ public final class LoomTrace {
 
     private static final String TASK_PREFIX = "task:";
 
-    private static boolean belongs(WorkflowGraph.Slot slot, String actor) {
+    /**
+     * A handoff's delegation is traced with {@code variable: handoff}. It belongs only to a {@code
+     * handoff} node, so a handoff to an agent that an earlier step also delegates to is not placed
+     * on that step.
+     */
+    private static boolean isHandoff(WorkflowTrace.Event e) {
+        return e.data() != null && "handoff".equals(e.data().get("variable"));
+    }
+
+    private static boolean belongs(WorkflowGraph.Slot slot, String actor, boolean handoff) {
+        if (handoff && !"handoff".equals(slot.node().kind())) {
+            return false;
+        }
         if (actor.startsWith(TASK_PREFIX)) {
             return actor.substring(TASK_PREFIX.length()).equals(slot.task());
         }

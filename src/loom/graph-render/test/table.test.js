@@ -19,7 +19,7 @@ const TABLE = [
   ['n7', 'human_prompt', 'ask a person', 'Approve?', ['→ approval'], 'rect'],
   ['n8', 'alt', 'approval==yes?', null, [], 'hex'],
   ['n9', 'note', 'note', 'Approved', [], 'rect'],
-  ['n10', 'observe', 'observe Rejected', 'approval', [], 'rect'],
+  ['n10', 'observe', 'observe Rejected', '{approval}', [], 'rect'],
   ['n11', 'loop', 'loop until done==yes', null, ['max 3', 'budget 2k tok'], 'round'],
   ['n12', 'delegate', 'delegate Copywriter', 'Copywriter · gpt-4', ['→ draft'], 'rect'],
   ['n13', 'foreach', 'for each doc in docs', null, [], 'round'],

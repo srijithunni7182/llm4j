@@ -40,6 +40,9 @@ class CollaborationControllerTest {
         @MockBean
         private UserService userService;
 
+        @MockBean
+        private io.github.llm4j.hexamind.repository.SessionRepository sessionRepository;
+
         @BeforeEach
         void setUp() {
                 User mockUser = User.builder().email("test@example.com").build();

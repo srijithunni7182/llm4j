@@ -434,7 +434,7 @@ In a Maven project the same classes go in `src/main/java` and the services file 
 - **A tool that acts on the world** (sends, writes, pays) overrides `requiresApproval(args)` to ask a person, and is listed in the agent's `approve: [Name]` in the script. If it must always happen, it is not a tool: make it a task.
 - **A task that changes things** says so (`Task.changes(...)` with an `EffectPolicy`, or the default `CHANGES`) and uses `ctx.idempotencyKey()` with the receiver, so a resumed run does not do it twice.
 - **What Loom checks is the connection.** `weave check ... --loot ...` with the classes on the class path names a tool or task that cannot be found.
-- **What Loom does not check is your code.** Tests for tasks, tools, an application's screen, or any other code a developer or an agent writes are still written (by the agent, as part of writing the code) with the project's own test framework and run by the project's own build (Maven, npm, and so on). `weave` does not run, provide a harness for, or check them.
+- **What Loom does not check is your code.** Tests for tasks, tools, an application's screen, or any other code a developer or an agent writes are still written (by the agent, as part of writing the code) with the project's own test framework and run by the project's own build (Maven, npm, and so on); `weave` does not run, provide a harness for, or check them.
 - **Write them:** given this input, this output, including the refusal.
 - **Name result variables so they cannot be ordinary words in your text** (`slug_result`, not `slug`): a variable name is replaced everywhere in a string.
 

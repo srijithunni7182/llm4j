@@ -90,8 +90,11 @@ public final class LoomDebateRunner {
         return new Debate(trace.finish(null), vars, out == null ? null : String.valueOf(out), stopped);
     }
 
-    /** Node ids of the script's main paths (see {@code TrajectoryPathTest}). */
-    public static final List<String> FULL = List.of("start", "n2", "n4", "n5", "n8", "n9", "n10", "n11", "n12", "end");
+    /**
+     * Node ids of the script's main paths (see {@code TrajectoryPathTest}). Both end at n14, the
+     * handoff to the Coordinator, which is a model call of its own.
+     */
+    public static final List<String> FULL = List.of("start", "n2", "n4", "n5", "n8", "n9", "n10", "n11", "n12", "n14", "end");
 
-    public static final List<String> DEBUNK = List.of("start", "n2", "n4", "n5", "n7", "end");
+    public static final List<String> DEBUNK = List.of("start", "n2", "n4", "n5", "n7", "n14", "end");
 }

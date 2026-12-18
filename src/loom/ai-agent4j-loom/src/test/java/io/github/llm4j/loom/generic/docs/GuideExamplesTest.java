@@ -28,12 +28,23 @@ import org.junit.jupiter.api.io.TempDir;
 class GuideExamplesTest {
 
     static final Path GUIDE = Path.of("LOOM_GUIDE.md");
+    static final Path PETSTORE =
+            Path.of(
+                    "../../tools/extras/ai-agent4j-tools-openapi/src/test/resources/fixtures/petstore3/openapi.json");
 
     @TempDir Path dir;
 
     @BeforeEach
     void directories() throws Exception {
         Files.createDirectories(dir.resolve("work")); // the shell example's cwd
+        // The openapi example's description, which the loader reads at load time. The fixture names
+        // its server as a bare path, so give it a full address, as a downloaded description would.
+        Files.writeString(
+                Files.createDirectories(dir.resolve("specs")).resolve("petstore.json"),
+                Files.readString(PETSTORE)
+                        .replace(
+                                "\"url\":\"/api/v3\"",
+                                "\"url\":\"https://petstore.example.com/api/v3\""));
     }
 
     /**

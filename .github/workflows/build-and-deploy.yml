@@ -93,6 +93,16 @@ jobs:
         distribution: 'temurin'
         cache: 'maven'
 
+    # The ONNX and DJL integration tests read their models from src/test/resources/models in the addons module.
+    - name: Download the embedding models the integration tests use
+      run: bash ../ai-agent4j/scripts/setup_test_models.sh
+      working-directory: src/ai-agent4j-addons
+
+    # Ubuntu 24.04 runners block unprivileged user namespaces through AppArmor, so Chrome's own sandbox
+    # aborts at start (exit 134). Allow them for this job, so the browser tests run with the sandbox on.
+    - name: Let Chrome start its sandbox
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
     - name: Run the extended profile
       run: mvn -B -fae -Pextended verify
 
@@ -119,8 +129,17 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
         cache: 'maven'
+    # The NVD refuses anonymous downloads of its database, so the scan needs the NVD_API_KEY secret.
+    # Without it the job says so in a warning instead of failing the build. Free key: https://nvd.nist.gov/developers/request-an-api-key
     - name: Scan the published libraries
-      run: mvn -B org.owasp:dependency-check-maven:check -DnvdApiKey=${{ secrets.NVD_API_KEY }}
+      env:
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      run: |
+        if [ -z "$NVD_API_KEY" ]; then
+          echo "::warning title=OWASP scan skipped::The NVD_API_KEY secret is not set, and the NVD refuses downloads without a key. Add the secret to run the scan."
+          exit 0
+        fi
+        mvn -B org.owasp:dependency-check-maven:check -DnvdApiKey="$NVD_API_KEY"
 
   deploy:
     name: Deploy to Maven Central

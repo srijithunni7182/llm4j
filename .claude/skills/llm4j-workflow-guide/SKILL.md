@@ -91,8 +91,10 @@ you reach that situation, and do not guess at what it adds.
   never put a key in `.env.example` or a script.** Vault-held keys need a small Java host: read the rule.
 - **8. Treat failing checks as findings.** Fix the prompt or tool; never weaken a check to get green. **9. Check names against the tools:**
   `weave <command> --help` and `weave guide loom`, not memory.
-- **10. If something is missing, write it.** A capability an agent may call is a tool; an activity that must happen every time is a **task** run with
-  `run`, never an agent. Tests for your own Java are written with it, with the project's own framework. Read the rule before writing either.
+- **10. If something is missing, write it.** A capability an agent may call is a tool (a `Tool` class mapped in a `.loot` file); a mandatory
+  activity, one that must happen every time, is a **task** (listed in `META-INF/services/io.github.llm4j.agent.task.Task`) run with `run`, never an
+  agent and never a tool. Write unit tests for every tool, task, host and screen you write, with the project's own framework. Read the rule before
+  writing either.
 - **11. Keep each `.loom` file readable:** split before about 150 lines (`agents/`, `flows/`, `call`). **12. Show what you built:** `weave explain`, read
   back, before building on it; `weave next` in an existing project; `weave guide recipes` for tested changes.
 - **13. Built-in tools (`webhook`, `email`, `http`, `file`, `shell`, `sql`, `workspace`, `sandbox`) mean deployment work now,** not at the end: a README "Deploying" section, a

@@ -3810,10 +3810,12 @@ public class HarnessExecutor implements LoomEngine {
         } else if (stmt instanceof GuardrailStmt guard) {
             log.info("Executing guardrail: " + guard.getType());
             if ("PII".equalsIgnoreCase(guard.getType())) {
-                // Pre-execution scan (e.g. check variables in context)
+                // Pre-execution scan of the workflow's values. Names starting with _ are the
+                // runtime's (such as _runId, whose digits read as a phone number), so skip them.
                 boolean violation = false;
-                for (Object valObj : context.getAll().values()) {
-                    String val = String.valueOf(valObj);
+                for (Map.Entry<String, Object> entry : context.getAll().entrySet()) {
+                    if (entry.getKey().startsWith("_")) continue;
+                    String val = String.valueOf(entry.getValue());
                     if (piiDetector.detect(val).containsPII()) {
                         violation = true;
                         break;
