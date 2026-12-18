@@ -320,4 +320,24 @@ class CollaborationControllerTest {
                                 .andExpect(jsonPath("$.memoryVectors").value(5))
                                 .andExpect(jsonPath("$.cognitiveSteps").value(42));
         }
+
+        @Test
+        void testGlobalKnowledgeShowsPlaceholdersOnAFreshDatabase() throws Exception {
+                when(sharedKnowledgeService.getGlobalConcepts()).thenReturn(java.util.List.of());
+
+                mockMvc.perform(get("/api/knowledge/global"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.nodes.length()").value(4))
+                                .andExpect(jsonPath("$.nodes[0].label").value("Waiting for data..."));
+        }
+
+        @Test
+        void testGlobalKnowledgeListsStoredConcepts() throws Exception {
+                when(sharedKnowledgeService.getGlobalConcepts()).thenReturn(java.util.List.of("cache", "latency"));
+
+                mockMvc.perform(get("/api/knowledge/global"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.nodes.length()").value(2))
+                                .andExpect(jsonPath("$.nodes[1].id").value("latency"));
+        }
 }
