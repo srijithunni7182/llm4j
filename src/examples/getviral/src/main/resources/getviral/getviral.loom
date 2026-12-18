@@ -299,7 +299,7 @@ IDEA: {creatorIdea}
 NICHE: {creatorNiche}
 TONE: {creatorTone}
 CREATOR: @{creatorHandle}
-FEEDBACK: {criticReport}" to Showrunner -> revisionCast retry 1 on_failure {
+FEEDBACK: {criticReport}" to Showrunner -> revisionCast expecting { creative_direction: string, prompts: {} } retry 1 on_failure {
                     note "Recast failed — revising with current prompts."
                 }
                 parallel {

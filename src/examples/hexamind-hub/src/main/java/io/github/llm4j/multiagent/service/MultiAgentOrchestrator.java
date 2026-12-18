@@ -30,6 +30,9 @@ public class MultiAgentOrchestrator {
     private final io.github.llm4j.hexamind.service.SessionService sessionService;
     private final PromptRegistry promptRegistry;
 
+    /** Pause between streamed thought chunks, for the UI's "burst" effect. Tests set it to 0. */
+    private long burstDelayMs = 500;
+
     public MultiAgentOrchestrator(List<AgentParticipant> agents,
             SimpMessagingTemplate messagingTemplate,
             io.github.llm4j.LLMClient llmClient,
@@ -207,7 +210,7 @@ public class MultiAgentOrchestrator {
 
             broadcastBurstThoughts(sessionId, agent, refinement, AgentThought.ThoughtType.REFINEMENT, 0.9);
 
-            sleep(1000);
+            sleep(2 * burstDelayMs);
         }
     }
 
@@ -564,6 +567,11 @@ public class MultiAgentOrchestrator {
         messagingTemplate.convertAndSend("/topic/session/" + sessionId + "/consensus", consensus);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${hexamind.burst-delay-ms:500}")
+    void setBurstDelayMs(long burstDelayMs) {
+        this.burstDelayMs = burstDelayMs;
+    }
+
     private void sleep(long millis) {
         try {
             Thread.sleep(millis);
@@ -633,10 +641,10 @@ public class MultiAgentOrchestrator {
             broadcastThought(sessionId, thought);
 
             // Delay for "burst" effect
-            sleep(500);
+            sleep(burstDelayMs);
         }
 
         // Longer pause after finishing turn
-        sleep(1000);
+        sleep(2 * burstDelayMs);
     }
 }
