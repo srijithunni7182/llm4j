@@ -139,6 +139,44 @@ class BatchDocsExamplesTest {
     }
 
     @Test
+    void declareAProvidersBatchApi() {
+        io.github.llm4j.config.LLMConfig config =
+                io.github.llm4j.config.LLMConfig.builder().apiKey("test-key").build();
+        // --- sample: providers
+        LLMClient openai = new io.github.llm4j.DefaultLLMClient(
+                io.github.llm4j.provider.openai.OpenAiCompatibleProvider.of(
+                        io.github.llm4j.provider.openai.Dialect.OPENAI.withBatch(BatchLimits.OPENAI), config));
+        LLMClient claude = new io.github.llm4j.DefaultLLMClient(
+                new io.github.llm4j.provider.anthropic.AnthropicProvider(config).withBatch(BatchLimits.ANTHROPIC));
+        LLMClient gemini = new io.github.llm4j.DefaultLLMClient(
+                new io.github.llm4j.provider.google.GoogleProvider(config).withBatch(BatchLimits.GEMINI));
+        // --- end sample
+        assertThat(openai.batchProvider()).isPresent();
+        assertThat(claude.batchProvider()).isPresent();
+        assertThat(gemini.batchProvider()).isPresent();
+    }
+
+    @Test
+    void telemetryAndAudit() throws Exception {
+        Path dir = Files.createTempDirectory("batch-audit");
+        io.github.llm4j.telemetry.StatsAccumulator stats = new io.github.llm4j.telemetry.StatsAccumulator();
+        // --- sample: telemetry
+        Batches audited = Batches.builder(client)
+                .listener(new BatchListener() {
+                    @Override
+                    public void call(io.github.llm4j.telemetry.ModelCallEvent event) {
+                        stats.onModelCall(event); // counted as batched, never as latency
+                    }
+                })
+                .auditLogger(new io.github.llm4j.audit.FileAuditLogger(dir.resolve("audit.log")))
+                .build();
+        // --- end sample
+        audited.run(items());
+        assertThat(stats.snapshot().models().values()).allMatch(m -> m.batched() == 2);
+        assertThat(Files.readString(dir.resolve("audit.log"))).contains("BATCH_SUBMITTED", "BATCH_ENDED");
+    }
+
+    @Test
     void thePageShowsEverySampleVerbatim() throws Exception {
         String source = Files.readString(Path.of("src/test/java/io/github/llm4j/batch/BatchDocsExamplesTest.java"));
         String page = Files.readString(Path.of("wiki/Batch-Requests.md"));
@@ -148,6 +186,6 @@ class BatchDocsExamplesTest {
             n++;
             assertThat(page).as("the page shows the '" + m.group(1) + "' sample").contains(m.group(2).stripIndent().strip());
         }
-        assertThat(n).isEqualTo(9);
+        assertThat(n).isEqualTo(11);
     }
 }

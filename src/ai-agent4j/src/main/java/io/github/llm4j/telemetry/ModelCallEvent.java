@@ -1,9 +1,11 @@
 package io.github.llm4j.telemetry;
 
+import io.github.llm4j.batch.BatchMode;
 import io.github.llm4j.model.LLMResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * One call to a model, as the agent saw it. Numbers and names only: never the prompt or the answer.
@@ -29,6 +31,10 @@ import java.util.List;
  * @param searches web searches the provider ran for the call, or null when none were asked for or
  *     the count is unknown
  * @param citations sources the answer cited (a count; never the addresses or the text)
+ * @param batch how the call was batched, or null for an ordinary call. For a batched item {@code
+ *     startedAt} is when the batch was submitted and {@code durationMillis} the time until the
+ *     result was read, which is a queue wait and not a latency: statistics leave such calls out of
+ *     latency and count them on their own
  */
 public record ModelCallEvent(
         int iteration,
@@ -50,7 +56,68 @@ public record ModelCallEvent(
         ErrorCategory category,
         String errorType,
         Integer searches,
-        int citations) {
+        int citations,
+        Batched batch) {
+
+    /**
+     * How a call was batched.
+     *
+     * @param mode whether it ran through the provider's batch API or as a fallback call
+     * @param provider the provider that ran the batch, as its handle names it
+     */
+    public record Batched(BatchMode mode, String provider) {
+        /** Checks both parts. */
+        public Batched {
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(provider, "provider");
+        }
+    }
+
+    /** An ordinary, unbatched call (the shape before batches existed). */
+    public ModelCallEvent(
+            int iteration,
+            String requestedModel,
+            String model,
+            Instant startedAt,
+            long durationMillis,
+            long waitedMillis,
+            int attempts,
+            List<String> failovers,
+            long promptTokens,
+            long completionTokens,
+            long totalTokens,
+            boolean usageEstimated,
+            BigDecimal cost,
+            LLMResponse.FinishReason finishReason,
+            int toolCallsRequested,
+            Outcome outcome,
+            ErrorCategory category,
+            String errorType,
+            Integer searches,
+            int citations) {
+        this(
+                iteration,
+                requestedModel,
+                model,
+                startedAt,
+                durationMillis,
+                waitedMillis,
+                attempts,
+                failovers,
+                promptTokens,
+                completionTokens,
+                totalTokens,
+                usageEstimated,
+                cost,
+                finishReason,
+                toolCallsRequested,
+                outcome,
+                category,
+                errorType,
+                searches,
+                citations,
+                null);
+    }
 
     /** An event with no searches or citations (the shape before grounding existed). */
     public ModelCallEvent(
@@ -92,7 +159,8 @@ public record ModelCallEvent(
                 category,
                 errorType,
                 null,
-                0);
+                0,
+                null);
     }
 
     public enum Outcome {
@@ -126,6 +194,11 @@ public record ModelCallEvent(
 
     public boolean failed() {
         return outcome == Outcome.FAILED;
+    }
+
+    /** Whether the call was an item of a batch; its duration is then a queue wait. */
+    public boolean batched() {
+        return batch != null;
     }
 
     /** Whether the answer was cut off by the token limit. */
@@ -164,6 +237,7 @@ public record ModelCallEvent(
         private String errorType;
         private Integer searches;
         private int citations;
+        private Batched batch;
 
         private Builder() {}
 
@@ -252,6 +326,12 @@ public record ModelCallEvent(
             return this;
         }
 
+        /** Marks the call as an item of a batch run in {@code mode} by {@code provider}. */
+        public Builder batch(BatchMode mode, String provider) {
+            this.batch = new Batched(mode, provider);
+            return this;
+        }
+
         /** Marks the call as failed, with why. */
         public Builder failed(ErrorCategory category, String errorType) {
             this.outcome = Outcome.FAILED;
@@ -281,7 +361,8 @@ public record ModelCallEvent(
                     category,
                     errorType,
                     searches,
-                    citations);
+                    citations,
+                    batch);
         }
     }
 }

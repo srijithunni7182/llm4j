@@ -19,9 +19,12 @@ import java.util.OptionalDouble;
  * @param waitedMillis time spent sleeping between attempts, summed
  * @param finishReasons how the answers ended
  * @param truncated answers cut off by the token limit
- * @param latency how long calls took, failed ones included
+ * @param latency how long unbatched calls took, failed ones included; batched calls are left out,
+ *     because their duration is a queue wait
  * @param searches provider-side web searches, summed over the calls that reported a count
  * @param citations sources cited by the answers, summed
+ * @param batched calls that were items of a batch (counted in {@code calls}, not in {@code
+ *     latency})
  */
 public record ModelStats(
         String model,
@@ -37,7 +40,42 @@ public record ModelStats(
         long truncated,
         LatencyStats latency,
         long searches,
-        long citations) {
+        long citations,
+        long batched) {
+
+    /** Statistics with no batched calls (the shape before batches existed). */
+    public ModelStats(
+            String model,
+            long calls,
+            Map<ErrorCategory, Long> failures,
+            long promptTokens,
+            long completionTokens,
+            BigDecimal cost,
+            long retries,
+            long failovers,
+            long waitedMillis,
+            Map<LLMResponse.FinishReason, Long> finishReasons,
+            long truncated,
+            LatencyStats latency,
+            long searches,
+            long citations) {
+        this(
+                model,
+                calls,
+                failures,
+                promptTokens,
+                completionTokens,
+                cost,
+                retries,
+                failovers,
+                waitedMillis,
+                finishReasons,
+                truncated,
+                latency,
+                searches,
+                citations,
+                0);
+    }
 
     /** Statistics with no searches or citations (the shape before grounding existed). */
     public ModelStats(
@@ -67,6 +105,7 @@ public record ModelStats(
                 truncated,
                 latency,
                 0,
+                0,
                 0);
     }
 
@@ -77,7 +116,7 @@ public record ModelStats(
 
     static ModelStats none(String model) {
         return new ModelStats(
-                model, 0, Map.of(), 0, 0, null, 0, 0, 0, Map.of(), 0, LatencyStats.EMPTY, 0, 0);
+                model, 0, Map.of(), 0, 0, null, 0, 0, 0, Map.of(), 0, LatencyStats.EMPTY, 0, 0, 0);
     }
 
     public long failed() {

@@ -442,6 +442,18 @@ All additive.
 - `BudgetSet.charge(Charge)`, which records spend that was never held back.
 - `batchProvider()` overridden by `MaskingLLMClient`, `BudgetedLLMClient`, eval4j's `LlmCallCounter` and Loom's `JudgeMeter` and `ServedModelRecorder`: a batch through them, which 38a refused, now reaches the provider's batch API.
 
+### Batch requests: providers, telemetry and audit (phases 38c to 38f, after 6.2.0)
+
+All additive. No provider's batch API is on unless declared, so no request a provider sends changes.
+
+- `BatchLimits` (the documented limits of OpenAI, Anthropic, Gemini and xAI). `OpenAiStyleBatches` and its `LineCodec`, for a provider that speaks OpenAI's batch format.
+- `Dialect.withBatch`, `Dialect.Builder.batch(...)` (two overloads), `Dialect.batchCapability()`, `Dialect.batchCapability(String)`, `Dialect.batchFormat()` and the enum `Dialect.BatchFormat`; `ResponsesDialect.withBatch`; `AnthropicProvider.withBatch` and `GoogleProvider.withBatch`, each returning a copy. `batchProvider()` on `OpenAiCompatibleProvider`, `OpenAiResponsesProvider`, `AnthropicProvider` and `GoogleProvider`.
+- The new `OpenAiEmbeddingProvider` (`io.github.llm4j.agent.rag.embedding`).
+- `HttpClientWrapper.getStream`, `delete` and `postFile`; `StreamingBody.lines(int)`.
+- `ModelCallEvent` gains the component `batch` (the record `ModelCallEvent.Batched`), `batched()` and `Builder.batch(mode, provider)`. The two earlier canonical shapes are kept as constructors and give `batch == null`. Code that deconstructs the record by position, or calls the canonical constructor with 20 arguments, is unaffected; a record pattern written against the 20 components no longer matches.
+- `ModelStats` gains the component `batched`; the 14-argument shape is kept as a constructor. **Behaviour change:** batched calls are no longer in `ModelStats.latency()` (they never were reported before, as batches had no events).
+- `BatchListener.call(ModelCallEvent)` (a default that does nothing) and `Batches.Builder.auditLogger(AuditLogger)`.
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**

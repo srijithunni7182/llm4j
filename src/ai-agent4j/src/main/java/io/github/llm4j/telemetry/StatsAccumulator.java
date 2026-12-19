@@ -22,7 +22,8 @@ public final class StatsAccumulator {
                         : e.requestedModel() != null ? e.requestedModel() : "unknown";
         Model m = models.computeIfAbsent(key, k -> new Model());
         m.calls++;
-        m.latency.add(e.durationMillis());
+        if (e.batched()) m.batched++;
+        else m.latency.add(e.durationMillis());
         m.retries += e.retries();
         m.failovers += e.failovers().size();
         m.waited += e.waitedMillis();
@@ -79,7 +80,8 @@ public final class StatsAccumulator {
                                         v.truncated,
                                         v.latency.snapshot(),
                                         v.searches,
-                                        v.citations)));
+                                        v.citations,
+                                        v.batched)));
         Map<String, ToolStats> t = new HashMap<>();
         tools.forEach(
                 (k, v) ->
@@ -102,7 +104,16 @@ public final class StatsAccumulator {
     }
 
     private static final class Model {
-        long calls, prompt, completion, retries, failovers, waited, truncated, searches, citations;
+        long calls,
+                prompt,
+                completion,
+                retries,
+                failovers,
+                waited,
+                truncated,
+                searches,
+                citations,
+                batched;
         BigDecimal cost;
         final Map<ErrorCategory, Long> failures = new EnumMap<>(ErrorCategory.class);
         final Map<LLMResponse.FinishReason, Long> finishReasons =

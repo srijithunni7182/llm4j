@@ -2,7 +2,7 @@
 
 Most providers take a list of requests as one **batch**, answer it within a window (usually 24 hours) and charge about half the price of ordinary calls. That suits work nobody waits for: summarising a backlog, labelling a dataset, running an evaluation, embedding a corpus. llm4j gives every provider's batch API **one shape**: you hand `Batches` a list of items, and you get back exactly one result per item, in the order you gave them.
 
-> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs are *coming*: the OpenAI-style format (OpenAI, and `openai_compatible` servers that declare it) first, then Gemini and Anthropic, then xAI. Until then a batch through a real provider is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)); eval4j and Loom (`batch for each`) are *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
+> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers, and used when you declare them (see [Providers](#providers)); none is switched on by default yet. Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); eval4j and Loom (`batch for each`) are *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
 
 ## Items
 
@@ -144,6 +144,31 @@ float[] first = ((BatchResult.Embedded) embedded.get(0)).vector();
 
 `Batches.builder(EmbeddingProvider)` takes the same items as `EmbeddingItem`s. Without a native batch API and with the fallback, it sends them through `embedBatch` in chunks of 16, and checks that each vector has the provider's dimensions (a wrong one is a `Failed` item, never a result). `EmbeddingProvider.embedBatch` itself stays what it was: one synchronous call at the ordinary price.
 
+## Providers
+
+A provider's batch API is used only when it has been switched on. It is switched on after three checks: a test against a stand-in server, a real batch recorded against the provider, and a fresh read of its documentation. Until then you can declare it yourself, with the limits in `BatchLimits` (read from each vendor's documentation on the date they carry):
+
+```java
+LLMClient openai = new io.github.llm4j.DefaultLLMClient(
+        io.github.llm4j.provider.openai.OpenAiCompatibleProvider.of(
+                io.github.llm4j.provider.openai.Dialect.OPENAI.withBatch(BatchLimits.OPENAI), config));
+LLMClient claude = new io.github.llm4j.DefaultLLMClient(
+        new io.github.llm4j.provider.anthropic.AnthropicProvider(config).withBatch(BatchLimits.ANTHROPIC));
+LLMClient gemini = new io.github.llm4j.DefaultLLMClient(
+        new io.github.llm4j.provider.google.GoogleProvider(config).withBatch(BatchLimits.GEMINI));
+```
+
+| Provider | How llm4j sends a batch | Switched on |
+|---|---|---|
+| OpenAI chat completions (`Dialect.OPENAI`) and any server that speaks its batch format (`Dialect.withBatch`) | Uploads the items as one JSONL file, creates the batch, and streams the output and error files line by line (a line is at most 16 MB). It deletes the uploaded file if the batch is refused, and the input, output and error files once the results have been read | declare it |
+| OpenAI Responses (`ResponsesDialect.withBatch`) | The same, on `/v1/responses`. A grounded request is refused before anything is sent | declare it |
+| `OpenAiEmbeddingProvider` (`builder(config).batch(BatchLimits.OPENAI)`) | The same, on `/v1/embeddings` | declare it |
+| Anthropic (`AnthropicProvider.withBatch`) | Sends the requests in one call and streams the results file. The results address must be on the same host as the API, or it is refused | declare it |
+| Gemini (`GoogleProvider.withBatch`) | Sends the requests inline in one call (a batch of at most 20 MB) and reads the answers from the finished operation | declare it |
+| xAI (`Dialect.XAI`) | Creates an empty batch, then adds the requests to it; if adding them fails, the empty batch is cancelled. Results are read page by page. Only the models its documentation lists for batches | declare it, with `Dialect.XAI.toBuilder().batch(BatchLimits.XAI, Dialect.BatchFormat.REQUESTS, models).build()` |
+
+A provider keeps a batch and its results on its own side for the time its documentation states (OpenAI's files until llm4j deletes them). If your data must not stay with a provider, check that before you send it a batch.
+
 ## Settings
 
 ```java
@@ -166,7 +191,28 @@ Batches watched = Batches.builder(client)
 | `pollEvery(first, max)` | 30 s, 5 min | The first wait between polls, doubling up to the longest |
 | `deadline(d)` | the provider's window | Counted from submission. Past it, the batch is cancelled; if the provider has not ended it 15 minutes later, its unread items are reported `Cancelled` and its token can still read them later |
 | `clock(c)`, `sleeper(s)` | the system's | For tests: no test waits for real |
-| `listener(l)` | none | Hears `submitted`, `fallback` (with the reason), `progress` and `ended`, with counts and never an item's text. A listener that throws is logged and ignored |
+| `listener(l)` | none | Hears `submitted`, `fallback` (with the reason), `progress`, `ended` and one `call` per chat item, with counts and never an item's text. A listener that throws is logged and ignored |
+| `auditLogger(a)` | none | Writes submit, cancel and end to an `AuditLogger` (below) |
+
+## Telemetry and audit
+
+Each chat item read is also a `ModelCallEvent`, heard by the listener's `call`, so the dashboards you already feed see a batch's calls, tokens and cost at the batch price:
+
+```java
+Batches audited = Batches.builder(client)
+        .listener(new BatchListener() {
+            @Override
+            public void call(io.github.llm4j.telemetry.ModelCallEvent event) {
+                stats.onModelCall(event); // counted as batched, never as latency
+            }
+        })
+        .auditLogger(new io.github.llm4j.audit.FileAuditLogger(dir.resolve("audit.log")))
+        .build();
+```
+
+The event is marked: `batch()` gives the mode and the provider, `startedAt` is the submit time, and `durationMillis` the wait until the results were read. That wait is a queue, not a slow call, so `StatsAccumulator` counts batched calls in `ModelStats.batched()` and leaves them out of latency. An item that failed, expired or was cancelled is a failed call (`BatchError`, `BatchExpired` or `BatchCancelled`). Each item is heard once, the first time its results are read in a process.
+
+With an `AuditLogger`, the batch writes three conversation events: `BATCH_SUBMITTED`, `BATCH_CANCELLED` and `BATCH_ENDED`. Each holds the provider, the mode, the kind, the item count and the provider's batch ids, and the end adds how many items succeeded, failed, expired or were cancelled. The session id is the first provider batch id. No item's text is ever written. An audit logger that fails is logged and does not stop the batch.
 
 ## Errors
 

@@ -19,7 +19,7 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - Every item is checked, and a large list split to the provider's limits, before anything is sent. If the provider refuses a later part, the parts it accepted are cancelled.
 - A client with no batch API is refused by default. `fallback(Batches.Fallback.CONCURRENT)` runs the items as ordinary calls through the same client, a few at a time and waiting out rate limits.
 - `LLMClient`, `LLMProvider` and `EmbeddingProvider` gain `batchProvider()`, empty by default. A wrapper that does not override it hides batches, so a batch cannot get around a budget or masking.
-- No provider has its batch API wired yet. The OpenAI-style format, Gemini, Anthropic and xAI come in later sub-phases, and so do eval4j and Loom. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
+- The providers' batch APIs follow in 38c to 38e (below); eval4j and Loom come later. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
 
 ## Batch requests: masking, budgets and batch prices (phase 38b)
 
@@ -28,6 +28,18 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - eval4j's `LlmCallCounter` counts one call per item before it is sent; Loom's judge meter counts batched answers at the batch price.
 - `RoutingLLMClient` hides batches. A test fails when a new client wrapper neither knows batches nor hides them.
 - For wrapper authors: `ForwardingBatchProvider`, and `BatchProvider.prepare(kind, items)`, called once with every item before anything is sent.
+
+## Batch requests: the providers (phases 38c to 38e)
+
+- OpenAI's batch format (a JSONL file, uploaded and read back line by line, and deleted once read) for chat completions, Responses and the new `OpenAiEmbeddingProvider`, and for any `openai_compatible` server that declares it with `Dialect.withBatch`.
+- Anthropic's message batches (`AnthropicProvider.withBatch`), Gemini's inline batches (`GoogleProvider.withBatch`), and xAI's add-requests format (`Dialect.BatchFormat.REQUESTS`, for the models its documentation lists).
+- `BatchLimits` holds each vendor's documented limits with the date they were read. Every provider is off until a real batch has been recorded against it; until then you declare it.
+- `OpenAiEmbeddingProvider`: OpenAI's embeddings (`text-embedding-3-small` by default), one call for many texts with `embedBatch`, and a batch API when declared.
+
+## Batch requests: telemetry and audit (phase 38f)
+
+- Each chat item read is a `ModelCallEvent` marked batched (`batch()`: the mode and the provider), heard by `BatchListener.call`. Its duration is the queue wait, so `StatsAccumulator` counts it in `ModelStats.batched()` and leaves it out of latency.
+- `Batches.Builder.auditLogger(AuditLogger)` writes `BATCH_SUBMITTED`, `BATCH_CANCELLED` and `BATCH_ENDED` with counts and ids, never an item's text.
 
 ## Development setup works with the 5.x protobuf plugin
 

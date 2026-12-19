@@ -2,10 +2,15 @@ package io.github.llm4j.batch;
 
 import io.github.llm4j.LLMClient;
 import io.github.llm4j.agent.rag.embedding.EmbeddingProvider;
+import io.github.llm4j.audit.AuditLogger;
+import io.github.llm4j.budget.BudgetedLLMClient;
 import io.github.llm4j.exception.LLMException;
+import io.github.llm4j.model.LLMResponse;
 import io.github.llm4j.ratelimit.RateLimited;
 import io.github.llm4j.ratelimit.Sleeper;
 import io.github.llm4j.telemetry.ErrorCategory;
+import io.github.llm4j.telemetry.ModelCallEvent;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -75,6 +80,12 @@ public final class Batches {
 
     private static final Logger log = LoggerFactory.getLogger(Batches.class);
 
+    /** The audit event types a batch writes (R18). */
+    static final String SUBMITTED = "BATCH_SUBMITTED";
+
+    static final String CANCELLED = "BATCH_CANCELLED";
+    static final String ENDED = "BATCH_ENDED";
+
     private final BatchKind kind;
     private final LLMClient client;
     private final EmbeddingProvider embeddings;
@@ -87,6 +98,8 @@ public final class Batches {
     private final Clock clock;
     private final Sleeper sleeper;
     private final BatchListener listener;
+    private final AuditLogger audit;
+    private final Set<String> reported = ConcurrentHashMap.newKeySet();
     private final Map<String, ConcurrentRun> runs = new ConcurrentHashMap<>();
     private final Map<String, Duration> windows = new ConcurrentHashMap<>();
     private final Set<String> cancelledParts = ConcurrentHashMap.newKeySet();
@@ -106,6 +119,7 @@ public final class Batches {
         this.clock = b.clock;
         this.sleeper = b.sleeper;
         this.listener = b.listener;
+        this.audit = b.audit;
     }
 
     /** Batches of chat requests sent through this client and the wrappers around it. */
@@ -138,6 +152,7 @@ public final class Batches {
                         ? submitNative(plan, itemIds)
                         : startConcurrent(plan, items, itemIds);
         notify(l -> l.submitted(handle));
+        audit(handle, SUBMITTED, Map.of());
         return handle;
     }
 
@@ -193,6 +208,10 @@ public final class Batches {
                         ? concurrentResults(handle)
                         : nativeResults(handle);
         BatchProgress counts = count(results);
+        if (reported.add(String.join(",", handle.providerIds()))) {
+            if (kind == BatchKind.CHAT) reportCalls(handle, results);
+            audit(handle, ENDED, countsOf(counts));
+        }
         notify(l -> l.ended(handle, counts));
         return results;
     }
@@ -201,13 +220,14 @@ public final class Batches {
     public void cancel(BatchHandle handle) {
         if (handle.mode() == BatchMode.CONCURRENT) {
             concurrentRun(handle).cancel();
-            return;
+        } else {
+            BatchProvider own = nativeProviderFor(handle);
+            for (String id : handle.providerIds()) {
+                own.cancel(id);
+                cancelledParts.add(id);
+            }
         }
-        BatchProvider own = nativeProviderFor(handle);
-        for (String id : handle.providerIds()) {
-            own.cancel(id);
-            cancelledParts.add(id);
-        }
+        audit(handle, CANCELLED, Map.of());
     }
 
     // ---- planning
@@ -452,6 +472,10 @@ public final class Batches {
                         .map(id -> (BatchResult) new BatchResult.Cancelled(id))
                         .toList();
         BatchProgress counts = count(results);
+        if (reported.add(String.join(",", handle.providerIds()))) {
+            if (kind == BatchKind.CHAT) reportCalls(handle, results);
+            audit(handle, ENDED, countsOf(counts));
+        }
         notify(l -> l.ended(handle, counts));
         return results;
     }
@@ -662,6 +686,80 @@ public final class Batches {
         return new BatchProgress(true, 0, 0, succeeded, failed, expired, cancelled);
     }
 
+    // ---- telemetry and audit (R14, R18)
+
+    private void reportCalls(BatchHandle handle, List<BatchResult> results) {
+        Instant readAt = clock.instant();
+        long waited = Math.max(0, Duration.between(handle.submittedAt(), readAt).toMillis());
+        for (BatchResult result : results) {
+            ModelCallEvent event = callEvent(handle, result, waited);
+            notify(l -> l.call(event));
+        }
+    }
+
+    private static ModelCallEvent callEvent(BatchHandle handle, BatchResult result, long waited) {
+        ModelCallEvent.Builder event =
+                ModelCallEvent.builder()
+                        .startedAt(handle.submittedAt())
+                        .durationMillis(waited)
+                        .batch(handle.mode(), handle.provider());
+        if (result instanceof BatchResult.Succeeded ok) {
+            describe(event, ok.response());
+        } else if (result instanceof BatchResult.Failed failed) {
+            event.failed(failed.error().category(), "BatchError");
+        } else if (result instanceof BatchResult.Expired) {
+            event.failed(ErrorCategory.TIMEOUT, "BatchExpired");
+        } else {
+            event.failed(ErrorCategory.OTHER, "BatchCancelled");
+        }
+        return event.build();
+    }
+
+    private static void describe(ModelCallEvent.Builder event, LLMResponse response) {
+        event.model(response.getModel())
+                .finishReason(response.getFinishReason())
+                .toolCallsRequested(response.getToolCalls().size());
+        LLMResponse.TokenUsage usage = response.getTokenUsage();
+        if (usage != null) {
+            event.promptTokens(usage.getPromptTokens())
+                    .completionTokens(usage.getCompletionTokens())
+                    .totalTokens(usage.getTotalTokens());
+        }
+        Map<String, Object> meta = response.getMetadata();
+        if (meta != null) {
+            event.usageEstimated(Boolean.TRUE.equals(meta.get(BudgetedLLMClient.ESTIMATED)));
+            if (meta.get(BudgetedLLMClient.COST) instanceof BigDecimal cost) event.cost(cost);
+        }
+    }
+
+    private static Map<String, Object> countsOf(BatchProgress counts) {
+        return Map.of(
+                "succeeded", counts.succeeded(),
+                "failed", counts.failed(),
+                "expired", counts.expired(),
+                "cancelled", counts.cancelled());
+    }
+
+    /** Writes one audit record: the handle's numbers and names, never an item's text. */
+    private void audit(BatchHandle handle, String type, Map<String, Object> counts) {
+        if (audit == null) return;
+        Map<String, Object> metadata = new LinkedHashMap<>(counts);
+        metadata.put("provider", handle.provider());
+        metadata.put("mode", handle.mode().name());
+        metadata.put("kind", handle.kind().name());
+        metadata.put("items", handle.itemCount());
+        metadata.put("provider_ids", List.copyOf(handle.providerIds()));
+        try {
+            audit.logConversationEvent(handle.providerIds().get(0), null, type, metadata);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "could not write the {} audit record for batch {}",
+                    type,
+                    handle.providerIds(),
+                    e);
+        }
+    }
+
     private void notify(Consumer<BatchListener> event) {
         try {
             event.accept(listener);
@@ -683,6 +781,7 @@ public final class Batches {
         private Clock clock = Clock.systemUTC();
         private Sleeper sleeper = Sleeper.SYSTEM;
         private BatchListener listener = BatchListener.NONE;
+        private AuditLogger audit;
 
         private Builder(BatchKind kind, LLMClient client, EmbeddingProvider embeddings) {
             this.kind = kind;
@@ -763,6 +862,18 @@ public final class Batches {
         }
 
         /** The configured {@link Batches}. */
+        /**
+         * Writes the batch's submit, cancel and end to {@code logger} as conversation events
+         * ({@code BATCH_SUBMITTED}, {@code BATCH_CANCELLED}, {@code BATCH_ENDED}) with the
+         * provider, the mode, the item count, the provider's batch ids and, at the end, the counts
+         * of each kind of result; never an item's text. The session id is the first provider batch
+         * id. Nothing is audited unless set.
+         */
+        public Builder auditLogger(AuditLogger logger) {
+            this.audit = Objects.requireNonNull(logger, "logger");
+            return this;
+        }
+
         public Batches build() {
             return new Batches(this);
         }
