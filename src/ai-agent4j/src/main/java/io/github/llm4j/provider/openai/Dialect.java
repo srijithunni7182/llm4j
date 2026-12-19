@@ -373,6 +373,12 @@ public final class Dialect {
                     // the Grok 4 family (docs: structured outputs with tools is Grok 4 only)
                     .structuredOutputModels(java.util.regex.Pattern.compile("^grok-4(?:[-.].*)?$"))
                     .mediaModels(io.github.llm4j.model.MediaKind.IMAGE, MediaModels.XAI_SEES)
+                    // switched on after a recorded batch (2026-12-19, grok-4.20-0309-non-reasoning,
+                    // fixtures providers/xai/batch-*.fixture); only the Grok 4 family is declared
+                    .batch(
+                            io.github.llm4j.batch.BatchLimits.XAI,
+                            BatchFormat.REQUESTS,
+                            java.util.regex.Pattern.compile("^grok-4(?:[-.].*)?$"))
                     .build();
 
     /** Moonshot's Kimi chat completions (preview: documentation-derived fixtures only). */

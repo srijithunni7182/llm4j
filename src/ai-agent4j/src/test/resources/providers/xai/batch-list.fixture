@@ -1,0 +1,29 @@
+# source: recorded
+# vendor: xai
+# date: 2026-12-19
+# model: grok-4.20-0309-non-reasoning
+# endpoint: GET /v1/batches?limit=100
+# step: batch-list
+# note: the list of batches trimmed to the one this account made under the name llm4j-probe-38e; the API key id scrubbed
+---
+{
+ "pagination_token": null,
+ "batches": [
+  {
+   "batch_id": "batch_7aebcd45-5446-41d4-b9aa-c6e1bc7a77d6",
+   "name": "llm4j-probe-38e",
+   "create_time": "2026-12-19",
+   "expire_time": "2027-01-18",
+   "create_api_key_id": "00000000-0000-0000-0000-000000000000",
+   "cancel_time": null,
+   "cancel_by_xai_message": null,
+   "state": {
+    "num_requests": 3,
+    "num_pending": 0,
+    "num_success": 2,
+    "num_error": 1,
+    "num_cancelled": 0
+   }
+  }
+ ]
+}

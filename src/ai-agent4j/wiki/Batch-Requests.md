@@ -2,7 +2,7 @@
 
 Most providers take a list of requests as one **batch**, answer it within a window (usually 24 hours) and charge about half the price of ordinary calls. That suits work nobody waits for: summarising a backlog, labelling a dataset, running an evaluation, embedding a corpus. llm4j gives every provider's batch API **one shape**: you hand `Batches` a list of items, and you get back exactly one result per item, in the order you gave them.
 
-> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers, and used when you declare them (see [Providers](#providers)); none is switched on by default yet. Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); evaluations (eval4j's judges and classifier comparison, `weave eval --batch`, see [Evaluations](#evaluations)) are *experimental*; Loom's `batch for each` is *experimental* (see [In a Loom workflow](#in-a-loom-workflow)). The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
+> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers; xAI's is switched on for the Grok 4 family after a recorded batch, and the others are used when you declare them (see [Providers](#providers)). Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); evaluations (eval4j's judges and classifier comparison, `weave eval --batch`, see [Evaluations](#evaluations)) are *experimental*; Loom's `batch for each` is *experimental* (see [In a Loom workflow](#in-a-loom-workflow)). The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
 
 ## Items
 
@@ -146,7 +146,7 @@ float[] first = ((BatchResult.Embedded) embedded.get(0)).vector();
 
 ## Providers
 
-A provider's batch API is used only when it has been switched on. It is switched on after three checks: a test against a stand-in server, a real batch recorded against the provider, and a fresh read of its documentation. Until then you can declare it yourself, with the limits in `BatchLimits` (read from each vendor's documentation on the date they carry):
+A provider's batch API is used only when it has been switched on. It is switched on after three checks: a test against a stand-in server, a real batch recorded against the provider, and a fresh read of its documentation. xAI's is switched on; for the others you declare it yourself, with the limits in `BatchLimits` (read from each vendor's documentation on the date they carry):
 
 ```java
 LLMClient openai = new io.github.llm4j.DefaultLLMClient(
@@ -165,7 +165,7 @@ LLMClient gemini = new io.github.llm4j.DefaultLLMClient(
 | `OpenAiEmbeddingProvider` (`builder(config).batch(BatchLimits.OPENAI)`) | The same, on `/v1/embeddings` | declare it |
 | Anthropic (`AnthropicProvider.withBatch`) | Sends the requests in one call and streams the results file. The results address must be on the same host as the API, or it is refused | declare it |
 | Gemini (`GoogleProvider.withBatch`) | Sends the requests inline in one call (a batch of at most 20 MB) and reads the answers from the finished operation | declare it |
-| xAI (`Dialect.XAI`) | Creates an empty batch, then adds the requests to it; if adding them fails, the empty batch is cancelled. Results are read page by page. Only the models its documentation lists for batches | declare it, with `Dialect.XAI.toBuilder().batch(BatchLimits.XAI, Dialect.BatchFormat.REQUESTS, models).build()` |
+| xAI (`Dialect.XAI`) | Creates an empty batch named with its tag, then adds the requests to it; if adding them fails, the empty batch is cancelled. Results are read page by page, and a batch is found again by its tag. Only the Grok 4 family (`grok-4…`) is declared | **on** since 2026-12-19, after a batch recorded on `grok-4.20-0309-non-reasoning` |
 
 A provider keeps a batch and its results on its own side for the time its documentation states (OpenAI's files until llm4j deletes them). If your data must not stay with a provider, check that before you send it a batch.
 

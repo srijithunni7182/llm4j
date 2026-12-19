@@ -33,7 +33,7 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 
 - OpenAI's batch format (a JSONL file, uploaded and read back line by line, and deleted once read) for chat completions, Responses and the new `OpenAiEmbeddingProvider`, and for any `openai_compatible` server that declares it with `Dialect.withBatch`.
 - Anthropic's message batches (`AnthropicProvider.withBatch`), Gemini's inline batches (`GoogleProvider.withBatch`), and xAI's add-requests format (`Dialect.BatchFormat.REQUESTS`, for the models its documentation lists).
-- `BatchLimits` holds each vendor's documented limits with the date they were read. Every provider is off until a real batch has been recorded against it; until then you declare it.
+- `BatchLimits` holds each vendor's documented limits with the date they were read. A provider is switched on once a real batch has been recorded against it: **xAI is on** for the Grok 4 family (recorded 2026-12-19, and its batches are found again by their tag). OpenAI, Anthropic and Gemini stay off until theirs are recorded; until then you declare them.
 - `OpenAiEmbeddingProvider`: OpenAI's embeddings (`text-embedding-3-small` by default), one call for many texts with `embedBatch`, and a batch API when declared.
 
 ## Batch requests: evaluations, and never paying twice (phase 38g)

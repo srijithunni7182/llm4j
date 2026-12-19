@@ -469,6 +469,7 @@ All additive. No provider's batch API is on unless declared, so no request a pro
 - Loom: `RunJournal.restartBatch(stepId)` (a default method) and the constants `RunJournal.RESTART_BATCH` and `RESTART_BATCH_KIND`; `LLMClientFactory.offline()` (a default answering false); `ForEachStmt.isBatch()`, `getTimeoutMillis()`, `isFallbackConcurrent()` and their setters; the trace events `batch_submitted`, `batch_progress` and `batch_ended`. A run journal may hold entries of kind `batch` (under `<step>/batch`) and `batch_restart`; a reader that does not know them ignores them.
 - A failed step's category may be `batch_state_unknown`.
 - Core: `io.github.llm4j.provider.BatchCapabilities.of(kind, model)`, what a kind of provider batches by default, read offline.
+- Core, a behaviour that changes: `Dialect.XAI` now declares batches (`BatchFormat.REQUESTS`, `BatchLimits.XAI`) for the Grok 4 family, after a recorded batch. A `Batches` over an xAI client on `grok-4…` therefore goes to xAI's batch API where it was refused before (or ran as ordinary calls with the fallback).
 
 ### Speech, playback and the policed HTTP layer for your own code
 
