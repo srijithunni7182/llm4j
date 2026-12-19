@@ -2,7 +2,7 @@
 
 Most providers take a list of requests as one **batch**, answer it within a window (usually 24 hours) and charge about half the price of ordinary calls. That suits work nobody waits for: summarising a backlog, labelling a dataset, running an evaluation, embedding a corpus. llm4j gives every provider's batch API **one shape**: you hand `Batches` a list of items, and you get back exactly one result per item, in the order you gave them.
 
-> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs are *coming*: the OpenAI-style format (OpenAI, and `openai_compatible` servers that declare it) first, then Gemini and Anthropic, then xAI. Until then a batch through a real provider is refused, or runs as ordinary calls if you opt in. Budgets, PII masking and batch prices for batches, eval4j and Loom (`batch for each`) are *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
+> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs are *coming*: the OpenAI-style format (OpenAI, and `openai_compatible` servers that declare it) first, then Gemini and Anthropic, then xAI. Until then a batch through a real provider is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)); eval4j and Loom (`batch for each`) are *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
 
 ## Items
 
@@ -89,7 +89,7 @@ Batches strict = Batches.builder(localClient).build();
 strict.submit(items); // BatchNotSupportedException: names the model and how to opt in
 ```
 
-A client wrapped in something that changes what is sent (a budget, PII masking, a router) also has no batch API until that wrapper knows how to apply itself to batches: passing the provider's batch API through would let a batch go around it. The wrappers learn this one by one (phase 38b).
+A client wrapped in something that does not know batches also has no batch API: passing the provider's batch API through would let a batch go around the wrapper. PII masking and budgets know batches; a router does not (see [Wrappers](#wrappers)).
 
 To run the items anyway, as ordinary calls at the ordinary price, say so:
 
@@ -102,6 +102,35 @@ List<BatchResult> answers = anyway.run(items);
 ```
 
 The fallback runs the items through the same client, so every wrapper applies. It runs at most `concurrency` calls at a time (1 to 64, default 4). When a call is rate limited with a known reset time, it waits for it, up to 5 minutes and up to 3 times per item; past that the item is `Failed` with `RATE_LIMITED`. A fallback batch lives in this process: its handle cannot be resumed elsewhere.
+
+## Wrappers
+
+The wrappers that change or meter what is sent apply to a batch exactly as to a call. A wrapper that does not know batches hides the batch API, so a batch through it is refused, or runs as ordinary calls through the wrapper if you opt in. A test lists every client wrapper in the repository and fails when a new one neither knows batches nor hides them.
+
+| Wrapper | What it does to a batch |
+|---|---|
+| `MaskingLLMClient` | Masks every item before it is sent, as it masks a call: an email becomes `[EMAIL]`. Masking is one way, so the answers come back as the model wrote them. The provider's checks and size limits see the masked item |
+| `BudgetedLLMClient` | Holds the budget for **every item** before the first part is sent: if the budget cannot cover them all, the whole batch is refused and nothing is sent. Each item is charged when its result is read, at the batch price (below); an item that expires or is cancelled gives its share back; a failed item is charged its prompt and one call |
+| `RoutingLLMClient` | Hides batches: a route picks a provider per call, and a batch is sent to one provider |
+| eval4j's `LlmCallCounter` | Counts one call per item, before each part is sent |
+| Loom's judge meter and served-model recorder | Count a batch's answers like calls, and note the model each answer came from |
+
+Put masking outside the budget, as for calls, so the budget holds back for the masked text that is really sent.
+
+### Budgets and batch prices
+
+A batch is usually cheaper than calls. Give its price in the price table with an `@batch` line next to the model's ordinary one:
+
+```properties
+openai/gpt-4.1       = 2.00 / 8.00
+openai/gpt-4.1@batch = 1.00 / 4.00
+```
+
+A model with no `@batch` line is priced at its ordinary rate, which never undercharges. Each answer carries its cost in `llm4j.cost` metadata, as a call's does.
+
+Because the budget holds back for every item at once, an item with no `maxTokens` holds back as much as the budget has left, and the second item is refused. **Set `maxTokens` on the items of a budgeted batch.** When the budget can only cover part of an item's `maxTokens`, that item is sent with a smaller `maxTokens`, as a call would be.
+
+A batch read after a restart, from a token, has nothing held back: its answers are charged to the budget as they are read, and are never refused. Reading the same results twice charges once.
 
 ## Embeddings
 
@@ -153,3 +182,5 @@ All are `LLMException`s.
 ## For provider authors
 
 A provider offers batches by returning a `BatchProvider` from `LLMProvider.batchProvider()` (or `EmbeddingProvider.batchProvider()`). It says per kind and model what it supports (`BatchCapability`: the most items and bytes in one batch, the window, and the date the vendor's documentation was read; unknown means not supported), and it submits one part, reports progress, streams results and cancels. `Batches` does the rest: the checks, the splitting, the polling and the matching.
+
+Before the first part is sent, `Batches` calls `prepare(kind, items)` once with every item, and calls `abandon()` on what it returned when a part is refused. A wrapper that must decide for the whole batch (a budget) does it there; a provider can ignore it. To write a wrapper of a `BatchProvider`, extend `ForwardingBatchProvider`, which passes every method through, and override what the wrapper changes.

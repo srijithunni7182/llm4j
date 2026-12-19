@@ -366,9 +366,15 @@
                             <targetClasses>
                                 <param>io.github.llm4j.batch.*</param>
                                 <param>io.github.llm4j.DefaultLLMClient$CheckedBatchProvider</param>
+                                <param>io.github.llm4j.privacy.MaskingLLMClient$MaskedBatchProvider</param>
+                                <param>io.github.llm4j.budget.BudgetedLLMClient$BudgetedBatchProvider</param>
+                                <param>io.github.llm4j.budget.PriceTable</param>
                             </targetClasses>
                             <targetTests>
                                 <param>io.github.llm4j.batch.*</param>
+                                <param>io.github.llm4j.budget.BatchPriceTest</param>
+                                <param>io.github.llm4j.budget.UnreservedChargeTest</param>
+                                <param>io.github.llm4j.budget.PriceTable*</param>
                             </targetTests>
                             <threads>4</threads>
                             <timeoutFactor>3</timeoutFactor>

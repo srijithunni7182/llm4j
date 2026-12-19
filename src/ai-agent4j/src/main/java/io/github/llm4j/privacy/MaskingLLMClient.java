@@ -20,6 +20,9 @@ import java.util.stream.Stream;
  * so tasks, retrieved context and tool observations alike) has its PII replaced by a placeholder
  * such as {@code [EMAIL]} before the wrapped client sees it.
  *
+ * <p>A provider batch through this client is masked the same way: every item's request before any
+ * part of it is sent (see {@link #batchProvider()}).
+ *
  * <p>By default it masks personal identifiers — email, phone, SSN, card numbers, IP addresses — but
  * not URLs, which agents routinely need and which aren't personal by themselves. Pass the types to
  * mask to change that.
@@ -98,7 +101,92 @@ public class MaskingLLMClient implements LLMClient {
         return delegate.supportsToolCalling();
     }
 
+    /**
+     * The wrapped client's batch API, with every chat item's request masked as {@link #chat} masks
+     * a call's, before the provider's own checks and before anything is sent; a request with media
+     * is refused unless {@link #allowUnscannedMedia()} was called. Answers come back as the
+     * provider gave them, as a call's do: masking replaces personal data with placeholders and
+     * keeps nothing to put it back, so a resumed batch needs nothing from this process.
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        return delegate.batchProvider().map(MaskedBatchProvider::new);
+    }
+
+    /** A batch API whose chat items are masked on their way to the provider. */
+    private final class MaskedBatchProvider extends io.github.llm4j.batch.ForwardingBatchProvider {
+
+        /** Items masked in {@link #prepare}, so a part is masked (and counted) once. */
+        private final Map<io.github.llm4j.batch.BatchItem, io.github.llm4j.batch.BatchItem>
+                maskedByOriginal =
+                        java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+        MaskedBatchProvider(io.github.llm4j.batch.BatchProvider inner) {
+            super(inner);
+        }
+
+        @Override
+        public void check(io.github.llm4j.batch.BatchItem item) {
+            delegate().check(silentlyMasked(item));
+        }
+
+        @Override
+        public long sizeOf(io.github.llm4j.batch.BatchItem item) {
+            return delegate().sizeOf(silentlyMasked(item));
+        }
+
+        @Override
+        public Prepared prepare(
+                io.github.llm4j.batch.BatchKind kind, List<io.github.llm4j.batch.BatchItem> items) {
+            List<io.github.llm4j.batch.BatchItem> masked = new ArrayList<>();
+            for (io.github.llm4j.batch.BatchItem item : items) {
+                io.github.llm4j.batch.BatchItem m = maskedItem(item, onMasked);
+                maskedByOriginal.put(item, m);
+                masked.add(m);
+            }
+            Prepared below;
+            try {
+                below = delegate().prepare(kind, masked);
+            } catch (RuntimeException refused) {
+                items.forEach(maskedByOriginal::remove);
+                throw refused;
+            }
+            return () -> {
+                items.forEach(maskedByOriginal::remove);
+                below.abandon();
+            };
+        }
+
+        @Override
+        public String submit(
+                io.github.llm4j.batch.BatchKind kind,
+                String model,
+                List<io.github.llm4j.batch.BatchItem> part) {
+            List<io.github.llm4j.batch.BatchItem> masked = new ArrayList<>();
+            for (io.github.llm4j.batch.BatchItem item : part) {
+                io.github.llm4j.batch.BatchItem m = maskedByOriginal.remove(item);
+                masked.add(m != null ? m : maskedItem(item, onMasked));
+            }
+            return delegate().submit(kind, model, masked);
+        }
+
+        private io.github.llm4j.batch.BatchItem silentlyMasked(
+                io.github.llm4j.batch.BatchItem item) {
+            return maskedItem(item, counts -> {});
+        }
+    }
+
+    private io.github.llm4j.batch.BatchItem maskedItem(
+            io.github.llm4j.batch.BatchItem item, Consumer<Map<PIIType, Integer>> report) {
+        if (!(item instanceof io.github.llm4j.batch.ChatItem chat)) return item;
+        return new io.github.llm4j.batch.ChatItem(chat.id(), masked(chat.request(), report));
+    }
+
     private LLMRequest masked(LLMRequest request) {
+        return masked(request, onMasked);
+    }
+
+    private LLMRequest masked(LLMRequest request, Consumer<Map<PIIType, Integer>> report) {
         refuseMediaUnlessAllowed(request);
         Map<PIIType, Integer> counts = new EnumMap<>(PIIType.class);
         List<Message> messages = new ArrayList<>();
@@ -117,7 +205,7 @@ public class MaskingLLMClient implements LLMClient {
             }
             messages.add(b.build());
         }
-        if (!counts.isEmpty()) onMasked.accept(counts);
+        if (!counts.isEmpty()) report.accept(counts);
         return request.toBuilder().messages(messages).build();
     }
 

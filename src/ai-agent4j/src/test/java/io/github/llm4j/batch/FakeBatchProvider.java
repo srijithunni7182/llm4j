@@ -41,6 +41,9 @@ final class FakeBatchProvider implements BatchProvider {
                                     item.id(),
                                     LLMResponse.builder().content("answer " + item.id()).build());
     private final Map<String, List<BatchItem>> partItems = new HashMap<>();
+    private final List<List<String>> prepared = new ArrayList<>();
+    private int abandoned;
+    private RuntimeException preparationRefusal;
 
     FakeBatchProvider(String name) {
         this.name = name;
@@ -84,6 +87,27 @@ final class FakeBatchProvider implements BatchProvider {
         return this;
     }
 
+    /** Refuses every preparation with this exception. */
+    FakeBatchProvider refusingPreparation(RuntimeException refusal) {
+        this.preparationRefusal = refusal;
+        return this;
+    }
+
+    /** The item ids of each preparation, in order. */
+    List<List<String>> prepared() {
+        return prepared;
+    }
+
+    /** How many preparations were abandoned. */
+    int abandoned() {
+        return abandoned;
+    }
+
+    /** The items of one submitted part, exactly as they reached the provider. */
+    List<BatchItem> itemsOf(String partId) {
+        return partItems.get(partId);
+    }
+
     List<Part> submitted() {
         return submitted;
     }
@@ -104,6 +128,13 @@ final class FakeBatchProvider implements BatchProvider {
     @Override
     public BatchCapability capability(BatchKind kind, String model) {
         return capabilities.getOrDefault(model, defaultCapability);
+    }
+
+    @Override
+    public Prepared prepare(BatchKind kind, List<BatchItem> items) {
+        if (preparationRefusal != null) throw preparationRefusal;
+        prepared.add(items.stream().map(BatchItem::id).toList());
+        return () -> abandoned++;
     }
 
     @Override

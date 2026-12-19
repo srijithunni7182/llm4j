@@ -149,19 +149,19 @@ public final class Batches {
         Builder sleeper(Sleeper sleeper);                      // io.github.llm4j.ratelimit.Sleeper
         Builder listener(BatchListener listener);
         Builder auditLogger(AuditLogger logger);              // R18, 38f
-        Builder maskingStore(MaskingStore store);              // R8, 38b
         Builder keepProviderFiles();                           // B9, 38c
         Batches build();
     }
     public enum Fallback { REFUSE, CONCURRENT }
 }
 
-// Keeps a masked batch's placeholder table across a restart (R8, 38b). Loom's run journal is one.
-public interface MaskingStore {
-    void save(String handleToken, MaskingTable table);
-    Optional<MaskingTable> load(String handleToken);
-    void delete(String handleToken);
-}
+// On BatchProvider (38b): called once with every item before the first part is sent, so a wrapper
+// can decide for the whole batch (a budget reserves it all or refuses it). Throwing refuses the batch.
+default Prepared prepare(BatchKind kind, List<BatchItem> items) { return Prepared.NOTHING; }
+interface Prepared { Prepared NOTHING = () -> {}; void abandon(); } // called when a part is refused
+
+// For wrapper authors (38b): passes every BatchProvider method through.
+public abstract class ForwardingBatchProvider implements BatchProvider { ... }
 ```
 
 A developer uses it like this (Java 17, so `instanceof` rather than a pattern `switch`):
@@ -224,7 +224,7 @@ The wrappers in published modules, and what each does (found by `grep "implement
 
 | Wrapper | Module | With a batch |
 |---|---|---|
-| `MaskingLLMClient` | core | batch-aware: masks and unmasks (R8) |
+| `MaskingLLMClient` | core | batch-aware: masks every item as it masks a call (R8) |
 | `BudgetedLLMClient` | core | batch-aware: reserves and charges (R9) |
 | `JudgeMeter` | Loom (`loom/eval`) | **batch-aware**: wraps the delegate's `BatchProvider` and adds each read item's usage to the judge's cost, as it does for a call. Without this, `weave eval --batch` could never batch its judges (R11) |
 | `ServedModelRecorder` | Loom (`loom/execution`) | **batch-aware**: reports the model the provider says answered each `Succeeded` item |
@@ -234,10 +234,9 @@ The wrappers in published modules, and what each does (found by `grep "implement
 
 Test doubles (`DemoLLMClient`, `ScriptedClient`, `FakeJudge`, Loom's `Transcript`) and the examples' wrappers (`MeteredLLMClient` in `examples/getviral`) keep the empty default; they are not published.
 
-**R8 PII masking.** `MaskingLLMClient` implements `batchProvider()` by masking every item's request before the delegate submits it and unmasking each `Succeeded` response when it is read. The table from placeholders to values is held in memory per handle and is **never** put in the token or sent to the provider.
+**R8 PII masking.** `MaskingLLMClient` implements `batchProvider()` by masking every item's request before the delegate checks, sizes or submits it, exactly as it masks a call, with one masking report per item. Its results pass through unchanged.
 
-- With a `MaskingStore` (Java) the table is saved when the batch is submitted and deleted when its results have been read, so a resumed batch unmasks as usual. In Loom the **run journal** is the store: it already holds the unmasked answers of finished steps for replay, so keeping the table beside the batch step adds no new place where personal data lives (B12).
-- Without one, a resumed masked batch **never returns placeholders as data**: each item whose table is gone comes back as `Failed` with category `MASKING_LOST` and a message saying the batch was resumed without its masking table, and the listener's `maskingLost` fires. The money is spent; no wrong value flows on. This is the fail-closed choice (B12, O4 settled).
+*Amended while building 38b (2026-12-19).* This section first said the wrapper would unmask each answer from a placeholder table, kept in a `MaskingStore` across a restart, and fail an item with `MASKING_LOST` when the table was gone (B12). Building it showed the premise does not hold: `MaskingLLMClient` masks **one way**. It replaces a value with a generic label such as `[EMAIL]`, keeps no table and unmasks nothing, for calls as for batches. With no table there is nothing to lose across a restart, so a resumed batch reads exactly as an unresumed one, and an answer holds what the model wrote, as a call's does. `MaskingStore`, `MASKING_LOST` and `maskingLost` are therefore not built. Reversible masking would be a change to masking itself, for calls first; if it is ever added, B12's rule applies to batches unchanged.
 
 **R9 Budgets and prices.**
 
@@ -263,7 +262,7 @@ Test doubles (`DemoLLMClient`, `ScriptedClient`, `FakeJudge`, Loom's `Transcript
 - The cost estimate `weave eval` prints before a run (phase 22) uses the batch rate when `--batch` will run natively, and says which.
 - `weave eval --batch` never submits the same batch twice after a crash (R13). eval4j's judges and `ClassifierComparison` take an optional `BatchCheckpoint` (an interface with `load` and `save` of a handle token, and a file implementation); without one there is no resume, and their javadoc says so.
 
-**R12 Telemetry.** A `BatchListener` receives `submitted(handle)`, `progress(handle, BatchProgress)`, `ended(handle, counts, cost)`, `fallback(reason)`, `fileDeleteFailed(...)` and `maskingLost(handle)`. Each item read also produces the ordinary per-call charge event and a `ModelCallEvent` marked as batched (R14), so existing dashboards see the spend at the right price. No request or response text is in a batch event.
+**R12 Telemetry.** A `BatchListener` receives `submitted(handle)`, `progress(handle, BatchProgress)`, `ended(handle, counts, cost)`, `fallback(reason)`, and `fileDeleteFailed(...)`. Each item read also produces the ordinary per-call charge event and a `ModelCallEvent` marked as batched (R14), so existing dashboards see the spend at the right price. No request or response text is in a batch event.
 
 ## 6b. Requirements for the rest of the stack
 
@@ -328,7 +327,7 @@ batch for each doc in inbox.documents max 500 timeout 24h {
 - **`max N` is required.** A batch is money committed at once, so the bound of the existing `for each ... max` (and its `on_too_many`) is mandatory, not a review warning.
 - **Checked before it runs.** `weave check` reads the provider's batch capability offline, as it already does for grounding. A step whose provider and model cannot batch natively is an **error** unless the loop says `fallback concurrent` (B2 in the language). `weave review` shows the step's cost at the batch rate, or the standard rate with the reason.
 - **Waiting.** The step polls with backoff until the batch ends or `timeout` passes, holding its process; its intent, tag and token are in the run journal (R13), so a crashed or redeployed run resumes the same batch and never submits it twice. When `timeout` passes, the batch is cancelled and each unfinished item goes to its `on_failure` with `_error` "expired" or "cancelled". A finished batch step replays from the journal like any step.
-- **Guarantees.** The run's budget reserves the whole batch (B3, R9); `pii: mask` on the extractor masks every item, with the table kept in the journal (R8); `retry` on an item resubmits failed items as one smaller batch, bounded by the retry count; `cancel` on a started workflow (phase 33) cancels the provider batch; `supervise` sees the step's progress.
+- **Guarantees.** The run's budget reserves the whole batch (B3, R9); `pii: mask` on the extractor masks every item (R8); `retry` on an item resubmits failed items as one smaller batch, bounded by the retry count; `cancel` on a started workflow (phase 33) cancels the provider batch; `supervise` sees the step's progress.
 - **Trace and tools.** Trace events `batch_submitted`, `batch_progress` and `batch_ended` (counts, mode, cost; never item text), and each item's `extract_end` or `intentclassify_end` marked batched. `weave graph` draws the loop as a `for each` labelled "batch" (no new node kind, so `graph-render` is unchanged). `weave test` scripts the step like the unbatched one; `weave eval --mock` gives well-formed values without a provider; `weave capture` and `weave why` treat each item as its own step. `weave audit` treats the step like its unbatched form.
 - **What changes together** (CLAUDE.md): `LOOM_GUIDE.md` (its `loom` blocks are parse-tested), `LOOM_PROMPT.md`, `docs/guide/06-build-the-workflow.md`, the VS Code grammar and snippets, a CTK scenario, the `llm4j-workflow-guide` and `llm4j-workflow-patterns` skills, and `RepositoryScriptsTest` and `ToolKindCharacterizationTest` rows for any new script.
 
@@ -366,7 +365,7 @@ batch for each doc in inbox.documents max 500 timeout 24h {
 | B9 | Input and output files at the provider are deleted after the results are read, unless the builder says `keepProviderFiles()`; a failed delete is reported, not thrown. | as proposed |
 | B10 | **Embeddings are in scope**: `EmbeddingItem`, `BatchProvider` for embeddings, native for Gemini (after O8) and a **new `OpenAiEmbeddingProvider`**; local providers fall back. Budgets and masking for embedding calls stay a follow-up (O9). Images stay out. | **changed** by the owner: the draft left embeddings out |
 | B11 | **`batch for each` is added to Loom in this phase** (R22): one stateless step per loop, `max` required, checked offline, polled with its state in the run journal. | **changed** by the owner: the draft added no syntax |
-| B12 | A masked batch keeps its placeholder table in a `MaskingStore` (Loom: the run journal); without one, a resumed masked item fails with `MASKING_LOST` and never returns placeholders as data. | **changed** by the owner: the draft returned masked text |
+| B12 | A masked batch keeps its placeholder table in a `MaskingStore` (Loom: the run journal); without one, a resumed masked item fails with `MASKING_LOST` and never returns placeholders as data. | **changed** by the owner: the draft returned masked text. **Moot in 38b**: masking is one way and keeps no table (R8), so there is nothing to store or lose |
 | B13 | Fabric's `PriceBook` reuses the core's `PriceTable` parser: batch, search and cache rates, one format everywhere. | **changed** by the owner: the draft added the batch line only |
 | B14 | `RoutingLLMClient` hides batches in this phase (R17); batch-aware routing is a later idea. | as proposed |
 | B15 | Batch submit, cancel and end are audited when an `AuditLogger` is given (R18); the Spring starter wires its existing one, and `batch for each` uses the run's audit path. | as proposed |
@@ -377,7 +376,7 @@ batch for each doc in inbox.documents max 500 timeout 24h {
 - **O1 xAI.** The discount, the window, the limits, the models that take batches and the results format were not confirmed from xAI's own pages. A fixture settles them; until then xAI is on the fallback.
 - **O2 Mixed models.** *Settled:* split by model, same provider only (R5).
 - **O3 Service tiers.** OpenAI's discounted 2 h and 8 h background windows, and similar flex tiers, are a per-call setting with lower discounts and shorter waits. Should a later phase add a `ServiceTier` to `LLMRequest`? Out of scope here.
-- **O4 Masking across a restart.** *Settled:* fail closed, with the table kept in a `MaskingStore` or the run journal (B12, R8).
+- **O4 Masking across a restart.** *Settled:* fail closed, with the table kept in a `MaskingStore` or the run journal (B12, R8). *Moot in 38b:* masking keeps no table, so a restart changes nothing (R8).
 - **O5 Caching inside a batch.** Anthropic and Gemini are reported to apply prompt-cache rates inside a batch, Groq not. The cost estimate assumes no cache hits; the charge uses the usage the provider reports. Confirm from fixtures.
 - **O6 Expired items' billing.** "Not billed" is from a secondary source for Anthropic and not stated for the others. Confirm per provider; if any provider bills expired items, R9 charges them for that provider.
 - **O7 Finding a batch after a crash between submit and journal.** *Settled as a design* (B16): look the batch up by a tag. Still to confirm per provider in its live fixture: which field carries the tag (OpenAI's `metadata` is believed to; Gemini's display name may; Anthropic and xAI not checked) and whether recent batches can be listed by it. A provider where this is not confirmed refuses.

@@ -130,22 +130,10 @@ public class DefaultLLMClient implements LLMClient {
     }
 
     /** A provider's batch API behind this client's per-call checks. */
-    private final class CheckedBatchProvider implements io.github.llm4j.batch.BatchProvider {
-        private final io.github.llm4j.batch.BatchProvider delegate;
+    private final class CheckedBatchProvider extends io.github.llm4j.batch.ForwardingBatchProvider {
 
         CheckedBatchProvider(io.github.llm4j.batch.BatchProvider delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public String providerName() {
-            return delegate.providerName();
-        }
-
-        @Override
-        public io.github.llm4j.batch.BatchCapability capability(
-                io.github.llm4j.batch.BatchKind kind, String model) {
-            return delegate.capability(kind, model);
+            super(delegate);
         }
 
         @Override
@@ -161,35 +149,7 @@ public class DefaultLLMClient implements LLMClient {
                 requireToolSupport(request);
                 requireMediaSupport(request);
             }
-            delegate.check(item);
-        }
-
-        @Override
-        public long sizeOf(io.github.llm4j.batch.BatchItem item) {
-            return delegate.sizeOf(item);
-        }
-
-        @Override
-        public String submit(
-                io.github.llm4j.batch.BatchKind kind,
-                String model,
-                List<io.github.llm4j.batch.BatchItem> part) {
-            return delegate.submit(kind, model, part);
-        }
-
-        @Override
-        public io.github.llm4j.batch.BatchProgress progress(String providerId) {
-            return delegate.progress(providerId);
-        }
-
-        @Override
-        public Stream<io.github.llm4j.batch.BatchResult> results(String providerId) {
-            return delegate.results(providerId);
-        }
-
-        @Override
-        public void cancel(String providerId) {
-            delegate.cancel(providerId);
+            super.check(item);
         }
     }
 

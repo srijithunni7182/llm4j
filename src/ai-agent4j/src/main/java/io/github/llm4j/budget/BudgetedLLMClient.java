@@ -34,6 +34,9 @@ import java.util.stream.StreamSupport;
  * The budgets are read from a supplier on every call, so the caller can change which budgets apply
  * (run, agent, step…) without rebuilding clients.
  *
+ * <p>A provider batch through this client is metered the same way, per item (see {@link
+ * #batchProvider()}).
+ *
  * <p>Responses carry {@value #ESTIMATED} (true when usage was estimated) and {@value #COST} (when a
  * price is known) in their metadata.
  */
@@ -139,10 +142,15 @@ public final class BudgetedLLMClient implements LLMClient {
     // ── one call ─────────────────────────────────────────────────────────────────────────────
 
     private Call begin(LLMRequest request) {
+        return begin(request, false);
+    }
+
+    /** Reserves one call, or one batch item at the model's batch price when {@code batched}. */
+    private Call begin(LLMRequest request, boolean batched) {
         BudgetSet set = budgets.get();
         if (set == null) set = BudgetSet.of();
         String modelId = request.getModel() != null ? request.getModel() : model;
-        PriceTable.Price price = prices == null ? null : prices.price(modelId).orElse(null);
+        PriceTable.Price price = priceOf(modelId, batched);
         if (set.hasCostLimit()) {
             if (prices == null) {
                 throw new IllegalStateException(
@@ -175,6 +183,14 @@ public final class BudgetedLLMClient implements LLMClient {
                 sent = withMaxTokens(request, cap);
         }
         return new Call(sent, lease, prompt, price, modelId, searchCap);
+    }
+
+    /** The model's price; for a batch item its batch price, else the standard one (too high). */
+    private PriceTable.Price priceOf(String modelId, boolean batched) {
+        if (prices == null) return null;
+        java.util.Optional<PriceTable.Price> batchPrice =
+                batched ? prices.batchPrice(modelId) : java.util.Optional.empty();
+        return batchPrice.or(() -> prices.price(modelId)).orElse(null);
     }
 
     /** The most the model can write, when the catalogue knows it; null otherwise. */
@@ -220,7 +236,19 @@ public final class BudgetedLLMClient implements LLMClient {
                 charge(new Charge(0, 0, 1, BigDecimal.ZERO, false));
                 return;
             }
+            failed();
+        }
+
+        /** A request the provider refused after it was sent: its prompt and one call, estimated. */
+        void failed() {
             charge(new Charge(prompt, 0, 1, cost(prompt, 0), true));
+        }
+
+        /** A reservation for a call that never happened (a batch item never answered). */
+        synchronized void release() {
+            if (settled) return;
+            settled = true;
+            lease.release();
         }
 
         LLMResponse settle(LLMResponse response, String content) {
@@ -287,6 +315,193 @@ public final class BudgetedLLMClient implements LLMClient {
         private long cacheTokens(LLMResponse response, String key) {
             if (response == null || response.getMetadata() == null) return 0;
             return response.getMetadata().get(key) instanceof Number n ? n.longValue() : 0;
+        }
+    }
+
+    // ── batches ──────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * The wrapped client's batch API, metered as calls are (R9). Before the first part of a batch
+     * is sent, every chat item is estimated and reserved from every applicable budget at the
+     * model's batch price ({@link PriceTable#batchPrice}, else the standard price, which is too
+     * high, never too low), and its answer capped as a call's would be; if one does not fit, the
+     * reservations already taken are given back and the whole batch is refused with {@link
+     * BudgetExceeded}, so no part is sent. When the results are read, each answered item is charged
+     * its reported usage (and carries {@value #COST}); a failed item is charged as a failed call;
+     * an expired, cancelled or missing item gives its reservation back and costs nothing.
+     *
+     * <p>Results read again are not charged again. A batch read by a client that did not submit it
+     * (after a restart) has no reservation to settle, so its answers are charged as spend that was
+     * never reserved ({@link BudgetSet#charge}), never refused. Embedding batches are not metered.
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        return delegate.batchProvider().map(BudgetedBatchProvider::new);
+    }
+
+    /** One reserved batch item: its reservation, and the item as it is sent (answer capped). */
+    private record HeldItem(Call call, io.github.llm4j.batch.BatchItem sent) {}
+
+    private final class BudgetedBatchProvider
+            extends io.github.llm4j.batch.ForwardingBatchProvider {
+        private final Map<io.github.llm4j.batch.BatchItem, HeldItem> prepared =
+                java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+        private final Map<String, Map<String, Call>> submitted =
+                new java.util.concurrent.ConcurrentHashMap<>();
+        private final java.util.Set<String> charged =
+                java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        BudgetedBatchProvider(io.github.llm4j.batch.BatchProvider inner) {
+            super(inner);
+        }
+
+        @Override
+        public Prepared prepare(
+                io.github.llm4j.batch.BatchKind kind, List<io.github.llm4j.batch.BatchItem> items) {
+            List<HeldItem> held = reserveAll(items);
+            Prepared below;
+            try {
+                below = delegate().prepare(kind, held.stream().map(HeldItem::sent).toList());
+            } catch (RuntimeException refused) {
+                giveBack(items, held);
+                throw refused;
+            }
+            for (int i = 0; i < items.size(); i++) prepared.put(items.get(i), held.get(i));
+            return () -> {
+                giveBack(items, held);
+                below.abandon();
+            };
+        }
+
+        /** Reserves every item, or none: a refusal gives back what was already taken. */
+        private List<HeldItem> reserveAll(List<io.github.llm4j.batch.BatchItem> items) {
+            List<HeldItem> held = new java.util.ArrayList<>();
+            try {
+                for (io.github.llm4j.batch.BatchItem item : items) held.add(hold(item));
+            } catch (RuntimeException refused) {
+                held.forEach(h -> h.call().release());
+                throw refused;
+            }
+            return held;
+        }
+
+        private HeldItem hold(io.github.llm4j.batch.BatchItem item) {
+            if (!(item instanceof io.github.llm4j.batch.ChatItem chat))
+                return new HeldItem(null, item);
+            Call call = begin(chat.request(), true);
+            return new HeldItem(call, new io.github.llm4j.batch.ChatItem(chat.id(), call.request));
+        }
+
+        private void giveBack(List<io.github.llm4j.batch.BatchItem> items, List<HeldItem> held) {
+            items.forEach(prepared::remove);
+            for (HeldItem h : held) if (h.call() != null) h.call().release();
+        }
+
+        @Override
+        public String submit(
+                io.github.llm4j.batch.BatchKind kind,
+                String model,
+                List<io.github.llm4j.batch.BatchItem> part) {
+            List<HeldItem> held = new java.util.ArrayList<>();
+            List<io.github.llm4j.batch.BatchItem> unprepared = new java.util.ArrayList<>();
+            for (io.github.llm4j.batch.BatchItem item : part) {
+                HeldItem h = prepared.remove(item);
+                if (h == null) unprepared.add(item);
+                held.add(h);
+            }
+            // a caller that did not prepare the batch: reserve this part now, all or nothing
+            if (!unprepared.isEmpty()) {
+                java.util.Iterator<HeldItem> fresh = reserveAll(unprepared).iterator();
+                for (int i = 0; i < held.size(); i++)
+                    if (held.get(i) == null) held.set(i, fresh.next());
+            }
+            String id;
+            try {
+                id = delegate().submit(kind, model, held.stream().map(HeldItem::sent).toList());
+            } catch (RuntimeException refused) {
+                for (HeldItem h : held) if (h.call() != null) h.call().release();
+                throw refused;
+            }
+            Map<String, Call> calls = new java.util.concurrent.ConcurrentHashMap<>();
+            for (HeldItem h : held) if (h.call() != null) calls.put(h.sent().id(), h.call());
+            submitted.put(id, calls);
+            return id;
+        }
+
+        @Override
+        public Stream<io.github.llm4j.batch.BatchResult> results(String providerId) {
+            List<io.github.llm4j.batch.BatchResult> results;
+            try (Stream<io.github.llm4j.batch.BatchResult> read = delegate().results(providerId)) {
+                results = read.toList();
+            }
+            if (!charged.add(providerId)) return results.stream();
+            Map<String, Call> calls = submitted.remove(providerId);
+            List<io.github.llm4j.batch.BatchResult> out =
+                    calls == null ? chargeUnreserved(results) : settle(calls, results);
+            return out.stream();
+        }
+
+        private List<io.github.llm4j.batch.BatchResult> settle(
+                Map<String, Call> calls, List<io.github.llm4j.batch.BatchResult> results) {
+            List<io.github.llm4j.batch.BatchResult> out = new java.util.ArrayList<>();
+            for (io.github.llm4j.batch.BatchResult result : results) {
+                Call call = calls.remove(result.id());
+                if (call == null) {
+                    out.add(result); // an id this batch never sent: Batches refuses it
+                } else if (result instanceof io.github.llm4j.batch.BatchResult.Succeeded ok) {
+                    LLMResponse settled = call.settle(ok.response(), ok.response().getContent());
+                    out.add(new io.github.llm4j.batch.BatchResult.Succeeded(ok.id(), settled));
+                } else if (result instanceof io.github.llm4j.batch.BatchResult.Failed) {
+                    call.failed();
+                    out.add(result);
+                } else {
+                    call.release();
+                    out.add(result);
+                }
+            }
+            calls.values().forEach(Call::release); // never answered
+            return out;
+        }
+
+        /** Answers of a batch this client did not submit: charged, never refused. */
+        private List<io.github.llm4j.batch.BatchResult> chargeUnreserved(
+                List<io.github.llm4j.batch.BatchResult> results) {
+            BudgetSet set = budgets.get();
+            if (set == null) set = BudgetSet.of();
+            for (io.github.llm4j.batch.BatchResult result : results) {
+                if (result instanceof io.github.llm4j.batch.BatchResult.Succeeded ok) {
+                    chargeAnswer(set, ok.response());
+                } else if (result instanceof io.github.llm4j.batch.BatchResult.Failed) {
+                    notifyCharge(set, model, new Charge(0, 0, 1, BigDecimal.ZERO, true));
+                }
+            }
+            return results;
+        }
+
+        private void chargeAnswer(BudgetSet set, LLMResponse response) {
+            String modelId = response.getModel() != null ? response.getModel() : model;
+            PriceTable.Price price = priceOf(modelId, true);
+            LLMResponse.TokenUsage usage = response.getTokenUsage();
+            boolean estimated = usage == null;
+            long p = estimated ? 0 : usage.getPromptTokens();
+            long c =
+                    estimated
+                            ? estimator.completion(
+                                    response.getContent() == null ? "" : response.getContent())
+                            : usage.getCompletionTokens();
+            BigDecimal money = price == null ? BigDecimal.ZERO : price.cost(p, c);
+            notifyCharge(set, modelId, new Charge(p, c, 1, money, estimated));
+        }
+
+        private void notifyCharge(BudgetSet set, String modelId, Charge charge) {
+            set.charge(charge);
+            for (ChargeListener l : chargeListeners) {
+                try {
+                    l.onCharge(modelId, charge);
+                } catch (RuntimeException ignored) {
+                    // reporting must never break reading results
+                }
+            }
         }
     }
 

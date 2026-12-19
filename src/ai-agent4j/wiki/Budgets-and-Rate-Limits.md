@@ -165,6 +165,9 @@ ReActAgent agent = ReActAgent.builder()
   message naming the model: never silently free.
 - Without a cost limit, a price table still fills in `AgentResult.getUsage().getCost()` and each
   response's `llm4j.cost` metadata.
+- A provider batch is usually cheaper. Give its price with an `@batch` line next to the model's
+  ordinary one (`openai/gpt-4.1@batch = 1.00 / 4.00`); without one a batch is priced at the ordinary
+  rate. See [Batch requests](Batch-Requests.md#budgets-and-batch-prices).
 
 ---
 

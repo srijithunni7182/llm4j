@@ -1,9 +1,9 @@
 # Phase 38 verification plan: batch requests
 
-Status: **spec final** (2026-12-19: amended after a review against every module of the stack; all decisions B1 to B16 taken by the owner the same day). **38a built** (2026-12-19); 38b to 38k not started. Sub-phases:
+Status: **spec final** (2026-12-19: amended after a review against every module of the stack; all decisions B1 to B16 taken by the owner the same day). **38a and 38b built** (2026-12-19); 38c to 38k not started. Sub-phases:
 
 - **38a** the core types (chat and embedding items), `Batches`, the fallback, polling and resume, with `FakeBatchProvider` (R1 to R6, R12);
-- **38b** wrappers, masking with `MaskingStore`, budgets and batch prices, in core and the named Loom and eval4j wrappers (R7 to R9, R17);
+- **38b** wrappers, masking, budgets and batch prices, in core and the named Loom and eval4j wrappers (R7 to R9, R17);
 - **38c** the OpenAI-style batch format: OpenAI chat and Responses through files, the new `OpenAiEmbeddingProvider` and its embedding batch, the dialect switch for `openai_compatible` (R2, R3, R10, R21, B7);
 - **38d** Gemini (chat, and embeddings after O8) and Anthropic, as equals, in either order (R2, R10, R21);
 - **38e** xAI, after O1;
@@ -54,7 +54,7 @@ Strategy: [TEST_STRATEGY.md](TEST_STRATEGY.md).
 | A19 | Batch submit, cancel and end are audited when a logger is given | the R18 tests |
 | A20 | The editor, `weave doctor`, the command reference and the eval report show batch mode as designed | the R19 and R20 tests |
 | A21 | Every module of the stack is either changed as designed or listed as not affected with a reason (DESIGN §6c) | review of the pull request against §6c |
-| A22 | A resumed masked batch never returns placeholders as data: it unmasks from its store or fails `MASKING_LOST` | the R8 tests |
+| A22 | A resumed masked batch never returns placeholders as data: it unmasks from its store or fails `MASKING_LOST` | moot (38b): masking is one way and keeps no table; DESIGN R8 |
 | A23 | Embedding batches return one copied vector per item; `OpenAiEmbeddingProvider` works for calls and batches; local providers fall back | the R21 tests |
 | A24 | `batch for each` accepts only one stateless step with `max`, is checked offline, never submits twice across kill points, replays, and reaches `cancel` and `supervise` | the R22 tests and the CTK scenario |
 | A25 | After an unclear crash, a provider that can find by tag resumes or submits once; one that cannot refuses, with a way to restart in the CLI and in the journal | the R13 tag tests |
@@ -105,6 +105,9 @@ Record here which test failed when each guard in TEST_STRATEGY §4 was broken.
 |---|---|---|
 | `DefaultLLMClient`'s batch check refuses a grounded item (38a) | the condition made always false | `DefaultClientBatchTest.refusesAGroundedRequestBecauseGroundingIsNotBatched` |
 | `DefaultLLMClient`'s batch check refuses tools the provider cannot call (38a) | the `requireToolSupport` call removed | `DefaultClientBatchTest.refusesToolsTheProviderCannotCallBeforeAnythingIsSent` |
+| Masking applies to batches (38b) | `MaskedBatchProvider.submit` sends the original items | `MaskedBatchTest.noPersonalDataInAnyItemReachesTheProvider` |
+| A wrapper that does not know batches hides them (38b) | `RoutingLLMClient.batchProvider()` passes its first client's batch API through | `BatchWrapperCensusTest.everyClientImplementationIsReviewedForBatches` and `aBatchThroughARouterRunsAsRoutedCallsAndNeverReachesTheBatchApi` |
+| The budget reserves all or nothing (38b) | `reserveAll` swallows a refusal and sends the item unreserved | `BudgetedBatchTest.aBatchThatDoesNotFitIsRefusedWholeAndNothingIsSent` and `aCostBudgetWithNoPriceForTheModelRefusesTheBatch` |
 
 ## 5. Documentation to update with the code (CLAUDE.md principle 7)
 
@@ -129,3 +132,22 @@ Refinements to the sketch, now in DESIGN §5: one `BatchProvider` for chat and e
 | A23 (core half) | `BatchesEmbeddingTest` (chunks, dimension and count checks, native path) | met for the fallback; `OpenAiEmbeddingProvider` is 38c |
 
 Coverage of `io.github.llm4j.batch`: 100 % of lines and branches; the JaCoCo rule asks for 0.95 and 0.90. Docs: the new wiki page `Batch-Requests.md` (its nine samples compiled and run by `BatchDocsExamplesTest`), `Home.md`, the module README and `llms.txt`, the root `llms.txt`, `API_COMPATIBILITY.md` and the 6.3.0 release notes.
+
+### 38b: wrappers, masking, budgets and batch prices (2026-12-19)
+
+Built in core: `BatchProvider.prepare` (called once with every item before the first part is sent; its `abandon()` when a part is refused), `ForwardingBatchProvider` for wrapper authors, `MaskingLLMClient` and `BudgetedLLMClient` batch-aware, `PriceTable.batchPrice` (`model@batch` lines) and `BudgetSet.charge` (spend that was never held back: a batch read after a restart). `DefaultLLMClient`'s checked provider now extends `ForwardingBatchProvider`. Outside core: eval4j's `LlmCallCounter` and Loom's `JudgeMeter` and `ServedModelRecorder` are batch-aware; `RoutingLLMClient` and the test doubles hide batches. Requirements R7 to R9 and R17.
+
+**A deviation from the owner's decision B12, to confirm.** B12 assumed `MaskingLLMClient` keeps a placeholder table and unmasks answers. It does neither: it masks one way, with generic labels such as `[EMAIL]`, for calls as for batches. So there is no table to keep across a restart, and `MaskingStore`, `MASKING_LOST` and `maskingLost` are not built. A batch is masked exactly as a call is, and its answers pass through as a call's do (DESIGN R8, amended).
+
+Refinements: the budget reserves in `prepare`, so `Batches` refuses a batch that does not fit before any part is sent, and a part sent without a preparation is reserved on its own, all or nothing. Each held item is sent with its `maxTokens` capped to what the budget can still afford, as a call is, so the wiki tells users to set `maxTokens` on budgeted batch items. Results are read once per part for charging: reading them twice charges once, and the judge meter counts once.
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A7 | `BatchWrapperCensusTest` (every `LLMClient` in the repository's main code is batch-aware or hides batches) | met |
+| A8 | `MaskedBatchTest` (no PII reaches the provider; a fake provider, the `MockWebServer` canary test comes with the first real provider in 38c), `BudgetedBatchTest`, `BatchWrapperEdgesTest`, `BatchPrepareTest` (all or nothing, charged per item), `BatchPriceTest`, `UnreservedChargeTest` (the `@batch` price, the ordinary-price fallback, a read after a restart) | met |
+| A14 | `LlmCallCounterBatchTest`, `JudgeMeterBatchTest`, `ServedModelRecorderBatchTest`; the router in `BatchWrapperCensusTest.aBatchThroughARouterRunsAsRoutedCallsAndNeverReachesTheBatchApi` | met |
+| A22 | moot: masking keeps no table | not applicable |
+| A12 | `mutation-batch`, now also over `MaskingLLMClient$MaskedBatchProvider`, `BudgetedLLMClient$BudgetedBatchProvider` and `PriceTable`: **97.5 %** (341 killed, 3 timed out, 9 survived). No survivor is in the two wrappers. The survivors: the five from 38a, `ConcurrentRun`'s `shutdown` in its constructor (its pool also stops when closed), `ItemIds.require` returning an empty string (no caller uses what it returns), and two boundaries on `eq < 0` in `PriceTable.load`, code from before this phase that a line starting with `=` reaches only as an empty model name | met |
+
+Docs: `Batch-Requests.md` (status, a Wrappers section with batch prices, provider authors), `Budgets-and-Rate-Limits.md` (`@batch` lines), both `llms.txt`, `API_COMPATIBILITY.md`, the 6.3.0 release notes, and DESIGN R8, B12, O4, R12 and the API sketch, TEST_STRATEGY R8 and its guards.
+

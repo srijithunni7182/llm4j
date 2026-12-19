@@ -19,7 +19,15 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - Every item is checked, and a large list split to the provider's limits, before anything is sent. If the provider refuses a later part, the parts it accepted are cancelled.
 - A client with no batch API is refused by default. `fallback(Batches.Fallback.CONCURRENT)` runs the items as ordinary calls through the same client, a few at a time and waiting out rate limits.
 - `LLMClient`, `LLMProvider` and `EmbeddingProvider` gain `batchProvider()`, empty by default. A wrapper that does not override it hides batches, so a batch cannot get around a budget or masking.
-- No provider has its batch API wired yet. The OpenAI-style format, Gemini, Anthropic and xAI come in later sub-phases, and so do budgets, masking and batch prices for batches, eval4j and Loom. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
+- No provider has its batch API wired yet. The OpenAI-style format, Gemini, Anthropic and xAI come in later sub-phases, and so do eval4j and Loom. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
+
+## Batch requests: masking, budgets and batch prices (phase 38b)
+
+- `MaskingLLMClient` masks every batch item before it is sent, as it masks a call.
+- `BudgetedLLMClient` holds the budget for every item before the first part is sent and refuses the whole batch if it cannot. Each item is charged when its result is read, at the model's `@batch` price from the price table (`openai/gpt-4.1@batch = 1.00 / 4.00`), else its ordinary price. Expired and cancelled items give their share back. Set `maxTokens` on the items of a budgeted batch.
+- eval4j's `LlmCallCounter` counts one call per item before it is sent; Loom's judge meter counts batched answers at the batch price.
+- `RoutingLLMClient` hides batches. A test fails when a new client wrapper neither knows batches nor hides them.
+- For wrapper authors: `ForwardingBatchProvider`, and `BatchProvider.prepare(kind, items)`, called once with every item before anything is sent.
 
 ## Development setup works with the 5.x protobuf plugin
 

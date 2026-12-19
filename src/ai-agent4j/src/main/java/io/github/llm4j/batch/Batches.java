@@ -330,6 +330,8 @@ public final class Batches {
     // ---- the native route
 
     private BatchHandle submitNative(Plan plan, List<String> itemIds) {
+        List<BatchItem> everyItem = plan.parts.stream().flatMap(p -> p.items.stream()).toList();
+        BatchProvider.Prepared prepared = provider.prepare(kind, everyItem);
         List<String> accepted = new ArrayList<>();
         int total = plan.parts.size();
         for (int i = 0; i < total; i++) {
@@ -337,7 +339,9 @@ public final class Batches {
             try {
                 accepted.add(provider.submit(kind, part.model, part.items));
             } catch (RuntimeException refused) {
-                throw undo(accepted, i + 1, total, refused);
+                BatchSubmissionException failure = undo(accepted, i + 1, total, refused);
+                abandon(prepared, failure);
+                throw failure;
             }
         }
         accepted.forEach(id -> windows.put(id, plan.window));
@@ -349,6 +353,14 @@ public final class Batches {
                 clock.instant(),
                 itemIds.size(),
                 itemIds);
+    }
+
+    private static void abandon(BatchProvider.Prepared prepared, BatchSubmissionException failure) {
+        try {
+            prepared.abandon();
+        } catch (RuntimeException abandonFailed) {
+            failure.addSuppressed(abandonFailed);
+        }
     }
 
     private BatchSubmissionException undo(

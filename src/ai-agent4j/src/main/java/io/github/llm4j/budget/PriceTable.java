@@ -105,9 +105,14 @@ public final class PriceTable {
         return new PriceTable(prices);
     }
 
+    /** The suffix of a model's batch price line: {@code model@batch = ...}. */
+    public static final String BATCH_SUFFIX = "@batch";
+
     /**
      * Reads {@code model = input / output [/ searches [/ cache read [/ cache write]]]} lines;
-     * {@code #} starts a comment. Write {@code 0} for searches to give a cache rate without one.
+     * {@code #} starts a comment. Write {@code 0} for searches to give a cache rate without one. A
+     * line for {@code model@batch} is the model's price in a provider batch (see {@link
+     * #batchPrice(String)}).
      */
     public static PriceTable load(Path file) throws IOException {
         Map<String, Price> prices = new LinkedHashMap<>();
@@ -137,6 +142,19 @@ public final class PriceTable {
                             parts.length == 5 ? new BigDecimal(parts[4].strip()) : null));
         }
         return new PriceTable(prices);
+    }
+
+    /**
+     * The model's price in a provider batch, from its {@code model@batch} line (exact id, then the
+     * id without its provider prefix); empty when the file has none, and then the caller uses
+     * {@link #price(String)}, which is too high for a batch, never too low.
+     */
+    public Optional<Price> batchPrice(String model) {
+        if (model == null) return Optional.empty();
+        Price p = prices.get(model + BATCH_SUFFIX);
+        if (p == null && model.contains("/"))
+            p = prices.get(model.substring(model.indexOf('/') + 1) + BATCH_SUFFIX);
+        return Optional.ofNullable(p);
     }
 
     /**

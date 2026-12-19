@@ -31,6 +31,30 @@ public interface BatchProvider {
     default void check(BatchItem item) {}
 
     /**
+     * Called once with every item of a native batch, after each has passed {@link #check} and
+     * before the first part is sent. A wrapper that must hold something for the whole batch takes
+     * it here, such as a budget's reservation, and throws to refuse the whole batch with nothing
+     * sent. A wrapper calls its delegate's {@code prepare} too, and gives back what it holds if
+     * that throws. The default holds nothing.
+     *
+     * @return what was taken; {@link Batches} abandons it when the batch is not sent after all (a
+     *     part was refused and the accepted parts were cancelled)
+     */
+    default Prepared prepare(BatchKind kind, List<BatchItem> items) {
+        return Prepared.NOTHING;
+    }
+
+    /** What {@link #prepare} took for a batch, to be given back if the batch is not sent. */
+    @FunctionalInterface
+    interface Prepared {
+        /** Holds nothing. */
+        Prepared NOTHING = () -> {};
+
+        /** Gives back what was taken; called at most once. */
+        void abandon();
+    }
+
+    /**
      * The item's size in bytes as the provider will count it against {@link
      * BatchCapability#maxBytes()}. The default estimates it from the text's UTF-8 length plus a
      * fixed overhead; a provider that knows its encoding should say exactly.

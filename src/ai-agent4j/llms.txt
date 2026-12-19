@@ -20,7 +20,7 @@ Maven: `io.github.srijithunni7182:ai-agent4j:5.0`. This file covers the core lib
   - `ServiceUnavailableException`;
   - `ContentBlockedException`.
 - `RoutingLLMClient` routes by cost, for example a fast model for easy steps and a stronger one for hard ones.
-- `Batches.builder(client).build().run(items)` sends many `ChatItem`s or `EmbeddingItem`s as one provider batch (cheaper, answered within a window) and returns one `BatchResult` per item in order; `submit` returns a `BatchHandle` whose `token()` resumes it elsewhere. A client with no batch API is refused unless `fallback(Batches.Fallback.CONCURRENT)` runs the items as bounded ordinary calls. The contract is supported; the providers' own batch APIs are coming.
+- `Batches.builder(client).build().run(items)` sends many `ChatItem`s or `EmbeddingItem`s as one provider batch (cheaper, answered within a window) and returns one `BatchResult` per item in order; `submit` returns a `BatchHandle` whose `token()` resumes it elsewhere. A client with no batch API is refused unless `fallback(Batches.Fallback.CONCURRENT)` runs the items as bounded ordinary calls. PII masking and budgets apply to batch items (price a batch with a `model@batch` line in the price table). The contract is supported; the providers' own batch APIs are coming.
 
 ## Tools
 

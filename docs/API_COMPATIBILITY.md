@@ -432,6 +432,16 @@ All additive. A client, provider or embedding provider that does not override th
 - The defaults `LLMClient.batchProvider()`, `LLMProvider.batchProvider()` and `EmbeddingProvider.batchProvider()`, all empty. A wrapper that keeps the default hides the batch API of what it wraps: that is deliberate, so a batch cannot go around a budget or masking that does not know batches.
 - `DefaultLLMClient.batchProvider()` exposes its provider's batch API, with the checks it applies to a call (tools, media, and a refusal of grounded requests).
 
+### Batch requests through wrappers (phase 38b, after 6.2.0)
+
+All additive.
+
+- `BatchProvider.prepare(BatchKind, List<BatchItem>)` and its result `BatchProvider.Prepared` (`NOTHING`, `abandon()`); the default does nothing, so a provider written against 38a still compiles and behaves the same.
+- The abstract class `ForwardingBatchProvider`, which passes every method of a `BatchProvider` through.
+- `PriceTable.batchPrice(String)` and `PriceTable.BATCH_SUFFIX` (`@batch`). A price file whose model ids already contained `@batch` would now read them as batch prices.
+- `BudgetSet.charge(Charge)`, which records spend that was never held back.
+- `batchProvider()` overridden by `MaskingLLMClient`, `BudgetedLLMClient`, eval4j's `LlmCallCounter` and Loom's `JudgeMeter` and `ServedModelRecorder`: a batch through them, which 38a refused, now reaches the provider's batch API.
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**
