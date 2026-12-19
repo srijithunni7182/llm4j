@@ -222,7 +222,7 @@ public final class OpenAiEmbeddingProvider implements EmbeddingProvider {
 
         /**
          * Declares that the server takes OpenAI's batch format for embeddings with these limits
-         * (decision B7). {@link OpenAiStyleBatches#OPENAI_DOCUMENTED} holds OpenAI's documented
+         * (decision B7). {@link io.github.llm4j.batch.BatchLimits#OPENAI} holds OpenAI's documented
          * limits.
          */
         public Builder batch(BatchCapability capability) {

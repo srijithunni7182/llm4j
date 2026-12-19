@@ -78,19 +78,6 @@ public class AnthropicProvider implements DescribableProvider {
     private io.github.llm4j.batch.BatchCapability batchCapability =
             io.github.llm4j.batch.BatchCapability.NONE;
 
-    /**
-     * What Anthropic's documentation said on 2026-12-19 about Message Batches: up to 100,000
-     * requests or 256 MB in one batch, answered within 24 hours, at half the price; results kept 29
-     * days. Not yet confirmed by a recorded batch (decision B6), so the provider does not use it
-     * until declared with {@link #withBatch}.
-     */
-    public static final io.github.llm4j.batch.BatchCapability BATCH_DOCUMENTED =
-            io.github.llm4j.batch.BatchCapability.of(
-                    100_000,
-                    256L * 1024 * 1024,
-                    java.time.Duration.ofHours(24),
-                    java.time.LocalDate.of(2026, 12, 19));
-
     public AnthropicProvider(LLMConfig config) {
         this(config, null);
     }
@@ -421,7 +408,7 @@ public class AnthropicProvider implements DescribableProvider {
 
     /**
      * This provider, sharing its HTTP layer, with Message Batches switched on at these limits
-     * ({@link #BATCH_DOCUMENTED} holds the documented ones).
+     * ({@link io.github.llm4j.batch.BatchLimits#ANTHROPIC} holds the documented ones).
      */
     public AnthropicProvider withBatch(io.github.llm4j.batch.BatchCapability capability) {
         AnthropicProvider copy = new AnthropicProvider(config, http, effort);

@@ -101,7 +101,8 @@ public final class ResponsesDialect {
 
     /**
      * This dialect, declaring that the server accepts OpenAI's batch format on the Responses path
-     * with these limits (decision B7). {@link OpenAiStyleBatches#OPENAI_DOCUMENTED} holds OpenAI's.
+     * with these limits (decision B7). {@link io.github.llm4j.batch.BatchLimits#OPENAI} holds
+     * OpenAI's.
      */
     public ResponsesDialect withBatch(io.github.llm4j.batch.BatchCapability capability) {
         return new ResponsesDialect(

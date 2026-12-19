@@ -19,8 +19,6 @@ import io.github.llm4j.telemetry.ErrorCategory;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -56,15 +54,6 @@ public final class OpenAiStyleBatches implements BatchProvider {
 
     /** The longest result line read, in characters (an answer or an embedding vector). */
     public static final int MAX_LINE_CHARS = 16 * 1024 * 1024;
-
-    /**
-     * What OpenAI's documentation said on 2026-12-19: up to 50,000 requests and 200 MB in one input
-     * file, answered within 24 hours, at half the price. Not yet confirmed by a recorded batch
-     * (decision B6), so no provider uses it by default; declare it to switch batches on.
-     */
-    public static final BatchCapability OPENAI_DOCUMENTED =
-            BatchCapability.of(
-                    50_000, 200L * 1024 * 1024, Duration.ofHours(24), LocalDate.of(2026, 12, 19));
 
     private static final Logger logger = LoggerFactory.getLogger(OpenAiStyleBatches.class);
     private static final ObjectMapper JSON = new ObjectMapper();

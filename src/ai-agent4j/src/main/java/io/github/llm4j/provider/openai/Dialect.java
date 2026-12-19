@@ -325,7 +325,7 @@ public final class Dialect {
 
     /**
      * This dialect, declaring that the server accepts OpenAI's batch format with these limits
-     * (decision B7): {@code Dialect.OPENAI.withBatch(OpenAiStyleBatches.OPENAI_DOCUMENTED)}.
+     * (decision B7): {@code Dialect.OPENAI.withBatch(BatchLimits.OPENAI)}.
      */
     public Dialect withBatch(io.github.llm4j.batch.BatchCapability capability) {
         return toBuilder().batch(capability).build();
@@ -604,7 +604,8 @@ public final class Dialect {
         /**
          * Declares that the server accepts OpenAI's batch format with these limits (decision B7).
          * Declare it only for a server whose documentation says so: a batch sent to a server that
-         * does not is refused by it. {@link OpenAiStyleBatches#OPENAI_DOCUMENTED} holds OpenAI's.
+         * does not is refused by it. {@link io.github.llm4j.batch.BatchLimits#OPENAI} holds
+         * OpenAI's.
          */
         public Builder batch(io.github.llm4j.batch.BatchCapability capability) {
             return batch(capability, BatchFormat.FILES, null);

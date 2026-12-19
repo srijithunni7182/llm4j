@@ -59,20 +59,6 @@ public class GoogleProvider implements DescribableProvider {
     private io.github.llm4j.batch.BatchCapability batchCapability =
             io.github.llm4j.batch.BatchCapability.NONE;
 
-    /**
-     * What Google's documentation said on 2026-12-19 about Gemini batch mode with inline requests:
-     * about 20 MB of requests in one batch, a 24-hour target (pending jobs expire after 48 hours),
-     * at half the price. The item count is not documented; 10,000 is used to keep the inline
-     * answers small. Not yet confirmed by a recorded batch (decision B6), so the provider does not
-     * use it until declared with {@link #withBatch}.
-     */
-    public static final io.github.llm4j.batch.BatchCapability BATCH_DOCUMENTED =
-            io.github.llm4j.batch.BatchCapability.of(
-                    10_000,
-                    20L * 1024 * 1024,
-                    java.time.Duration.ofHours(48),
-                    java.time.LocalDate.of(2026, 12, 19));
-
     public GoogleProvider(LLMConfig config) {
         this(config, new HttpClientWrapper(config), new ObjectMapper());
     }
