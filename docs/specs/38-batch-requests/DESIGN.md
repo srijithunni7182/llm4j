@@ -1,6 +1,6 @@
 # Phase 38 design: batch requests
 
-Status: **draft for review** (written 2026-12-19, amended the same day after a review against every module of the stack, §6b and §6c; the decisions B1 to B16 are proposals for the owner). Layer: core (`ai-agent4j`: a batch API, the providers, budgets, prices, masking, call telemetry), eval4j and eval4j-report, Loom (`weave eval`, `weave doctor`, the trace), loom-inspect-core, loom-inspect and loom-fabric (cost and latency of batched calls), the Spring Boot starter, the VS Code extension, docs. No change to the Loom language.
+Status: **final** (written 2026-12-19, amended the same day after a review against every module of the stack, §6b and §6c; **all sixteen decisions taken by the owner on 2026-12-19**, §7; five of them changed the draft: B5, B10, B11, B12 and B13). Layer: core (`ai-agent4j`: a batch API, the providers, budgets, prices, masking, call telemetry), eval4j and eval4j-report, Loom (`weave eval`, `weave doctor`, the trace), loom-inspect-core, loom-inspect and loom-fabric (cost and latency of batched calls), the Spring Boot starter, the VS Code extension, the CTK, docs. **One addition to the Loom language**: `batch for each` (R22).
 Documents: [TEST_STRATEGY.md](TEST_STRATEGY.md), [VERIFICATION.md](VERIFICATION.md). Builds on phase 30 (a capability each provider declares, data recorded from the docs on a date) and phase 31 (cache rates in `PriceTable`).
 
 ## 1. Problem
@@ -26,14 +26,17 @@ Goals:
 - Every module of the stack is accounted for: what it must do with a batch, or why it is not affected (§6c).
 - A crash never makes a user pay for the same batch twice (R13).
 - What a dashboard shows for a batch is true: the batch price, and no latency spikes made of a 24-hour wait (R14, R15).
+- Embedding requests can be batched too, with a new OpenAI embedding provider beside Gemini's (R21).
+- A workflow can batch one stateless step over a bounded list with `batch for each` (R22).
 
 Non-goals:
 
-- **Agents and whole workflows.** A tool-calling agent's next turn depends on its last one, so its calls cannot be submitted together. Only independent single calls are batched.
+- **Agents and whole workflows.** A tool-calling agent's next turn depends on its last one, so its calls cannot be submitted together. Only independent single calls are batched; inside a workflow, only the one stateless step of a `batch for each` (R22).
 - Streaming (a batch has no stream).
-- Embedding and image batches. The request types differ; the same design can take them later (B10).
+- Image batches. The same sealed item type can take them later.
+- Bringing **all** embedding calls (batched or not) under budgets and PII masking. `EmbeddingProvider` is not an `LLMClient`, so today neither applies to it; batched embeddings are no weaker than unbatched ones, and the gap is a follow-up (O9).
+- Several steps per item in `batch for each`, and batch-aware routing (B11, B14).
 - OpenAI's discounted background windows on the Responses API (2 h and 8 h, reported at 30% and 40% off) and other "flex" tiers. They are a per-call service tier, not a batch, and belong with a later service-tier setting (O3).
-- New Loom syntax such as a batched `for each` (B11).
 - Reading a provider's documentation at run time. Support is **data** in the repository, recorded from the docs on a date (as phase 30, N9).
 
 ## 3. What the providers' documentation says (read 2026-12-19)
@@ -53,6 +56,8 @@ Read on the date above, from the vendors' pages and, where marked ▲, from seco
 | **Perplexity**, **Qwen**, **Sarvam** | not found ? | | | | |
 | **Ollama** | no: it runs locally or on Ollama Cloud, and there is no discount to get | | | | |
 
+Embeddings: OpenAI's batch endpoint list includes `/v1/embeddings` (from its API reference). Whether Gemini's batch mode takes embedding requests, and in what shape, was **not** confirmed ? (O8).
+
 What all the native APIs share, and what the design relies on:
 
 - each request carries a **caller-chosen id** that comes back with its result; results may arrive in **any order**;
@@ -64,28 +69,41 @@ What all the native APIs share, and what the design relies on:
 
 | Provider kind in the repo | Decision |
 |---|---|
-| `anthropic` | native batch (the first provider built, B5) |
-| `openai` (chat), `openai` with `api: responses` | native batch, through a JSONL file |
+| `openai` (chat), `openai` with `api: responses` | native batch, through a JSONL file; built first, because the generic kind and probably xAI and Kimi reuse its format (B5) |
 | `google` | native batch, inline up to the documented size, then a file |
+| `anthropic` | native batch, inline JSON |
 | `xai` | native batch once its fixture settles the shape and the models (B6) |
 | `kimi` (preview vendor) | off until a fixture exists, as for every preview vendor |
 | `openai_compatible` (generic: Groq, Together, Mistral, DeepSeek, vLLM, …) | **fallback by default.** A user who knows their server takes OpenAI-style batch files can say so in the dialect builder (B7), as phase 30 did for structured output |
 | `perplexity`, `perplexity_router`, `qwen`, `ollama` | fallback only |
 | Sarvam (translation, speech), the typed-decision provider | not applicable: their calls are not `LLMRequest` chat calls |
 
+Embedding providers:
+
+| Embedding provider | Decision |
+|---|---|
+| `GeminiEmbeddingProvider` (core) | native embedding batch, after O8 and its fixture (B6) |
+| `OpenAiEmbeddingProvider` (core, **new in this phase**) | ordinary calls and native embedding batch; it takes a base URL, so an OpenAI-compatible server can use it for calls, and batches there only when declared (B7) |
+| `DjlEmbeddingProvider`, `OnnxEmbeddingProvider` (addons) | local: fallback only, nothing to discount |
+
 ## 5. The API
 
 All new public types live in a new package `io.github.llm4j.batch` in `ai-agent4j`. Sketch (javadoc and validation left out):
 
 ```java
-// One independent request and the id its result will carry.
-public record BatchItem(String id, LLMRequest request) { }   // id: ^[A-Za-z0-9_-]{1,64}$, unique in a batch
+// One independent request and the id its result will carry. A batch holds items of one kind only.
+public sealed interface BatchItem permits ChatItem, EmbeddingItem {
+    String id();                                               // ^[A-Za-z0-9_-]{1,64}$, unique in a batch
+}
+public record ChatItem(String id, LLMRequest request) implements BatchItem { }
+public record EmbeddingItem(String id, String text) implements BatchItem { }
 
 // The answer for one item: exactly one per submitted item.
-public sealed interface BatchResult permits Succeeded, Failed, Expired, Cancelled {
+public sealed interface BatchResult permits Succeeded, Embedded, Failed, Expired, Cancelled {
     String id();
 }
 public record Succeeded(String id, LLMResponse response) implements BatchResult { }
+public record Embedded(String id, float[] vector) implements BatchResult { }   // copied in and out; equals by content
 public record Failed(String id, BatchError error) implements BatchResult { }   // error: a category and a message, never a secret
 public record Expired(String id) implements BatchResult { }
 public record Cancelled(String id) implements BatchResult { }
@@ -99,6 +117,13 @@ public record BatchHandle(String provider, List<String> providerIds, Instant sub
 
 public enum BatchMode { NATIVE, CONCURRENT }
 
+// Keeps a masked batch's placeholder table across a restart (R8). Loom's run journal is one.
+public interface MaskingStore {
+    void save(String handleToken, MaskingTable table);
+    Optional<MaskingTable> load(String handleToken);
+    void delete(String handleToken);
+}
+
 public record BatchProgress(int queued, int running, int succeeded, int failed, int expired, int cancelled) { }
 
 // What a client can do, answered per model without a network call.
@@ -109,6 +134,7 @@ public record BatchCapability(boolean supported, int maxItems, long maxBytes, Du
 // The entry point.
 public final class Batches {
     public static Builder builder(LLMClient client);
+    public static Builder builder(EmbeddingProvider embeddings);   // embedding batches (R21)
 
     public BatchHandle submit(List<BatchItem> items);          // returns once the provider has accepted every part
     public BatchProgress progress(BatchHandle handle);
@@ -125,6 +151,9 @@ public final class Batches {
         Builder clock(Clock clock);
         Builder sleeper(Sleeper sleeper);                      // io.github.llm4j.ratelimit.Sleeper
         Builder listener(BatchListener listener);
+        Builder auditLogger(AuditLogger logger);              // R18
+        Builder maskingStore(MaskingStore store);              // R8
+        Builder keepProviderFiles();                           // B9
         Batches build();
     }
     public enum Fallback { REFUSE, CONCURRENT }
@@ -139,12 +168,13 @@ Batches batches = Batches.builder(client)              // the same client the ap
         .build();
 
 List<BatchItem> items = cases.stream()
-        .map(c -> new BatchItem(c.id(), judgeRequest(c)))
+        .map(c -> (BatchItem) new ChatItem(c.id(), judgeRequest(c)))
         .toList();
 
 for (BatchResult r : batches.run(items)) {
     switch (r) {
         case Succeeded s -> record(s.id(), s.response());
+        case Embedded e  -> { }                          // not in a chat batch
         case Failed f    -> retryLater(f.id(), f.error());
         case Expired e   -> retryLater(e.id(), null);
         case Cancelled c -> { }
@@ -164,15 +194,15 @@ public interface BatchProvider {                       // implemented by a provi
 }
 ```
 
-and `LLMClient` gains one default method, `default Optional<BatchProvider> batchProvider() { return Optional.empty(); }`.
+and `LLMClient` gains one default method, `default Optional<BatchProvider> batchProvider() { return Optional.empty(); }`. Embedding providers get the same shape: an optional `EmbeddingBatchProvider`, and `EmbeddingProvider` gains `default Optional<EmbeddingBatchProvider> batchProvider()`. The existing `embedBatch(List<String>)` is a **synchronous** call at full price and keeps its meaning; its javadoc gains a sentence pointing at `Batches` for the provider's batch API, so the two are not confused.
 
 ## 6. Requirements
 
-**R1 Items and results.** A `BatchItem` is an id and an ordinary `LLMRequest`. The id must match `^[A-Za-z0-9_-]{1,64}$` (the strictest documented rule, Anthropic's) and be unique in the batch; a duplicate, a blank id or a request with streaming or a tool loop asked for is refused before anything is sent, naming the item. `results` returns **exactly one** `BatchResult` per submitted item, in no promised order: an id the provider never answered becomes `Expired` (or `Cancelled` after a cancel), and an id the provider answers that was never submitted is an error, never a result. Ids are the caller's; the library does not put request text in them, because they show in the provider's console.
+**R1 Items and results.** A `BatchItem` is an id and either an ordinary `LLMRequest` (`ChatItem`) or a text to embed (`EmbeddingItem`); a batch mixing the two is refused. The id must match `^[A-Za-z0-9_-]{1,64}$` (the strictest rule any provider documents) and be unique in the batch; a duplicate, a blank id or a request with streaming or a tool loop asked for is refused before anything is sent, naming the item. `results` returns **exactly one** `BatchResult` per submitted item, in no promised order: an id the provider never answered becomes `Expired` (or `Cancelled` after a cancel), and an id the provider answers that was never submitted is an error, never a result. Ids are the caller's; the library does not put request text in them, because they show in the provider's console.
 
 **R2 A capability the client declares, per model.** `batchProvider()` returns the provider's batch support, and `BatchProvider.batchCapability(model)` answers from data recorded in the repository: supported or not, the size limits, the window and the date the docs were read (`readOn`). **Unknown means not supported**, as in phase 30: a model nobody recorded is not batched natively.
 
-**R3 Splitting.** A list larger than the provider's item or byte limit is split into parts that each fit, submitted in order. The handle keeps every part's provider id. If a later part is refused after earlier parts were accepted, `submit` cancels the accepted parts and throws, so a batch is never left half submitted without the caller knowing (B4).
+**R3 Splitting.** A list larger than the provider's item or byte limit is split into parts that each fit, submitted in order. The handle keeps every part's provider id. Before the first part is sent, **every** part is checked locally against the provider's documented limits (count, bytes, id rules), so most refusals happen before anything is sent. If the provider still refuses a later part after earlier parts were accepted (a full queue, say), `submit` cancels the accepted parts and throws, so a batch is never left half submitted without the caller knowing (B4).
 
 **R4 Polling and waiting.** `progress` asks the provider, never guesses. `run` polls with an increasing interval (default first 30 s, at most 5 min) using the injected `Sleeper` and `Clock`, so tests never wait. When the `deadline` passes, `run` cancels the batch, collects what finished, and returns the rest as `Cancelled`; it never blocks forever. Every HTTP call made while polling has the client's timeout.
 
@@ -181,7 +211,7 @@ and `LLMClient` gains one default method, `default Optional<BatchProvider> batch
 - with `Fallback.REFUSE` (the default) `submit` throws a `BatchNotSupportedException` that names the provider and model and says how to allow the fallback;
 - with `Fallback.CONCURRENT` the items run as ordinary `chat` calls on a bounded pool (`concurrency`, default 4, at most 64), through the same client chain, honouring `RateLimited` waits. The handle records `BatchMode.CONCURRENT`, the listener is told, and the price is the standard one.
 
-A batch never mixes modes. A batch whose items name more than one model is refused natively (providers bind a batch to one model or endpoint) and is split by model only when the caller asks (O2).
+A batch never mixes modes. A batch whose items name more than one model of the **same provider** is split into one native batch per model behind one handle (providers bind a batch to one model or endpoint), and B4's all-or-nothing rule holds across those parts; `ClassifierComparison` relies on this. Items for more than one provider are refused: each provider needs its own client (O2, settled).
 
 **R6 Resume after a restart.** A native batch outlives the JVM that submitted it. `BatchHandle.token()` is a short string holding the provider kind, the provider ids, the time, the item count and the mode, and **nothing else**: no key, no request text, no endpoint credential. `Batches.progress`, `results` and `cancel` work on a handle parsed from a token in a new process with a client built for the same provider. A concurrent-mode handle cannot be resumed (its work lived in the old process); `progress` on one says so.
 
@@ -201,7 +231,10 @@ The wrappers in published modules, and what each does (found by `grep "implement
 
 Test doubles (`DemoLLMClient`, `ScriptedClient`, `FakeJudge`, Loom's `Transcript`) and the examples' wrappers (`MeteredLLMClient` in `examples/getviral`) keep the empty default; they are not published.
 
-**R8 PII masking.** `MaskingLLMClient` implements `batchProvider()` by masking every item's request before the delegate submits it and unmasking each `Succeeded` response when it is read. The mapping from placeholders to values is held in memory per handle and is **never** put in the token or sent anywhere. After a restart the mapping is gone, so `results` on a resumed masked batch returns the masked text and says so through the listener; this is documented, not hidden (O4).
+**R8 PII masking.** `MaskingLLMClient` implements `batchProvider()` by masking every item's request before the delegate submits it and unmasking each `Succeeded` response when it is read. The table from placeholders to values is held in memory per handle and is **never** put in the token or sent to the provider.
+
+- With a `MaskingStore` (Java) the table is saved when the batch is submitted and deleted when its results have been read, so a resumed batch unmasks as usual. In Loom the **run journal** is the store: it already holds the unmasked answers of finished steps for replay, so keeping the table beside the batch step adds no new place where personal data lives (B12).
+- Without one, a resumed masked batch **never returns placeholders as data**: each item whose table is gone comes back as `Failed` with category `MASKING_LOST` and a message saying the batch was resumed without its masking table, and the listener's `maskingLost` fires. The money is spent; no wrong value flows on. This is the fail-closed choice (B12, O4 settled).
 
 **R9 Budgets and prices.**
 
@@ -231,11 +264,14 @@ Test doubles (`DemoLLMClient`, `ScriptedClient`, `FakeJudge`, Loom's `Transcript
 
 ## 6b. Requirements for the rest of the stack
 
-**R13 A crash never pays twice (Loom, `weave eval`).** CLAUDE.md: "a retry, resume or rewind must never repeat a send or a payment". A submitted batch is a payment, so `weave eval --batch` journals it:
+**R13 A crash never pays twice (Loom: `weave eval --batch` and `batch for each`).** CLAUDE.md: "a retry, resume or rewind must never repeat a send or a payment". A submitted batch is a payment, so it is journaled. For `weave eval --batch` the journal is `.loom/batches/<run>.json`; for `batch for each` it is the run journal, under the step's id (R22). The protocol is the same:
 
-1. **Before** submitting, it writes an intent record to `.loom/batches/<run>.json`: the dataset version, the script hash (as `EvalRecord` already keeps), the provider kind and the item ids. No request text, no key.
+1. **Before** submitting, it writes an intent record: a random **tag**, the provider kind and the item ids, and for `weave eval` the dataset version and the script hash (as `EvalRecord` already keeps). No request text, no key. The batch is submitted carrying the tag in whatever field the provider offers for the caller's own label (O7).
 2. **After** the provider accepts, it adds the handle's token to the same record. Both writes are atomic (a temporary file, then a rename).
-3. On start, `weave eval --batch` looks for a record with the same dataset version and script hash. With a token, it **resumes** that batch and prints that it did, rather than submitting again. With an intent but no token (the crash fell between the submit and the second write), the provider may or may not have accepted the batch, so it **refuses to submit**, says so and says how to check the provider's console. `--batch-restart` cancels a recorded batch (if it has a token) and submits a new one; the user says so explicitly.
+3. On start, it looks for a record (for `weave eval`, one with the same dataset version and script hash). With a token, it **resumes** that batch and says so, rather than submitting again. With an intent but no token, the crash fell between the submit and the second write, so:
+   - where the provider's capability data says it can find a batch by its tag (verified in the provider's live fixture, B6), it lists the provider's recent batches: if the tag is found it **resumes** that batch; if the provider confirms there is none it **submits** normally;
+   - otherwise, or if the provider cannot be asked, it **refuses to submit** (B16). `weave eval` exits non-zero, says how to check the provider's console and names `--batch-restart`; a `batch for each` step fails with category `BATCH_STATE_UNKNOWN`, and the host decides with `journal.restartBatch(stepId)`, the way `journal.answer(...)` settles a human wait, so a run on a server never needs a command line.
+   `--batch-restart` (or `restartBatch`) cancels a recorded batch if it has a token, then submits a new one.
 4. When the results are read and the evaluation is recorded, the batch record is deleted.
 
 A record for another dataset version or script hash is reported, not resumed, and not deleted without `--batch-restart`.
@@ -246,8 +282,8 @@ A record for another dataset version or script hash is reported, not resumed, an
 
 - `RunTracing` carries the batch marker into the trace event and the OpenTelemetry record as attributes (`llm4j.batch.mode`, `llm4j.batch.id`).
 - `loom-inspect-core` keeps batched calls out of latency percentiles and out of the latency-spike incident; they appear as their own row in the tools and models tables.
-- `PriceBook` (`loom-inspect-core/.../state/PriceBook.java`), the server's own price parser, accepts the `model@batch = input / output` line of B8 and prices a call marked native with it. Today `PriceBook` reads only `model = input / output` and the core reads cache and search rates too; this phase adds the batch line to both and does **not** widen the older difference (B13). Without a batch line, a native call is priced at the standard rate and the page says "standard rate, no batch price set".
-- Fabric's Configuration page accepts and checks the batch line like the others; the price table shows a batch column; the simulator gets one scenario with a batch of calls, some expired.
+- `PriceBook` (`loom-inspect-core/.../state/PriceBook.java`), the server's own price parser, is replaced by a call to the core's `PriceTable` parser, so Fabric reads the whole format: search, cache-read, cache-write and the `model@batch` lines of B8. Today `PriceBook` reads only `model = input / output` and refuses any line with more; that gap closes in this phase (B13). One parser then serves the CLI, Fabric and the Spring starter. A call marked native is priced with the model's batch line; without one, at the standard rate, and the page says "standard rate, no batch price set". Cached tokens are priced at the cache rates, batched or not.
+- Fabric's Configuration page accepts and checks every line the core's format allows; the price table shows search, cache and batch columns; the simulator gets one scenario with a batch of calls, some expired.
 - Loom's `CostEstimator`, which `weave review`, `preflight` and `whatif` use, reads the batch line only where a batch will run (`weave eval --batch`); a workflow run is never estimated at the batch price.
 
 `loom-inspect*` and `loom-fabric` compile against the installed Loom jar, so this requirement is built after R13 and R14 are installed (`make observe-jars`).
@@ -266,52 +302,82 @@ A record for another dataset version or script hash is reported, not resumed, an
 
 **R20 eval4j-report.** The report shows, per run: the mode per provider, how many items ran natively and how many fell back, and the cost at the rate charged beside what it would have cost at the standard rate.
 
+**R21 Embedding batches (core).**
+
+- `EmbeddingItem`s go through `Batches.builder(EmbeddingProvider)`. One result per item: `Embedded` with the vector, or `Failed`, `Expired`, `Cancelled`. Vectors are copied when stored and when returned; a vector of the wrong dimension (`getDimensions()`) is a `Failed` item, not a result.
+- `GeminiEmbeddingProvider` implements `EmbeddingBatchProvider` after O8 is settled and its fixture recorded (B6).
+- A new **`OpenAiEmbeddingProvider`** in core (`agent/rag/embedding`): `embed`, `embedBatch` (synchronous, the provider's array input) and `getDimensions`, over the shared HTTP layer and Jackson, with the key as a `SecretRef` resolved per request; and `EmbeddingBatchProvider` through OpenAI's batch API on `/v1/embeddings`. It takes a base URL; on another host it batches only when declared (B7). No new dependency.
+- Local providers (DJL, ONNX in addons) keep the empty default and use the fallback, which calls `embedBatch` in bounded chunks.
+- Fallback, splitting, resume, the journal, provider files, telemetry and audit work as for chat items. Prices: `model@batch` lines with an input rate (output `0`).
+- Embedding calls are outside budgets and masking today, batched or not; this phase does not change that (non-goal, O9).
+
+**R22 `batch for each` in Loom.**
+
+```loom
+batch for each doc in inbox.documents max 500 timeout 24h {
+    extract Invoice from doc -> invoices[doc.id] on_failure {
+        note "Could not read {doc.id}: {_error}"
+    }
+}
+```
+
+- **Body.** Exactly **one** stateless step: an `extract`, or an `intentclassify` on a chat model, storing into the map form `-> results[key]`, with its own per-item `retry` and `on_failure`. Anything else in the body (an agent, `delegate`, a tool, `human_prompt`, a second step, `alt`) is a load error naming the line. Several steps are written as several `batch for each` loops in a row (B11).
+- **`max N` is required.** A batch is money committed at once, so the bound of the existing `for each ... max` (and its `on_too_many`) is mandatory, not a review warning.
+- **Checked before it runs.** `weave check` reads the provider's batch capability offline, as it already does for grounding. A step whose provider and model cannot batch natively is an **error** unless the loop says `fallback concurrent` (B2 in the language). `weave review` shows the step's cost at the batch rate, or the standard rate with the reason.
+- **Waiting.** The step polls with backoff until the batch ends or `timeout` passes, holding its process; its intent, tag and token are in the run journal (R13), so a crashed or redeployed run resumes the same batch and never submits it twice. When `timeout` passes, the batch is cancelled and each unfinished item goes to its `on_failure` with `_error` "expired" or "cancelled". A finished batch step replays from the journal like any step.
+- **Guarantees.** The run's budget reserves the whole batch (B3, R9); `pii: mask` on the extractor masks every item, with the table kept in the journal (R8); `retry` on an item resubmits failed items as one smaller batch, bounded by the retry count; `cancel` on a started workflow (phase 33) cancels the provider batch; `supervise` sees the step's progress.
+- **Trace and tools.** Trace events `batch_submitted`, `batch_progress` and `batch_ended` (counts, mode, cost; never item text), and each item's `extract_end` or `intentclassify_end` marked batched. `weave graph` draws the loop as a `for each` labelled "batch" (no new node kind, so `graph-render` is unchanged). `weave test` scripts the step like the unbatched one; `weave eval --mock` gives well-formed values without a provider; `weave capture` and `weave why` treat each item as its own step. `weave audit` treats the step like its unbatched form.
+- **What changes together** (CLAUDE.md): `LOOM_GUIDE.md` (its `loom` blocks are parse-tested), `LOOM_PROMPT.md`, `docs/guide/06-build-the-workflow.md`, the VS Code grammar and snippets, a CTK scenario, the `llm4j-workflow-guide` and `llm4j-workflow-patterns` skills, and `RepositoryScriptsTest` and `ToolKindCharacterizationTest` rows for any new script.
+
 ## 6c. Every module of the stack
 
 | Module | Affected | What, or why not |
 |---|---|---|
-| `ai-agent4j` (core) | yes | the batch API, providers, budgets, prices, masking (R1 to R10), telemetry (R14), audit (R18), routing (R17) |
-| `ai-agent4j-addons` | no | its vector stores and embedding providers are not `LLMRequest` calls; embedding batches are out of scope (B10) |
+| `ai-agent4j` (core) | yes | the batch API, providers, budgets, prices, masking (R1 to R10), telemetry (R14), audit (R18), routing (R17), embedding batches and the new `OpenAiEmbeddingProvider` (R21) |
+| `ai-agent4j-addons` | no code change | its DJL and ONNX embedding providers are local and use the fallback (R21); its vector stores are unaffected |
 | `ai-agent4j-tools`, `tools/extras/*` | no | tools are called by agents, which cannot be batched |
 | `eval4j` | yes | judges, `ClassifierComparison`, `LlmCallCounter`, `BatchCheckpoint` (R7, R11) |
 | `eval4j-report` | yes | R20 |
-| `ai-agent4j-loom` | yes | `weave eval --batch` and its journal (R11, R13), `JudgeMeter` and `ServedModelRecorder` (R7), the trace (R15), `CostEstimator` (R15), `weave doctor` (R19) |
+| `ai-agent4j-loom` | yes | `weave eval --batch` and its journal (R11, R13), `batch for each` (R22), `JudgeMeter` and `ServedModelRecorder` (R7), the trace (R15), `CostEstimator` (R15), `weave doctor` (R19) |
 | `loom-inspect-core`, `loom-inspect`, `loom-fabric` | yes | R15 |
 | `loom-maven-plugin` | no | its only goal is bindgen; it runs no evaluation |
-| `ctk` | no | no language change, so no new scenario |
-| `vscode-loom` | yes | R19 |
-| `graph-render` | no | no new node or edge kind |
+| `ctk` | yes | a scenario for `batch for each` (R22) |
+| `vscode-loom` | yes | R19; grammar and snippets for `batch for each` (R22) |
+| `graph-render` | no | `batch for each` is drawn as a labelled `for each`, not a new node kind |
 | `llm4j-spring-boot-starter` | yes | R16, R18 |
 | `engram`, `examples/*`, `apps/*` (not published) | no | possible users later (bulk generation in `apps/businessdrive` is a natural one), not part of this phase |
 | `.claude/skills` | yes | docs only (VERIFICATION §5) |
 
-## 7. Decisions proposed for the owner
+## 7. Decisions (all taken by the owner, 2026-12-19)
 
-| # | Decision |
-|---|---|
-| B1 | One optional `BatchProvider` interface and a `Batches` entry point in core, not a method on `LLMClient` that every implementor must think about. |
-| B2 | **The fallback is opt-in.** `Fallback.REFUSE` is the default, so nobody is charged the full price while believing they get the batch price. `weave eval --batch` opts in and prints the mode. |
-| B3 | A budget reserves the whole batch up front and refuses the whole batch if it does not fit. No partial submission. |
-| B4 | A split batch is all or nothing at submission: if a part is refused, the accepted parts are cancelled. |
-| B5 | Build order: core with a fake provider, then decorators and budgets, then Anthropic (inline JSON, simplest), then OpenAI (files), then Gemini, then xAI. Each provider only after its fixture (B6). |
-| B6 | A provider is switched on only after (a) a `MockWebServer` test pins every request it sends, and (b) a fixture recorded from the real API shows a whole batch's life: submit, progress, results, one failed item. The documentation is read again before each provider is switched on, and the date stored in its capability data. |
-| B7 | `openai_compatible` stays on the fallback; a user can declare OpenAI-style batch support in the dialect builder (`batch(BatchCapability)`). The repository does not guess for Groq, Together or Mistral. |
-| B8 | Batch prices in `prices.properties` as a second line per model, `model@batch = input / output [/ searches [/ cache read [/ cache write]]]`, rather than a multiplier: providers do not all discount by the same factor, and some do not stack caching. Both parsers read it: the core's `PriceTable` and the server's `PriceBook` (R15). |
-| B9 | Input and output files at the provider are deleted after the results are read, unless the builder says `keepProviderFiles()`. |
-| B10 | Embeddings and images are out of scope; `BatchItem` is for `LLMRequest` only. A later phase can add item kinds. |
-| B11 | No Loom syntax in this phase. `weave eval --batch` is the only Loom surface. A batched `for each` in workflows is a later question, after real use. |
-| B12 | A masked batch resumed in a new process returns masked text and reports `maskingLost` (R8), rather than storing the mapping anywhere. **Open for the owner** (O4). |
-| B13 | `PriceBook` learns only the `@batch` line (input and output). Bringing it level with the core's cache and search rates is a separate change, not folded into this phase. |
-| B14 | `RoutingLLMClient` hides batches in this phase (R17). |
-| B15 | Batch submit, cancel and end are audited when an `AuditLogger` is given (R18); the Spring starter wires its existing one. |
-| B16 | `weave eval --batch` refuses to submit when it finds an intent record with no token (R13, step 3), rather than risk paying twice; the user decides with `--batch-restart`. |
+| # | Decision | Taken |
+|---|---|---|
+| B1 | One optional `BatchProvider` interface and a `Batches` entry point in core, not methods on `LLMClient` that every implementor must think about. | as proposed |
+| B2 | **The fallback is opt-in.** `Fallback.REFUSE` is the default, so nobody is charged the full price while believing they get the batch price. `weave eval --batch` opts in and prints the mode; in a script, `fallback concurrent` on the loop. | as proposed |
+| B3 | A budget reserves the whole batch up front and refuses the whole batch if it does not fit. No partial submission. | as proposed |
+| B4 | A split batch is all or nothing at submission, **and every part is checked locally against the documented limits before the first is sent**; if the provider still refuses a part, the accepted parts are cancelled. | proposed, with the pre-check added |
+| B5 | Build order by **reach**: the core with a fake provider, then the wrappers and budgets, then the OpenAI-style batch format (OpenAI, and the format the generic kind and probably xAI and Kimi reuse), then Gemini and Anthropic as equals, then xAI after O1. No provider is ranked for any other reason, and each meets the same bar (B6). | **changed** by the owner: the draft put Anthropic first |
+| B6 | A provider is switched on only after (a) a `MockWebServer` test pins every request it sends, (b) a real batch recorded through its whole life, one item made to fail, and (c) its docs read again, the date stored in its capability data. A provider without a working key stays on the fallback until then. | as proposed |
+| B7 | `openai_compatible` stays on the fallback; a user can declare OpenAI-style batch support in the dialect builder (`batch(BatchCapability)`). The same holds for the new `OpenAiEmbeddingProvider` on another host. | as proposed |
+| B8 | Batch prices in `prices.properties` as a second line per model, `model@batch = input / output [/ searches [/ cache read [/ cache write]]]`, rather than a multiplier. Both the core and Fabric read it, through one parser (B13). | as proposed |
+| B9 | Input and output files at the provider are deleted after the results are read, unless the builder says `keepProviderFiles()`; a failed delete is reported, not thrown. | as proposed |
+| B10 | **Embeddings are in scope**: `EmbeddingItem`, `EmbeddingBatchProvider`, native for Gemini (after O8) and a **new `OpenAiEmbeddingProvider`**; local providers fall back. Budgets and masking for embedding calls stay a follow-up (O9). Images stay out. | **changed** by the owner: the draft left embeddings out |
+| B11 | **`batch for each` is added to Loom in this phase** (R22): one stateless step per loop, `max` required, checked offline, polled with its state in the run journal. | **changed** by the owner: the draft added no syntax |
+| B12 | A masked batch keeps its placeholder table in a `MaskingStore` (Loom: the run journal); without one, a resumed masked item fails with `MASKING_LOST` and never returns placeholders as data. | **changed** by the owner: the draft returned masked text |
+| B13 | Fabric's `PriceBook` reuses the core's `PriceTable` parser: batch, search and cache rates, one format everywhere. | **changed** by the owner: the draft added the batch line only |
+| B14 | `RoutingLLMClient` hides batches in this phase (R17); batch-aware routing is a later idea. | as proposed |
+| B15 | Batch submit, cancel and end are audited when an `AuditLogger` is given (R18); the Spring starter wires its existing one, and `batch for each` uses the run's audit path. | as proposed |
+| B16 | After a crash between submit and saving the token, look the batch up by its tag where the provider allows it (resume if found, submit if confirmed absent); otherwise refuse, with `--batch-restart` in `weave eval` and `journal.restartBatch(stepId)` in workflows (R13, O7 settled). | proposed, with the tag lookup added |
 
 ## 8. Open questions
 
 - **O1 xAI.** The discount, the window, the limits, the models that take batches and the results format were not confirmed from xAI's own pages. A fixture settles them; until then xAI is on the fallback.
-- **O2 Mixed models.** Should `Batches` split a list by model into several native batches on its own, or refuse? Proposed: refuse, with a message, and add a `splitByModel()` switch only if eval4j's comparisons need it.
+- **O2 Mixed models.** *Settled:* split by model, same provider only (R5).
 - **O3 Service tiers.** OpenAI's discounted 2 h and 8 h background windows, and similar flex tiers, are a per-call setting with lower discounts and shorter waits. Should a later phase add a `ServiceTier` to `LLMRequest`? Out of scope here.
-- **O4 Masking across a restart.** Is returning masked text after a resume (B12) acceptable, or should the mapping be stored encrypted with `EncryptedFileSecretStore`? Storing it widens what holds personal data, so the proposal is not to.
+- **O4 Masking across a restart.** *Settled:* fail closed, with the table kept in a `MaskingStore` or the run journal (B12, R8).
 - **O5 Caching inside a batch.** Anthropic and Gemini are reported to apply prompt-cache rates inside a batch, Groq not. The cost estimate assumes no cache hits; the charge uses the usage the provider reports. Confirm from fixtures.
 - **O6 Expired items' billing.** "Not billed" is from a secondary source for Anthropic and not stated for the others. Confirm per provider; if any provider bills expired items, R9 charges them for that provider.
-- **O7 Finding a batch after a crash between submit and journal.** OpenAI lets a batch carry `metadata`, so the intent record's id could be put on the batch and the batch found again by listing; whether Anthropic, Gemini and xAI allow the same was not checked. If all do, R13 step 3 can resume instead of refusing.
+- **O7 Finding a batch after a crash between submit and journal.** *Settled as a design* (B16): look the batch up by a tag. Still to confirm per provider in its live fixture: which field carries the tag (OpenAI's `metadata` is believed to; Gemini's display name may; Anthropic and xAI not checked) and whether recent batches can be listed by it. A provider where this is not confirmed refuses.
+- **O8 Gemini embedding batches.** Whether Gemini's batch mode accepts embedding requests, and their shape, was not confirmed. Until it is, `GeminiEmbeddingProvider` falls back.
+- **O9 Embeddings outside budgets and masking.** `EmbeddingProvider` calls pass through neither `BudgetedLLMClient` nor `MaskingLLMClient`. A follow-up phase should decide how embeddings are budgeted and masked, batched or not.
+- **O10 Later ideas, recorded:** several steps per item in `batch for each` (successive rounds); batch-aware routing (B14); image batches; a `ServiceTier` on `LLMRequest` (O3).
