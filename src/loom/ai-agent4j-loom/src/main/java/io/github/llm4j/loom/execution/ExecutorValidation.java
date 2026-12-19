@@ -36,6 +36,14 @@ final class ExecutorValidation {
         /** What is wrong with a model name, or null. */
         String modelProblem(String model);
 
+        /**
+         * True when the run's models stand in for real ones (scripted, mock), so nothing is paid
+         * and a {@code batch for each} need not batch natively.
+         */
+        default boolean modelsOffline() {
+            return false;
+        }
+
         /** What is wrong with an embedding model name, or null. */
         String embeddingProblem(String model);
 
@@ -319,6 +327,11 @@ final class ExecutorValidation {
      * The backend of each {@code intentclassifier}: a Jev model needs its key; any other must be a
      * model the client factory can serve.
      */
+    /** A {@code batch for each} whose model cannot batch natively needs {@code fallback concurrent}. */
+    void checkBatchLoops(ScriptValidator.Checker c) {
+        if (!host.modelsOffline()) BatchLoopChecks.capability(c, host);
+    }
+
     void checkClassifiers(ScriptValidator.Checker c) {
         for (io.github.llm4j.loom.ast.IntentClassifierDef def :
                 host.script().getIntentClassifiers()) {

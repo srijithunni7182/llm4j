@@ -526,6 +526,7 @@ public class ScriptValidator {
         DecisionChecks.run(c);
         ClassifierChecks.run(c);
         ExtractorChecks.run(c);
+        BatchLoopChecks.structure(c);
         MediaChecks.run(c);
         A2AChecks.run(c);
         PolicyChecks.run(c);

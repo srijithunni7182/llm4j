@@ -175,6 +175,23 @@ public record TraceEvent(
      */
     public static final String EXTRACT_END = "extract_end";
 
+    /**
+     * A {@code batch for each} sent its batch (docs/specs/38-batch-requests, R22): {@code step},
+     * {@code list}, {@code items}, {@code mode} (native or concurrent) and {@code provider}. Never
+     * an item.
+     */
+    public static final String BATCH_SUBMITTED = "batch_submitted";
+
+    /**
+     * How far a {@code batch for each}'s batch has got, each time it is polled: {@code step},
+     * {@code list}, {@code mode}, {@code items}, {@code succeeded}, {@code failed}, {@code expired}
+     * and {@code cancelled}.
+     */
+    public static final String BATCH_PROGRESS = "batch_progress";
+
+    /** A {@code batch for each}'s batch ended: the same data as {@link #BATCH_PROGRESS}. */
+    public static final String BATCH_ENDED = "batch_ended";
+
     /** A resumed run reused the recorded answer of an {@code extract} step. */
     public static final String EXTRACT_REPLAYED = "extract_replayed";
 

@@ -217,6 +217,30 @@ final class ExtractRunner {
     }
 
     /**
+     * The request this step's first attempt sends for the item now in scope, so a {@code batch for
+     * each} can send it in a batch (R22). Empty when the step is already journaled, or when its
+     * request cannot be built: the step then runs and fails as it would unbatched.
+     */
+    java.util.Optional<LLMRequest> firstRequest(ExtractStmt stmt) {
+        ExtractorDef def = executor.script().findExtractor(stmt.getExtractor());
+        if (def == null || answered(executor.journal(), executor.currentStep()))
+            return java.util.Optional.empty();
+        try {
+            LLMRequest.Builder request = request(stmt, def, media(stmt, def));
+            if (modeFor(def, executor.clientForExtractor(def), executor.nativeJsonRefused(def))
+                    .nativeJson()) request.responseFormat(ExtractorSchema.of(def));
+            return java.util.Optional.of(withCorrection(request, ""));
+        } catch (StepFailure bad) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    /** Whether the journal holds this step's outcome, so a resumed run will not ask again. */
+    static boolean answered(RunJournal journal, String stepId) {
+        return journal.get(stepId).filter(e -> !"retry".equals(e.kind())).isPresent();
+    }
+
+    /**
      * How an extractor's call is made: asking the provider for schema-constrained JSON, or in the
      * prompt only. {@code reason} is {@code native} or why not ({@code provider}: the client does
      * not know the model supports it or the provider refused it earlier; {@code schema_limits}:

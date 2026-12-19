@@ -18,7 +18,7 @@ public final class StatementText {
                     + io.github.llm4j.loom.runtime.ConditionEvaluator.display(l.getCondition())
                     + ")";
         if (s instanceof ForEachStmt f)
-            return (f.isParallel() ? "parallel " : "")
+            return (f.isParallel() ? "parallel " : f.isBatch() ? "batch " : "")
                     + "for each "
                     + f.getItemName()
                     + " in "

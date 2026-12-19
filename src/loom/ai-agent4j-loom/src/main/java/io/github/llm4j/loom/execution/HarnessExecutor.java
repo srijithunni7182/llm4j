@@ -715,6 +715,8 @@ public class HarnessExecutor implements LoomEngine {
     private final TaskRunner taskRunner = new TaskRunner(this);
     private final ClassifyRunner classifyRunner = new ClassifyRunner(this);
     private final ExtractRunner extractRunner = new ExtractRunner(this);
+    private final BatchAnswers batchAnswers = new BatchAnswers();
+    private final BatchLoop batchLoop = new BatchLoop(this);
     private final CheckRunner checkRunner = new CheckRunner(this);
     private final UseRunner useRunner = new UseRunner(this);
     private final RemoteRunner remoteRunner = new RemoteRunner(this);
@@ -1985,7 +1987,8 @@ public class HarnessExecutor implements LoomEngine {
                 .check(validation::checkToolsAndApprovals)
                 .check(validation::checkKnowledge)
                 .check(validation::checkProviders)
-                .check(validation::checkClassifiers);
+                .check(validation::checkClassifiers)
+                .check(validation::checkBatchLoops);
     }
 
     private final ExecutorValidation validation =
@@ -2020,6 +2023,11 @@ public class HarnessExecutor implements LoomEngine {
                         @Override
                         public String modelProblem(String model) {
                             return llmClientFactory.problem(model);
+                        }
+
+                        @Override
+                        public boolean modelsOffline() {
+                            return HarnessExecutor.this.modelsOffline();
                         }
 
                         @Override
@@ -3975,13 +3983,17 @@ public class HarnessExecutor implements LoomEngine {
         if (eachBudget != null) scopes.set(BudgetCoordinator.plus(outerScopes, eachBudget));
         io.github.llm4j.budget.BudgetExceeded refusal = null;
         boolean stopped = false;
+        BatchLoop.Prefetched batched = BatchLoop.Prefetched.NONE;
         try {
+            if (each.isBatch()) batched = batchLoop.prefetch(each, items, parent, outer);
             refusal = runItems(each, items, parent, outer, eachBudget);
+            batched.done();
         } catch (io.github.llm4j.budget.BudgetExceeded e) {
             if (eachBudget == null || !e.budget().equals(eachBudget.name())) throw e;
             refusal = e;
         } finally {
             scopes.set(outerScopes);
+            batchAnswers.forget(batched.requests());
         }
         stopped = refusal != null || (eachBudget != null && eachBudget.refused());
         if (stopped) {
@@ -4008,17 +4020,7 @@ public class HarnessExecutor implements LoomEngine {
         List<CompletableFuture<Void>> futures = new java.util.ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
             if (!each.isParallel() && budgets.anyRefused(eachBudget)) break;
-            Map<String, Object> names = new HashMap<>(outer);
-            names.put(each.getItemName(), items.get(i));
-            // An item is as safe as the list it came from; nothing about which of its parts are text.
-            Provenance.Tag listTag = tagOf(each.getCollectionPath());
-            io.github.llm4j.loom.runtime.ScopedContext.putLocalOrigin(
-                    names,
-                    each.getItemName(),
-                    listTag.level() == Provenance.Level.NOT_MODEL
-                            ? Provenance.NOT_MODEL
-                            : new Provenance.Tag(listTag.level(), listTag.checkedAgainst(), null));
-            names.put("_index", String.valueOf(i));
+            Map<String, Object> names = itemNames(each, items, i, outer);
             String itemStep = parent + "/e" + i;
             Runnable body = () -> runBlock(each.getBody(), "b");
             if (each.isParallel()) {
@@ -4039,6 +4041,52 @@ public class HarnessExecutor implements LoomEngine {
         }
         joinAll(futures);
         return null;
+    }
+
+    /** The names in scope for item {@code i} of a for each. */
+    private Map<String, Object> itemNames(
+            ForEachStmt each, List<?> items, int i, Map<String, Object> outer) {
+        Map<String, Object> names = new HashMap<>(outer);
+        names.put(each.getItemName(), items.get(i));
+        // An item is as safe as the list it came from; nothing about which of its parts are text.
+        Provenance.Tag listTag = tagOf(each.getCollectionPath());
+        io.github.llm4j.loom.runtime.ScopedContext.putLocalOrigin(
+                names,
+                each.getItemName(),
+                listTag.level() == Provenance.Level.NOT_MODEL
+                        ? Provenance.NOT_MODEL
+                        : new Provenance.Tag(listTag.level(), listTag.checkedAgainst(), null));
+        names.put("_index", String.valueOf(i));
+        return names;
+    }
+
+    /**
+     * Runs {@code work} as if at the first step of item {@code i}'s body (its step id and its names
+     * in scope), without running the step: how a {@code batch for each} learns each item's request.
+     */
+    <T> T atFirstStepOf(
+            ForEachStmt each,
+            List<?> items,
+            int i,
+            String parent,
+            Map<String, Object> outer,
+            java.util.function.Supplier<T> work) {
+        step.set(parent + "/e" + i + "/b0");
+        locals.set(itemNames(each, items, i, outer));
+        try {
+            return work.get();
+        } finally {
+            step.set(parent);
+            locals.set(outer);
+        }
+    }
+
+    ExtractRunner extractRunner() {
+        return extractRunner;
+    }
+
+    ClassifyRunner classifyRunner() {
+        return classifyRunner;
     }
 
     /** A name written {@code {item.field}} is resolved now; a plain name is used as written. */
@@ -4086,7 +4134,8 @@ public class HarnessExecutor implements LoomEngine {
      * for a new one), else {@code other}.
      */
     static String categoryOf(String message) {
-        return message != null && message.contains("credential_rejected") ? "credential_rejected" : "other";
+        if (message != null && message.contains("credential_rejected")) return "credential_rejected";
+        return BatchLoop.category(message).orElse("other");
     }
 
     String resolveVariableName(String name) {
@@ -4304,9 +4353,49 @@ public class HarnessExecutor implements LoomEngine {
         // a chat model: each sample is a model call, metered as one
         io.github.llm4j.classify.LlmClassifier.Builder chat =
                 io.github.llm4j.classify.LlmClassifier.builder(
-                                budgets.metered(clientFor(model), who, null, model))
+                                batchAnswers.wrap(batchClientFor(def)))
                         .samples(def.getSamples());
         return chat.build();
+    }
+
+    /** Whether {@code def} classifies with a chat model, each sample one model call. */
+    boolean chatClassifier(io.github.llm4j.loom.ast.IntentClassifierDef def) {
+        if (classifierFactory != null) return false;
+        String model = def.getModel();
+        io.github.llm4j.loom.ast.ProviderDef declared = declaredProvider(model);
+        String lower = model.toLowerCase(java.util.Locale.ROOT);
+        if (declared != null) return !DecisionModels.isDecisionKind(declared.getKind());
+        return !lower.startsWith("jev/")
+                && !lower.startsWith("jev-")
+                && !DecisionModels.isPerplexityDecider(model);
+    }
+
+    /**
+     * The metered client a chat classifier's calls go through, without the batch's answers: what a
+     * {@code batch for each} sends its batch through, so budgets apply to it.
+     */
+    io.github.llm4j.LLMClient batchClientFor(io.github.llm4j.loom.ast.IntentClassifierDef def) {
+        return budgets.metered(
+                clientFor(def.getModel()), "intentclassify " + def.getName(), null, def.getModel());
+    }
+
+    /**
+     * The metered client an extractor's calls go through, without the batch's answers: what a
+     * {@code batch for each} sends its batch through, so budgets apply to it.
+     */
+    io.github.llm4j.LLMClient batchClientFor(io.github.llm4j.loom.ast.ExtractorDef def) {
+        return budgets.metered(
+                clientFor(def.getModel()), "extractor " + def.getName(), null, def.getModel());
+    }
+
+    /** True when the run's models stand in for real ones, so nothing is paid for. */
+    boolean modelsOffline() {
+        return llmClientFactory != null && llmClientFactory.offline();
+    }
+
+    /** The answers of the {@code batch for each} now running, read by its items. */
+    BatchAnswers batchAnswers() {
+        return batchAnswers;
     }
 
     private io.github.llm4j.classify.Classifier jevClassifier(
@@ -4358,8 +4447,7 @@ public class HarnessExecutor implements LoomEngine {
     }
 
     io.github.llm4j.LLMClient clientForExtractor(io.github.llm4j.loom.ast.ExtractorDef def) {
-        return budgets.metered(
-                clientFor(def.getModel()), "extractor " + def.getName(), null, def.getModel());
+        return batchAnswers.wrap(batchClientFor(def));
     }
 
     /**

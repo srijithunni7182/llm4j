@@ -28,4 +28,14 @@ public interface LLMClientFactory {
     default String problem(String modelName) {
         return null;
     }
+
+    /**
+     * True for a factory that stands in for real models (scripted under {@code weave test}, mock
+     * values under {@code weave eval --mock}): no money is spent, so a {@code batch for each} runs
+     * its items as ordinary calls instead of being refused where the model has no batch API
+     * (docs/specs/38-batch-requests, R22).
+     */
+    default boolean offline() {
+        return false;
+    }
 }
