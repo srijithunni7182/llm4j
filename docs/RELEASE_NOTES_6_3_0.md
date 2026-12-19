@@ -50,6 +50,12 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - The batch is journaled under the step's id: a crashed run resumes it, and a run that cannot tell whether it was sent fails with `batch_state_unknown` until the host calls `journal.restartBatch(stepId)`. An item that expired or failed goes to its `on_failure` and is not paid for again.
 - The trace has `batch_submitted`, `batch_progress` and `batch_ended`; `weave graph` labels the loop "batch"; the CTK has a `batch_for_each` scenario. The VS Code extension (1.13.0) highlights it and has a snippet.
 
+## Batch requests: Spring, the editor and weave doctor (phase 38j)
+
+- The Spring Boot starter adds a `Batches` bean when `llm4j.batch.enabled=true`, built over the same client chain as the `LLMClient` bean, so budgets and PII masking apply to batched items. `llm4j.batch.fallback` is `refuse` (the default: a model with no batch API fails, nothing is sent) or `concurrent`; `concurrency`, `poll-first` and `poll-max` tune the fallback and the polling.
+- In VS Code, Evaluate offers "Evaluate at batch price", which runs `weave eval --batch` with a token cap after asking, because a batch can take hours.
+- `weave doctor` prints a `Batch` line: for each model an extract or intentclassify step uses, native batch, fallback only, or batch not possible, and whether `prices.properties` has its batch price.
+
 ## Batch requests: the trace, prices, inspect and Fabric (phase 38i)
 
 - A batched call is marked in the trace (`batch_mode`, `batch_id`) and on its OpenTelemetry span (`llm4j.batch.mode`, `llm4j.batch.id`). The live run page and Fabric show batched calls in their own row of the models table and keep their queue wait out of latency and out of the latency-spike incident.

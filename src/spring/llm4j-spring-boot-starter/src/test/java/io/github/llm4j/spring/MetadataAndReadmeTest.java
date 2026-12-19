@@ -1,5 +1,6 @@
 package io.github.llm4j.spring;
 
+import io.github.llm4j.batch.Batches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -80,7 +81,8 @@ class MetadataAndReadmeTest {
                         "llm4j.loom.initialize-schema",
                         "llm4j.loom.executor",
                         "llm4j.loom.audit.fail-on",
-                        "llm4j.observe.detail");
+                        "llm4j.observe.detail",
+                        "llm4j.batch.fallback");
         // each hinted value is accepted by the starter: the ones that can be tried without more
         // setup are tried here
         for (String v : hints.get("llm4j.secrets.store")) {
@@ -132,6 +134,17 @@ class MetadataAndReadmeTest {
                 Fixtures.runner()
                         .withPropertyValues("llm4j.routing.strategy=none")
                         .run(ctx -> assertThat(ctx).hasNotFailed());
+        }
+        for (String v : hints.get("llm4j.batch.fallback")) {
+            // nothing contacts the provider at start, so no server is needed
+            Fixtures.runner()
+                    .withPropertyValues(
+                            "llm4j.clients.default.provider=ollama",
+                            "llm4j.clients.default.model=m",
+                            "llm4j.clients.default.base-url=http://localhost:9",
+                            "llm4j.batch.enabled=true",
+                            "llm4j.batch.fallback=" + v)
+                    .run(ctx -> assertThat(ctx).hasNotFailed().hasSingleBean(Batches.class));
         }
         for (String v : hints.get("llm4j.memory.conversations")) {
             Fixtures.runner()
@@ -188,7 +201,8 @@ class MetadataAndReadmeTest {
                         "Agents, memory, prompts and skills",
                         "Tools",
                         "RAG",
-                        "Loom");
+                        "Loom",
+                        "Batches");
         Map<String, Section> byTitle = new LinkedHashMap<>();
         for (Section s : sections()) byTitle.put(s.title(), s);
         for (String name : capabilities) {
@@ -263,11 +277,13 @@ class MetadataAndReadmeTest {
                 }
                 StandardEnvironment env = new StandardEnvironment();
                 env.getPropertySources().addFirst(new MapPropertySource("readme", flat));
-                Llm4jProperties bound =
-                        new Binder(ConfigurationPropertySources.get(env))
-                                .bind("llm4j", Llm4jProperties.class)
-                                .get();
-                assertThat(bound).as(s.title()).isNotNull();
+                Binder binder = new Binder(ConfigurationPropertySources.get(env));
+                // llm4j.batch has its own properties type; every other block binds to llm4j
+                boolean bound =
+                        binder.bind("llm4j", Llm4jProperties.class).isBound()
+                                || binder.bind("llm4j.batch", Llm4jBatchProperties.class)
+                                        .isBound();
+                assertThat(bound).as(s.title()).isTrue();
             }
         }
         assertThat(blocks).isGreaterThanOrEqualTo(7);

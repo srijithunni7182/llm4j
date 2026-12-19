@@ -32,6 +32,7 @@ final class Fixtures {
                                 Llm4jGuardAutoConfiguration.class,
                                 Llm4jSecretsAutoConfiguration.class,
                                 Llm4jClientsAutoConfiguration.class,
+                                Llm4jBatchAutoConfiguration.class,
                                 Llm4jToolsAutoConfiguration.class,
                                 Llm4jAgentsAutoConfiguration.class,
                                 Llm4jRagAutoConfiguration.class,

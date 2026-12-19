@@ -45,7 +45,9 @@ export function registerTools(context: vscode.ExtensionContext): void {
                 EVAL_MODES.map((m) => ({ label: m.label, description: m.detail, mode: m.mode as EvalMode })),
                 { placeHolder: 'Evaluate this workflow' },
             );
-            if (item) type(evalPlan(s, item.mode));
+            if (!item) return;
+            const plan = evalPlan(s, item.mode, vscode.workspace.getConfiguration('loom.observe').get<number>('maxTokens', 50000));
+            if (!plan.confirm || (await vscode.window.showWarningMessage(plan.confirm, { modal: true }, 'Run')) === 'Run') type(plan);
         }),
         vscode.commands.registerCommand('loom.observe', async () => {
             const s = await script();

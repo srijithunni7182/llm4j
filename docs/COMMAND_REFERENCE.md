@@ -7,7 +7,7 @@ Written by `weave man --all --format markdown` from the commands themselves; do 
 ### Start here
 
 - [`weave try`](#weave-try) — Runs a bundled workflow on demo models (pre-written replies; no key, no network, nothing written) and explains each step.
-- [`weave doctor`](#weave-doctor) — Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, Fabric) and says the one thing to do for each problem.
+- [`weave doctor`](#weave-doctor) — Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, what batching each model can do, Fabric) and says the one thing to do for each problem.
 - [`weave keys`](#weave-keys) — Says which API key each model needs, whether it is set (in the environment, a .env file or the secret store; never its value), and prints how to set a missing one: a .env line for running weave yourself, or the secret store commands for a program or a server.
 - [`weave init`](#weave-init) — Creates a starter project: a Maven project with the script and its prompts in src/main/resources, the golden dataset and eval4j JUnit tests under src/test, and a README.
 - [`weave next`](#weave-next) — Looks at this project and says what to do next, in order, with the command for each step.
@@ -1119,7 +1119,7 @@ weave man doctor, weave man init, weave man next
 
 ### `weave doctor`
 
-Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, Fabric) and says the one thing to do for each problem.
+Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, what batching each model can do, Fabric) and says the one thing to do for each problem.
 
 --network also tests the connection to each provider. Exit 0 ready, 1 ready with warnings, 2 not ready.
 

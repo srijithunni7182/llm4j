@@ -1006,7 +1006,6 @@ public final class Batches {
             return this;
         }
 
-        /** The configured {@link Batches}. */
         /**
          * Writes the batch's submit, cancel and end to {@code logger} as conversation events
          * ({@code BATCH_SUBMITTED}, {@code BATCH_CANCELLED}, {@code BATCH_ENDED}) with the
@@ -1019,6 +1018,7 @@ public final class Batches {
             return this;
         }
 
+        /** The configured {@link Batches}. */
         public Batches build() {
             return new Batches(this);
         }

@@ -19,7 +19,19 @@ test('each button is one weave command for the script', () => {
 
 test('the free choices are free: nothing but the live run asks first or spends', () => {
     for (const p of [testPlan('a.loom'), evalPlan('a.loom', 'mock'), evalPlan('a.loom', 'check'), evalPlan('a.loom', 'init'), deployPlan('a.loom', 'docker'), nextPlan('.'), manPlan()]) assert.equal(p.confirm, undefined);
-    assert.ok(EVAL_MODES.every((m) => /^Free/.test(m.detail)));
+    assert.ok(EVAL_MODES.filter((m) => m.mode !== 'batch').every((m) => /^Free/.test(m.detail)));
+});
+
+test('the batch evaluation is the same weave eval --batch, capped, and asks first', () => {
+    const p = evalPlan('/work/refunds/main.loom', 'batch', 30000);
+    assert.deepEqual(p.args, ['eval', '/work/refunds/main.loom', '--batch', '--max-tokens', '30000']);
+    assert.match(p.confirm ?? '', /main\.loom/);
+    assert.match(p.confirm ?? '', /batch price/);
+    assert.match(p.confirm ?? '', /ordinary calls/);
+    assert.deepEqual(evalPlan('a.loom', 'batch', 5).args.slice(-1), ['1000']);
+    const mode = EVAL_MODES.find((m) => m.mode === 'batch');
+    assert.equal(mode?.label, 'Evaluate at batch price');
+    assert.equal(mode?.detail, 'May take hours; falls back to ordinary calls where a provider has no batch API');
 });
 
 test('the live run asks first, names the file, says it spends, and is capped by tokens', () => {
