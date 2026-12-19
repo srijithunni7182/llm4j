@@ -18,7 +18,7 @@
     <description>Lexer, Parser, and Compiler for the Loom Agent Orchestration DSL.</description>
 
     <properties>
-        <junit.version>5.10.2</junit.version>
+        <junit.version>6.1.3</junit.version>
         <!-- One Jackson version for every Jackson artifact, the same as the other modules: a YAML parser from one release beside a core from
              another fails at run time with NoSuchMethodError, and weave reads YAML (prompt front matter, datasets). -->
         <jackson.version>2.21.3</jackson.version>
