@@ -391,9 +391,53 @@ public final class StaticRenderer {
                                         .append(Escape.html(a.path("promptVersion").asText("")))
                                         .append("</td></tr>"));
         h.append("</tbody></table>");
+        batchTable(h, env.path("batches"));
         h.append(
                 "<footer>Free, open-source evaluation for AI agents, from llm4j. Static edition: no script, no network, no telemetry.</footer></div></body></html>\n");
         return h.toString();
+    }
+
+    /**
+     * The run's batches (R20): per batch, its provider and mode, how many calls ran in it, and what
+     * was charged beside what the calls would have cost at the standard rate.
+     */
+    static void batchTable(StringBuilder h, com.fasterxml.jackson.databind.JsonNode batches) {
+        if (!batches.isArray() || batches.isEmpty()) return;
+        int nativeCalls = 0;
+        int fallbackCalls = 0;
+        h.append("<h2 id=\"batches\">Batches</h2>");
+        h.append(
+                "<table><thead><tr><th>Provider</th><th>Mode</th><th>Calls</th><th>Answered</th><th>Charged</th><th>At the standard rate</th></tr></thead><tbody>");
+        for (com.fasterxml.jackson.databind.JsonNode b : batches) {
+            int items = b.path("items").asInt();
+            if ("NATIVE".equals(b.path("mode").asText())) nativeCalls += items;
+            else fallbackCalls += items;
+            h.append("<tr><td>")
+                    .append(Escape.html(b.path("provider").asText()))
+                    .append("</td><td>")
+                    .append(Escape.html(b.path("mode").asText().toLowerCase(Locale.ROOT)))
+                    .append("</td><td>")
+                    .append(items)
+                    .append("</td><td>")
+                    .append(b.path("succeeded").asInt())
+                    .append("</td><td>")
+                    .append(money(b.path("costCharged")))
+                    .append("</td><td>")
+                    .append(money(b.path("costAtStandardRate")))
+                    .append("</td></tr>");
+        }
+        h.append("</tbody></table>");
+        h.append("<p>")
+                .append(nativeCalls)
+                .append(" calls ran on a provider's batch API and ")
+                .append(fallbackCalls)
+                .append(" as ordinary calls (the fallback).</p>");
+    }
+
+    private static String money(com.fasterxml.jackson.databind.JsonNode n) {
+        return n.isNumber() || n.isTextual()
+                ? String.format(Locale.ROOT, "$%.4f", n.asDouble())
+                : "n/a";
     }
 
     /** A ring chart in SVG using attributes only (no style attribute). */

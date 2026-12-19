@@ -78,6 +78,7 @@ public final class JudgeBatch {
         List<BatchResult> results = batches.await(handle);
         if (checkpoint != null) checkpoint.clear();
         last = summarise(handle, results);
+        io.github.llm4j.eval.export.EvalRun.get().recordBatch(last.toMap());
         return results;
     }
 
@@ -145,6 +146,19 @@ public final class JudgeBatch {
         public Summary {
             Objects.requireNonNull(provider, "provider");
             Objects.requireNonNull(mode, "mode");
+        }
+
+        /** The summary as the report's bundle keeps it; absent costs are left out. */
+        public Map<String, Object> toMap() {
+            Map<String, Object> map = new java.util.LinkedHashMap<>();
+            map.put("provider", provider);
+            map.put("mode", mode.name());
+            map.put("items", items);
+            map.put("succeeded", succeeded);
+            map.put("failed", failed);
+            if (costCharged != null) map.put("costCharged", costCharged);
+            if (costAtStandardRate != null) map.put("costAtStandardRate", costAtStandardRate);
+            return map;
         }
 
         /**
