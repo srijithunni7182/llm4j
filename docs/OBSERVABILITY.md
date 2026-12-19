@@ -129,7 +129,15 @@ leaks. Secrets never travel at all.
 
 The page shows a cost in dollars. It comes from a price table: Loom's runtime computes it at the process, or Fabric computes it
 from the table an admin keeps on its Configuration page. Either way the table is lines of `model = input / output` per
-million tokens, because prices go stale and none ship with Loom.
+million tokens, because prices go stale and none ship with Loom. Both read the same format, optional parts included:
+`model = input / output [/ searches per 1000 [/ cache read [/ cache write]]]`, and a `model@batch` line for the model's
+price in a provider batch.
+
+**Batched calls.** A call made through a provider's batch API waits in a queue, sometimes for hours. Its span carries
+`llm4j.batch.mode` (`native` or `concurrent`, the fallback) and `llm4j.batch.id`. The page counts those calls in their
+own row of the models table (`model (batch)`), never in the latency percentiles, and they never raise a latency spike.
+A native batched call is priced at its `model@batch` line. With no batch line it is priced at the standard rate, which
+is too high and never too low, and the cost line says "standard rate, no batch price set".
 
 **At the process**, the file is found without a flag, in this order:
 

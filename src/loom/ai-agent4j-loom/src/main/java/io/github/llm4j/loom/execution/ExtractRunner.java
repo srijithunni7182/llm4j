@@ -422,6 +422,7 @@ final class ExtractRunner {
         if (!"native".equals(structuredReason)) data.put("structured_reason", structuredReason);
         data.put("present", List.copyOf(fields.values().keySet()));
         data.put("missing", fields.missing());
+        executor.batchAnswers().describeLastCall(data);
         executor.trace(
                 TraceEvent.EXTRACT_END,
                 null,

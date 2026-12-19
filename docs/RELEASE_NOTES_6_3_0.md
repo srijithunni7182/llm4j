@@ -50,6 +50,14 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - The batch is journaled under the step's id: a crashed run resumes it, and a run that cannot tell whether it was sent fails with `batch_state_unknown` until the host calls `journal.restartBatch(stepId)`. An item that expired or failed goes to its `on_failure` and is not paid for again.
 - The trace has `batch_submitted`, `batch_progress` and `batch_ended`; `weave graph` labels the loop "batch"; the CTK has a `batch_for_each` scenario. The VS Code extension (1.13.0) highlights it and has a snippet.
 
+## Batch requests: the trace, prices, inspect and Fabric (phase 38i)
+
+- A batched call is marked in the trace (`batch_mode`, `batch_id`) and on its OpenTelemetry span (`llm4j.batch.mode`, `llm4j.batch.id`). The live run page and Fabric show batched calls in their own row of the models table and keep their queue wait out of latency and out of the latency-spike incident.
+- Fabric reads the whole price format the core reads: `model = input / output [/ searches per 1000 [/ cache read [/ cache write]]]` and `model@batch` lines. Its Configuration page has columns and fields for searches, the prompt cache and the batch price. A native batched call is priced at its batch line; with none, at the standard rate, and the page says "standard rate, no batch price set".
+- `PriceTable.parse(text)` reports every wrong line with its number. `PriceTable.load` now refuses a negative price and a model priced twice, where it used to read them.
+- The estimate `weave review`, `preflight` and `whatif` give never uses a batch price, even for `batch for each`, because the loop may fall back to ordinary calls.
+- The simulator has a `batch-expired` scenario: a batch of six, two expired.
+
 ## Batch requests: telemetry and audit (phase 38f)
 
 - Each chat item read is a `ModelCallEvent` marked batched (`batch()`: the mode and the provider), heard by `BatchListener.call`. Its duration is the queue wait, so `StatsAccumulator` counts it in `ModelStats.batched()` and leaves it out of latency.

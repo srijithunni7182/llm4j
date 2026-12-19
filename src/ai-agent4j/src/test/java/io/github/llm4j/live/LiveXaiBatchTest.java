@@ -35,7 +35,8 @@ class LiveXaiBatchTest {
     void aBatchIsSentFoundByItsTagAndCancelled() throws Exception {
         String key = LiveTargets.env("XAI_API_KEY");
         assumeTrue(key != null, "XAI_API_KEY not set");
-        OpenAiCompatibleProvider xai = OpenAiCompatibleProvider.xai(LiveTargets.config(key, null, MODEL));
+        OpenAiCompatibleProvider xai =
+                OpenAiCompatibleProvider.xai(LiveTargets.config(key, null, MODEL));
         Batches batches = Batches.builder(new DefaultLLMClient(xai)).build();
         Path dir = Files.createTempDirectory("xai-batch");
         BatchCheckpoint checkpoint = BatchCheckpoint.file(dir.resolve("batch.json"));

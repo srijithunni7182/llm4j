@@ -155,6 +155,42 @@ public final class Scenarios {
                         truncated));
     }
 
+    /** The model the {@code batch-expired} scenario's extractor runs on, through a batch API. */
+    static final String BATCH_MODEL = "sim-batch";
+
+    private static final String BATCH_REPLY = "{\"vendor\": \"Acme\"}";
+
+    private static final String BATCH_SCRIPT =
+            """
+            agent Lead {
+                model: "sim-lead"
+                system: "You are Lead."
+                output_schema: { docs: list<{ id: string, text: string }> }
+            }
+            extractor Invoice {
+                model: "sim-batch"
+                instructions: "Read the invoice."
+                fields { vendor: string }
+            }
+            workflow Main() {
+                delegate "List the invoices" to Lead -> inbox
+                batch for each doc in inbox.docs max 20 fallback concurrent {
+                    extract Invoice from doc.text -> invoices[doc.id] on_failure {
+                        note "Could not read {doc.id}: {_error}"
+                    }
+                }
+            }
+            """;
+
+    private static String invoices(int n) {
+        StringBuilder docs = new StringBuilder("```json\n{\"docs\": [");
+        for (int i = 1; i <= n; i++) {
+            if (i > 1) docs.append(", ");
+            docs.append("{\"id\": \"inv").append(i).append("\", \"text\": \"invoice ").append(i).append("\"}");
+        }
+        return docs.append("]}\n```").toString();
+    }
+
     private static final String RESEARCHER =
             "agent Researcher { model: \"%s\" tools: [%s] max_iterations: 80 %s }\n"
                     + "workflow Main() { delegate \"research the topic\" to Researcher -> findings }\n";
@@ -407,6 +443,19 @@ public final class Scenarios {
                 null,
                 Set.of(),
                 Set.of());
+        add(
+                "batch-expired",
+                "A batch for each sends six invoices as one batch; two expire and go to their on_failure. The batched calls get their own row, out of the latency",
+                BATCH_SCRIPT,
+                Map.of("sim-lead", List.of(invoices(6)), BATCH_MODEL, List.of(BATCH_REPLY)),
+                tools(),
+                Map.of(),
+                null,
+                Map.of(),
+                false,
+                null,
+                Set.of(),
+                Set.of());
     }
 
     public static List<String> names() {
@@ -509,6 +558,18 @@ public final class Scenarios {
                                     @Override
                                     public Stream<LLMResponse> chatStream(LLMRequest request) {
                                         return Stream.of(chat(request));
+                                    }
+
+                                    @Override
+                                    public java.util.Optional<io.github.llm4j.batch.BatchProvider>
+                                            batchProvider() {
+                                        if (!model.startsWith(BATCH_MODEL))
+                                            return java.util.Optional.empty();
+                                        List<String> seq = s.replies().getOrDefault(model, List.of());
+                                        return java.util.Optional.of(
+                                                new SimBatches(
+                                                        model,
+                                                        seq.isEmpty() ? BATCH_REPLY : seq.get(0)));
                                     }
                                 });
         e.setBaseDir(dir);

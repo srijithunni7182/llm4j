@@ -1,5 +1,6 @@
 package io.github.llm4j.loom.execution;
 
+import io.github.llm4j.telemetry.ModelCallEvent;
 import io.github.llm4j.LLMClient;
 import io.github.llm4j.batch.BatchCheckpoint;
 import io.github.llm4j.batch.BatchHandle;
@@ -133,10 +134,13 @@ final class BatchLoop {
         submitted(each, parent, handle);
         List<BatchResult> results = batches.await(handle);
         BatchAnswers answers = executor.batchAnswers();
+        ModelCallEvent.Batched batch =
+                new ModelCallEvent.Batched(
+                        handle.mode(), handle.provider(), String.join(",", handle.providerIds()));
         for (int k = 0; k < batchItems.size(); k++) {
             LLMRequest request = byId.get(batchItems.get(k).id());
             BatchResult result = results.get(k);
-            if (result instanceof BatchResult.Succeeded ok) answers.answered(request, ok.response());
+            if (result instanceof BatchResult.Succeeded ok) answers.answered(request, ok.response(), batch);
             else if (result instanceof BatchResult.Failed failed)
                 answers.refused(request, "the batch item failed: " + failed.error().message());
             else if (result instanceof BatchResult.Expired) answers.refused(request, "expired");

@@ -75,7 +75,11 @@ class BatchTelemetryTest {
         assertThat(calls).hasSize(2);
         ModelCallEvent first = calls.get(0);
         assertThat(first.batched()).isTrue();
-        assertThat(first.batch()).isEqualTo(new ModelCallEvent.Batched(BatchMode.NATIVE, "fake"));
+        assertThat(first.batch())
+                .isEqualTo(
+                        new ModelCallEvent.Batched(
+                                BatchMode.NATIVE, "fake", String.join(",", handle.providerIds())));
+        assertThat(new ModelCallEvent.Batched(BatchMode.NATIVE, "fake").id()).isNull();
         assertThat(first.startedAt()).isEqualTo(handle.submittedAt());
         assertThat(first.durationMillis()).isGreaterThanOrEqualTo(Duration.ofHours(3).toMillis());
         assertThat(first.model()).isEqualTo("m-2026");

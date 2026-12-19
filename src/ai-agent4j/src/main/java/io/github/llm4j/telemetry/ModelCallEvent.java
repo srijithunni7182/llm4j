@@ -64,12 +64,19 @@ public record ModelCallEvent(
      *
      * @param mode whether it ran through the provider's batch API or as a fallback call
      * @param provider the provider that ran the batch, as its handle names it
+     * @param id the provider's batch id (several, joined by commas, for a split batch), or null
+     *     when not known
      */
-    public record Batched(BatchMode mode, String provider) {
-        /** Checks both parts. */
+    public record Batched(BatchMode mode, String provider, String id) {
+        /** Checks the mode and the provider. */
         public Batched {
             Objects.requireNonNull(mode, "mode");
             Objects.requireNonNull(provider, "provider");
+        }
+
+        /** A batched call whose batch id is not known (the shape before the id was carried). */
+        public Batched(BatchMode mode, String provider) {
+            this(mode, provider, null);
         }
     }
 
@@ -328,7 +335,15 @@ public record ModelCallEvent(
 
         /** Marks the call as an item of a batch run in {@code mode} by {@code provider}. */
         public Builder batch(BatchMode mode, String provider) {
-            this.batch = new Batched(mode, provider);
+            return batch(mode, provider, null);
+        }
+
+        /**
+         * Marks the call as an item of the batch {@code id} (the provider's batch id), run in
+         * {@code mode} by {@code provider}.
+         */
+        public Builder batch(BatchMode mode, String provider, String id) {
+            this.batch = new Batched(mode, provider, id);
             return this;
         }
 

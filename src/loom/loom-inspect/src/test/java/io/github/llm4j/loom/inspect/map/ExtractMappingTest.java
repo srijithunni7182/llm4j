@@ -57,6 +57,42 @@ class ExtractMappingTest {
     }
 
     @Test
+    void aBatchedStepCarriesItsBatchModeAndId_andAnOrdinaryOneNeither() {
+        TraceEvent plain = extractEnd();
+        Map<String, Object> d = new LinkedHashMap<>(plain.data());
+        d.put("batch_mode", "native");
+        d.put("batch_provider", "openai");
+        d.put("batch_id", "batch_abc");
+        TraceEvent batched =
+                new TraceEvent(TraceEvent.EXTRACT_END, null, "Main/s0", plain.text(), d, T0.plusMillis(800));
+
+        SpanRec b = mapper(Detail.METADATA).map(batched).spans().get(0);
+        SpanRec o = mapper(Detail.METADATA).map(plain).spans().get(0);
+
+        assertThat(b.attr(Semconv.LLM4J_BATCH_MODE)).isEqualTo("native");
+        assertThat(b.attr(Semconv.LLM4J_BATCH_ID)).isEqualTo("batch_abc");
+        assertThat(o.attr(Semconv.LLM4J_BATCH_MODE)).isNull();
+        assertThat(o.attr(Semconv.LLM4J_BATCH_ID)).isNull();
+    }
+
+    @Test
+    void anAgentsBatchedModelCallCarriesItsBatchMode() {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("model", "m");
+        d.put("duration_ms", 86_400_000L);
+        d.put("prompt_tokens", 10);
+        d.put("completion_tokens", 2);
+        d.put("outcome", "SUCCESS");
+        d.put("batch_mode", "concurrent");
+        TraceEvent call = new TraceEvent(TraceEvent.MODEL_CALL, "Writer", "Main/s0", "m", d, T0.plusMillis(900));
+
+        SpanRec s = mapper(Detail.METADATA).map(call).spans().get(0);
+
+        assertThat(s.attr(Semconv.LLM4J_BATCH_MODE)).isEqualTo("concurrent");
+        assertThat(s.attr(Semconv.LLM4J_BATCH_ID)).isNull();
+    }
+
+    @Test
     void aFanoutExceededEventIsALogRecordWithCountsAndNoItems() {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("count", 412);

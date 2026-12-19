@@ -471,6 +471,17 @@ All additive. No provider's batch API is on unless declared, so no request a pro
 - Core: `io.github.llm4j.provider.BatchCapabilities.of(kind, model)`, what a kind of provider batches by default, read offline.
 - Core, a behaviour that changes: `Dialect.XAI` now declares batches (`BatchFormat.REQUESTS`, `BatchLimits.XAI`) for the Grok 4 family, after a recorded batch. A `Batches` over an xAI client on `grok-4…` therefore goes to xAI's batch API where it was refused before (or ran as ordinary calls with the fallback).
 
+### Batch requests: the trace, prices, inspect and Fabric (phase 38i, after 6.2.0)
+
+- **Changed before release:** `ModelCallEvent.Batched` gains a third component, `id` (the provider's batch id); the two-argument shape is kept as a constructor and gives `id == null`. `ModelCallEvent.Builder.batch(mode, provider, id)` is new. `Batched` came in 38f, which has not been released.
+- Core: `PriceTable.parse(String)`, returning `PriceTable.Parsed` (the table and a list of `PriceTable.Problem`s, each with its line number); `PriceTable.prices()`; `PriceTable.LINE_FORMAT`. `PriceTable.load(Path)` now reads through `parse`.
+- **Behaviour change:** `PriceTable.load` refuses a negative price and a model priced twice, naming the file and the line. Before, a negative price was read and the second line of a model silently replaced the first. No price file in this repository has either.
+- loom-inspect-core: `PriceBook` reads the core's whole format (search, cache read, cache write and `model@batch` lines) where it refused any line with more than two prices. `PriceBook.Entry` gains the components `search`, `cacheRead` and `cacheWrite` and the method `batch()`; its three-argument shape is kept as a constructor. New: `PriceBook.batchCost`, `hasBatchPrice`, `BATCH_SUFFIX`, `LINE_FORMAT` and `STANDARD_RATE_NOTE`. Its problem messages are now the core's words. The module itself still has no dependency on the core; a test in it reads the same lines with both and requires the same result.
+- loom-inspect-core: `Semconv.LLM4J_BATCH_MODE` (`llm4j.batch.mode`), `LLM4J_BATCH_ID` (`llm4j.batch.id`) and `BATCH_NATIVE`. A batched call's span carries them. **Behaviour change:** the run view puts such calls in their own model row, named `<model> (batch)` with `batch` set to the mode, keeps them out of the latency percentiles and the latency-spike incident, and prices a native one at its batch line; a row priced at the standard rate for want of one has `priceNote`.
+- Loom trace: `model_call`, `extract_end` and `classify` data may hold `batch_mode`, `batch_provider` and `batch_id`; a reader that does not know them ignores them.
+- Fabric: the Configuration page's structured price entries may hold `search`, `cacheRead` and `cacheWrite`, and a batch price is an entry for `model@batch`. Entries without them are read as before.
+- The simulator has a `batch-expired` scenario.
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**

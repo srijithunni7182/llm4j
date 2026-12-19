@@ -81,6 +81,12 @@ public final class RunState {
         long citations;
         final Map<String, Long> failures = new java.util.TreeMap<>();
         final Percentiles latency = new Percentiles();
+
+        /** How this row's calls were batched ({@code native} or {@code concurrent}), or null. */
+        String batch;
+
+        /** True when a native batched call was priced at the standard rate (no batch line). */
+        boolean standardRate;
     }
 
     /** What an agent's context looks like now, and how it got there. */
@@ -154,6 +160,9 @@ public final class RunState {
     private Map<String, InspectRules> centralRules = Map.of();
     private Map<String, String> models = Map.of();
     private PriceBook prices = PriceBook.EMPTY;
+
+    /** The suffix of a model's row for its batched calls, kept apart from its ordinary ones. */
+    static final String BATCH_ROW = " (batch)";
     private WindowBook windows = WindowBook.EMPTY;
     private Map<String, Object> graph;
     private java.util.function.Supplier<List<Map<String, Object>>> ladders;
@@ -790,13 +799,17 @@ public final class RunState {
      * its step ends; an extract step is no agent's step, so its call would be in the models table
      * and missing from the tokens, the calls and the cost of the run.
      */
-    private void extractCounted(SpanRec s, String model) {
+    private void extractCounted(SpanRec s, String model, ModelStat row) {
         long in = number(s.attr(Semconv.GEN_AI_USAGE_INPUT_TOKENS));
         long out = number(s.attr(Semconv.GEN_AI_USAGE_OUTPUT_TOKENS));
         tokens += in + out;
         calls++;
         if (!prices.isEmpty()) {
-            BigDecimal priced = prices.cost(model, in, out);
+            boolean nativeBatch = Semconv.BATCH_NATIVE.equals(row.batch);
+            BigDecimal priced =
+                    nativeBatch ? prices.batchCost(model, in, out) : prices.cost(model, in, out);
+            if (nativeBatch && priced != null && !prices.hasBatchPrice(model))
+                row.standardRate = true;
             if (priced != null) cost = cost.add(priced);
         }
         spendPoint(s.endNanos());
@@ -805,12 +818,16 @@ public final class RunState {
     private void modelEnded(SpanRec s) {
         String model = s.text(Semconv.GEN_AI_RESPONSE_MODEL);
         if (model == null) model = s.text(Semconv.GEN_AI_REQUEST_MODEL);
-        ModelStat m =
-                modelStats.computeIfAbsent(model == null ? "unknown" : model, k -> new ModelStat());
+        // a batched call waited in a queue for up to a day: its own row, never in the latency
+        String batch = s.text(Semconv.LLM4J_BATCH_MODE);
+        String row = (model == null ? "unknown" : model) + (batch == null ? "" : BATCH_ROW);
+        ModelStat m = modelStats.computeIfAbsent(row, k -> new ModelStat());
+        m.batch = batch;
         m.calls++;
         m.prompt += number(s.attr(Semconv.GEN_AI_USAGE_INPUT_TOKENS));
         m.completion += number(s.attr(Semconv.GEN_AI_USAGE_OUTPUT_TOKENS));
-        if (Semconv.OP_EXTRACT.equals(s.text(Semconv.GEN_AI_OPERATION_NAME))) extractCounted(s, model);
+        if (Semconv.OP_EXTRACT.equals(s.text(Semconv.GEN_AI_OPERATION_NAME)))
+            extractCounted(s, model, m);
         long attempts =
                 s.attr(Semconv.LOOM_MODEL_ATTEMPTS) == null
                         ? 1
@@ -838,6 +855,7 @@ public final class RunState {
                 number(s.attr(Semconv.GEN_AI_USAGE_OUTPUT_TOKENS)),
                 s.text(Semconv.GEN_AI_RESPONSE_FINISH_REASONS),
                 s.endNanos());
+        if (batch != null) return;
         if (s.statusCode() != SpanRec.STATUS_ERROR)
             detectors.onModelDuration(
                     model == null ? "unknown" : model,
@@ -1302,6 +1320,8 @@ public final class RunState {
                     m.put("citations", ms.citations);
                     m.put("p50Ms", ms.latency.p50());
                     m.put("p95Ms", ms.latency.p95());
+                    if (ms.batch != null) m.put("batch", ms.batch);
+                    if (ms.standardRate) m.put("priceNote", PriceBook.STANDARD_RATE_NOTE);
                     modelList.add(m);
                 });
         v.put("models", modelList);

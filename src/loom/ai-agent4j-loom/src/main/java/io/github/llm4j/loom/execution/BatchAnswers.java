@@ -1,5 +1,6 @@
 package io.github.llm4j.loom.execution;
 
+import io.github.llm4j.telemetry.ModelCallEvent;
 import io.github.llm4j.LLMClient;
 import io.github.llm4j.model.LLMRequest;
 import io.github.llm4j.model.LLMResponse;
@@ -23,14 +24,39 @@ final class BatchAnswers {
     /** What the batch said for one request. */
     private sealed interface Outcome {}
 
-    private record Answer(LLMResponse response) implements Outcome {}
+    private record Answer(LLMResponse response, ModelCallEvent.Batched batch) implements Outcome {}
 
     private record Refusal(String reason) implements Outcome {}
 
     private final Map<LLMRequest, Outcome> outcomes = new ConcurrentHashMap<>();
 
-    void answered(LLMRequest request, LLMResponse response) {
-        outcomes.put(request, new Answer(Objects.requireNonNull(response, "response")));
+    /**
+     * The batch that answered this thread's last call through a wrapped client, or null when the
+     * last call was an ordinary one. Each item of a loop runs its step on one thread, so the step
+     * that made the call reads the mark of its own call.
+     */
+    private final ThreadLocal<ModelCallEvent.Batched> lastCall = new ThreadLocal<>();
+
+    void answered(LLMRequest request, LLMResponse response, ModelCallEvent.Batched batch) {
+        outcomes.put(
+                request,
+                new Answer(
+                        Objects.requireNonNull(response, "response"),
+                        Objects.requireNonNull(batch, "batch")));
+    }
+
+    /**
+     * Adds {@code batch_mode}, {@code batch_provider} and {@code batch_id} to a step's trace data
+     * when this thread's last call was answered by the batch, so the trace, inspect and Fabric keep
+     * it out of latency and price it at the batch rate (R15); clears the mark either way.
+     */
+    void describeLastCall(Map<String, Object> data) {
+        ModelCallEvent.Batched batch = lastCall.get();
+        lastCall.remove();
+        if (batch == null) return;
+        data.put("batch_mode", batch.mode().name().toLowerCase(java.util.Locale.ROOT));
+        data.put("batch_provider", batch.provider());
+        if (batch.id() != null) data.put("batch_id", batch.id());
     }
 
     void refused(LLMRequest request, String reason) {
@@ -53,7 +79,11 @@ final class BatchAnswers {
             @Override
             public LLMResponse chat(LLMRequest request) {
                 Outcome outcome = outcomes.isEmpty() ? null : outcomes.get(request);
-                if (outcome instanceof Answer a) return a.response();
+                lastCall.remove();
+                if (outcome instanceof Answer a) {
+                    lastCall.set(a.batch());
+                    return a.response();
+                }
                 if (outcome instanceof Refusal r) throw new IllegalStateException(r.reason());
                 return client.chat(request);
             }

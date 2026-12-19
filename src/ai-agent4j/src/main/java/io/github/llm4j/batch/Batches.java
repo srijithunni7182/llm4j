@@ -844,7 +844,10 @@ public final class Batches {
                 ModelCallEvent.builder()
                         .startedAt(handle.submittedAt())
                         .durationMillis(waited)
-                        .batch(handle.mode(), handle.provider());
+                        .batch(
+                                handle.mode(),
+                                handle.provider(),
+                                String.join(",", handle.providerIds()));
         if (result instanceof BatchResult.Succeeded ok) {
             describe(event, ok.response());
         } else if (result instanceof BatchResult.Failed failed) {

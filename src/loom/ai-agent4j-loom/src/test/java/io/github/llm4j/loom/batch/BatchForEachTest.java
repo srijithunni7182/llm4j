@@ -242,6 +242,29 @@ class BatchForEachTest {
     }
 
     @Test
+    void eachBatchedStepIsMarkedInTheTraceSoReadersKeepItOutOfLatency() {
+        Run nativeRun = run(fixed(NATIVE), new Models(new FakeBatches(), false), null);
+        Run fallbackRun = run(fixed(NATIVE), new Models(null, false), null);
+
+        assertThat(ends(nativeRun))
+                .hasSize(3)
+                .allSatisfy(d -> assertThat(d).containsEntry("batch_mode", "native").containsKey("batch_id"));
+        assertThat(ends(fallbackRun))
+                .hasSize(3)
+                .allSatisfy(d -> assertThat(d).containsEntry("batch_mode", "concurrent"));
+        Run unbatched =
+                run(fixed(script("batch for each doc in inbox.documents max 10")), new Models(null, true), null);
+        assertThat(ends(unbatched)).hasSize(3).allSatisfy(d -> assertThat(d).doesNotContainKey("batch_mode"));
+    }
+
+    private static List<Map<String, Object>> ends(Run r) {
+        return r.events().stream()
+                .filter(e -> e.type().equals(TraceEvent.EXTRACT_END))
+                .map(TraceEvent::data)
+                .toList();
+    }
+
+    @Test
     void aFinishedBatchStepReplaysFromTheJournalAndSendsNothing() {
         RunJournal journal = RunJournal.inMemory();
         FakeBatches first = new FakeBatches();

@@ -363,6 +363,7 @@ final class ClassifyRunner {
         data.put("labels", labels);
         if (lowest.isPresent()) data.put("confidence", lowest.getAsDouble());
         if (!escalated.isEmpty()) data.put("escalated", escalated);
+        executor.batchAnswers().describeLastCall(data);
         executor.trace(TraceEvent.CLASSIFY, null, summary(def, labels, lowest), data);
         executor.audit("classify", data);
     }
