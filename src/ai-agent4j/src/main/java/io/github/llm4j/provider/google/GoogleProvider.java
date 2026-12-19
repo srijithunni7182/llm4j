@@ -56,6 +56,22 @@ public class GoogleProvider implements DescribableProvider {
     private final HttpClientWrapper httpClient;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
+    private io.github.llm4j.batch.BatchCapability batchCapability =
+            io.github.llm4j.batch.BatchCapability.NONE;
+
+    /**
+     * What Google's documentation said on 2026-12-19 about Gemini batch mode with inline requests:
+     * about 20 MB of requests in one batch, a 24-hour target (pending jobs expire after 48 hours),
+     * at half the price. The item count is not documented; 10,000 is used to keep the inline
+     * answers small. Not yet confirmed by a recorded batch (decision B6), so the provider does not
+     * use it until declared with {@link #withBatch}.
+     */
+    public static final io.github.llm4j.batch.BatchCapability BATCH_DOCUMENTED =
+            io.github.llm4j.batch.BatchCapability.of(
+                    10_000,
+                    20L * 1024 * 1024,
+                    java.time.Duration.ofHours(48),
+                    java.time.LocalDate.of(2026, 12, 19));
 
     public GoogleProvider(LLMConfig config) {
         this(config, new HttpClientWrapper(config), new ObjectMapper());
@@ -300,6 +316,42 @@ public class GoogleProvider implements DescribableProvider {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * This provider, sharing its HTTP layer, with batch mode switched on at these limits ({@link
+     * #BATCH_DOCUMENTED} holds the documented ones).
+     */
+    public GoogleProvider withBatch(io.github.llm4j.batch.BatchCapability capability) {
+        GoogleProvider copy = new GoogleProvider(config, httpClient, objectMapper);
+        copy.batchCapability =
+                capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability;
+        return copy;
+    }
+
+    /**
+     * Gemini batch mode with inline requests, when switched on with {@link #withBatch}; empty
+     * otherwise (decision B6). Each item is written and read exactly as a call; grounded requests
+     * are refused.
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        if (!batchCapability.supported()) return java.util.Optional.empty();
+        GeminiBatches.Codec codec =
+                new GeminiBatches.Codec() {
+                    @Override
+                    public String body(LLMRequest request) throws IOException {
+                        requireMedia(request);
+                        return buildRequestJson(request, false);
+                    }
+
+                    @Override
+                    public LLMResponse read(String responseJson, String model) throws IOException {
+                        return parseResponse(responseJson, model, false);
+                    }
+                };
+        return java.util.Optional.of(
+                new GeminiBatches(baseUrl, batchCapability, codec, httpClient, this::buildHeaders));
     }
 
     @Override

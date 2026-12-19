@@ -75,6 +75,21 @@ public class AnthropicProvider implements DescribableProvider {
     private final HttpClientWrapper http;
     private final String baseUrl;
     private final String effort;
+    private io.github.llm4j.batch.BatchCapability batchCapability =
+            io.github.llm4j.batch.BatchCapability.NONE;
+
+    /**
+     * What Anthropic's documentation said on 2026-12-19 about Message Batches: up to 100,000
+     * requests or 256 MB in one batch, answered within 24 hours, at half the price; results kept 29
+     * days. Not yet confirmed by a recorded batch (decision B6), so the provider does not use it
+     * until declared with {@link #withBatch}.
+     */
+    public static final io.github.llm4j.batch.BatchCapability BATCH_DOCUMENTED =
+            io.github.llm4j.batch.BatchCapability.of(
+                    100_000,
+                    256L * 1024 * 1024,
+                    java.time.Duration.ofHours(24),
+                    java.time.LocalDate.of(2026, 12, 19));
 
     public AnthropicProvider(LLMConfig config) {
         this(config, null);
@@ -402,6 +417,42 @@ public class AnthropicProvider implements DescribableProvider {
     @Override
     public String getProviderName() {
         return "anthropic";
+    }
+
+    /**
+     * This provider, sharing its HTTP layer, with Message Batches switched on at these limits
+     * ({@link #BATCH_DOCUMENTED} holds the documented ones).
+     */
+    public AnthropicProvider withBatch(io.github.llm4j.batch.BatchCapability capability) {
+        AnthropicProvider copy = new AnthropicProvider(config, http, effort);
+        copy.batchCapability =
+                capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability;
+        return copy;
+    }
+
+    /**
+     * Message Batches, when switched on with {@link #withBatch}; empty otherwise (decision B6).
+     * Each item is written and read exactly as a call; a paused server-tool turn is not continued
+     * in a batch, and grounded requests are refused.
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        if (!batchCapability.supported()) return java.util.Optional.empty();
+        AnthropicBatches.Codec codec =
+                new AnthropicBatches.Codec() {
+                    @Override
+                    public String body(LLMRequest request) throws IOException {
+                        Providers.requireMedia(AnthropicProvider.this, request);
+                        return AnthropicProvider.this.body(request, model(request), false);
+                    }
+
+                    @Override
+                    public LLMResponse read(JsonNode message, String model) {
+                        return parse(message, model);
+                    }
+                };
+        return java.util.Optional.of(
+                new AnthropicBatches(baseUrl, batchCapability, codec, http, this::headers));
     }
 
     /** Every Claude model takes pictures and PDFs; none takes sound or video (confirmed live). */

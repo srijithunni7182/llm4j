@@ -245,15 +245,36 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
      */
     @Override
     public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
-        io.github.llm4j.batch.BatchCapability declared = dialect.batchCapability();
-        if (!declared.supported()) return java.util.Optional.empty();
+        if (!dialect.batchCapability().supported()) return java.util.Optional.empty();
+        if (dialect.batchFormat() == Dialect.BatchFormat.REQUESTS) {
+            return java.util.Optional.of(
+                    new RequestListBatches(
+                            getProviderName(),
+                            baseUrl,
+                            dialect::batchCapability,
+                            new RequestListBatches.Codec() {
+                                @Override
+                                public String body(LLMRequest request) throws IOException {
+                                    Providers.requireMedia(OpenAiCompatibleProvider.this, request);
+                                    return ChatRequestWriter.write(
+                                            dialect, request, model(request), false);
+                                }
+
+                                @Override
+                                public LLMResponse read(String body, String model) {
+                                    return ChatResponseReader.read(dialect, body, model);
+                                }
+                            },
+                            http,
+                            this::headers));
+        }
         return java.util.Optional.of(
                 new OpenAiStyleBatches(
                         getProviderName(),
                         baseUrl,
                         dialect.chatPath(),
                         new ChatCodec(),
-                        model -> declared,
+                        dialect::batchCapability,
                         http,
                         this::headers,
                         false));

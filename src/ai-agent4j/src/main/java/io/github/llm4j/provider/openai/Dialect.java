@@ -44,6 +44,22 @@ public final class Dialect {
     private final java.util.regex.Pattern structuredOutputModels;
     private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels;
     private final io.github.llm4j.batch.BatchCapability batchCapability;
+    private final BatchFormat batchFormat;
+    private final java.util.regex.Pattern batchModels;
+
+    /** How a server takes a batch. */
+    public enum BatchFormat {
+        /**
+         * OpenAI's: one JSONL file uploaded to {@code /files}, run by {@code /batches}, answered in
+         * result files.
+         */
+        FILES,
+        /**
+         * A batch created empty, its requests added to {@code /batches/{id}/requests}, its answers
+         * paged from {@code /batches/{id}/results}.
+         */
+        REQUESTS
+    }
 
     private Dialect(Builder b) {
         this.name = Objects.requireNonNull(b.name, "name cannot be null");
@@ -68,6 +84,25 @@ public final class Dialect {
         this.structuredOutputModels = b.structuredOutputModels;
         this.mediaModels = Map.copyOf(b.mediaModels);
         this.batchCapability = b.batchCapability;
+        this.batchFormat = b.batchFormat;
+        this.batchModels = b.batchModels;
+    }
+
+    /**
+     * What this server accepts in a batch for {@code model}: {@link #batchCapability()} when the
+     * model is one the dialect batches (every model unless a pattern was declared), {@link
+     * io.github.llm4j.batch.BatchCapability#NONE} otherwise.
+     */
+    public io.github.llm4j.batch.BatchCapability batchCapability(String model) {
+        if (batchModels == null) return batchCapability;
+        return model != null && batchModels.matcher(model).matches()
+                ? batchCapability
+                : io.github.llm4j.batch.BatchCapability.NONE;
+    }
+
+    /** How this server takes a batch; {@link BatchFormat#FILES} unless declared otherwise. */
+    public BatchFormat batchFormat() {
+        return batchFormat;
     }
 
     /**
@@ -270,7 +305,7 @@ public final class Dialect {
                 .fallbackModel(fallbackModel)
                 .structuredOutputModels(structuredOutputModels)
                 .copyMediaModels(mediaModels)
-                .batch(batchCapability);
+                .batch(batchCapability, batchFormat, batchModels);
     }
 
     /**
@@ -443,6 +478,8 @@ public final class Dialect {
         private String fallbackModel;
         private io.github.llm4j.batch.BatchCapability batchCapability =
                 io.github.llm4j.batch.BatchCapability.NONE;
+        private BatchFormat batchFormat = BatchFormat.FILES;
+        private java.util.regex.Pattern batchModels;
         private java.util.regex.Pattern structuredOutputModels;
         private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels =
                 new java.util.EnumMap<>(io.github.llm4j.model.MediaKind.class);
@@ -570,8 +607,21 @@ public final class Dialect {
          * does not is refused by it. {@link OpenAiStyleBatches#OPENAI_DOCUMENTED} holds OpenAI's.
          */
         public Builder batch(io.github.llm4j.batch.BatchCapability capability) {
+            return batch(capability, BatchFormat.FILES, null);
+        }
+
+        /**
+         * Declares how the server takes batches, with these limits, for the models matching {@code
+         * models} (every model when null); others run as ordinary calls if the caller opts in.
+         */
+        public Builder batch(
+                io.github.llm4j.batch.BatchCapability capability,
+                BatchFormat format,
+                java.util.regex.Pattern models) {
             this.batchCapability =
                     capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability;
+            this.batchFormat = format == null ? BatchFormat.FILES : format;
+            this.batchModels = models;
             return this;
         }
 
