@@ -41,6 +41,7 @@ public final class ResponsesDialect {
     private final StructuredStyle structuredStyle;
     private final java.util.Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern>
             mediaModels;
+    private final io.github.llm4j.batch.BatchCapability batchCapability;
 
     /** Where a vendor takes a JSON-Schema response format on the Responses schema. */
     public enum StructuredStyle {
@@ -72,6 +73,47 @@ public final class ResponsesDialect {
         this.structuredOutputModels = b.structuredOutputModels;
         this.mediaModels = java.util.Map.copyOf(b.mediaModels);
         this.structuredStyle = b.structuredStyle;
+        this.batchCapability = io.github.llm4j.batch.BatchCapability.NONE;
+    }
+
+    private ResponsesDialect(ResponsesDialect other, io.github.llm4j.batch.BatchCapability batch) {
+        this.name = other.name;
+        this.defaultBaseUrl = other.defaultBaseUrl;
+        this.path = other.path;
+        this.modelsPath = other.modelsPath;
+        this.maxTokensField = other.maxTokensField;
+        this.keyRequired = other.keyRequired;
+        this.keyEnv = other.keyEnv;
+        this.baseUrlEnv = other.baseUrlEnv;
+        this.hosts = other.hosts;
+        this.traits = other.traits;
+        this.requiredMaxTokens = other.requiredMaxTokens;
+        this.modelFieldByPrefix = other.modelFieldByPrefix;
+        this.replayTypes = other.replayTypes;
+        this.reasoningSummary = other.reasoningSummary;
+        this.extraRequest = other.extraRequest;
+        this.grounding = other.grounding;
+        this.structuredOutputModels = other.structuredOutputModels;
+        this.mediaModels = other.mediaModels;
+        this.structuredStyle = other.structuredStyle;
+        this.batchCapability = batch;
+    }
+
+    /**
+     * This dialect, declaring that the server accepts OpenAI's batch format on the Responses path
+     * with these limits (decision B7). {@link OpenAiStyleBatches#OPENAI_DOCUMENTED} holds OpenAI's.
+     */
+    public ResponsesDialect withBatch(io.github.llm4j.batch.BatchCapability capability) {
+        return new ResponsesDialect(
+                this, capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability);
+    }
+
+    /**
+     * What this server accepts in OpenAI's batch format; {@link
+     * io.github.llm4j.batch.BatchCapability#NONE} unless declared with {@link #withBatch}.
+     */
+    public io.github.llm4j.batch.BatchCapability batchCapability() {
+        return batchCapability;
     }
 
     /**

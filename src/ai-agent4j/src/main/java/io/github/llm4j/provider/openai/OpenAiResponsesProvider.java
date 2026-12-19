@@ -278,6 +278,57 @@ public class OpenAiResponsesProvider implements DescribableProvider {
         return b.build();
     }
 
+    /**
+     * OpenAI's batch format on the Responses path, when the dialect declares it ({@link
+     * ResponsesDialect#withBatch}); empty otherwise (decision B6).
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        io.github.llm4j.batch.BatchCapability declared = dialect.batchCapability();
+        if (!declared.supported()) return java.util.Optional.empty();
+        OpenAiStyleBatches.LineCodec codec =
+                new OpenAiStyleBatches.LineCodec() {
+                    @Override
+                    public io.github.llm4j.batch.BatchKind kind() {
+                        return io.github.llm4j.batch.BatchKind.CHAT;
+                    }
+
+                    @Override
+                    public String body(io.github.llm4j.batch.BatchItem item, String model) {
+                        LLMRequest request = ((io.github.llm4j.batch.ChatItem) item).request();
+                        Providers.requireMedia(OpenAiResponsesProvider.this, request);
+                        if (request.getGrounding() != null) {
+                            throw new io.github.llm4j.exception.InvalidRequestException(
+                                    "a grounded request cannot be batched");
+                        }
+                        try {
+                            return ResponsesRequestWriter.write(
+                                    dialect, request, model(request), false);
+                        } catch (IOException e) {
+                            throw new io.github.llm4j.exception.InvalidRequestException(
+                                    "could not write the request: " + e.getMessage());
+                        }
+                    }
+
+                    @Override
+                    public io.github.llm4j.batch.BatchResult read(
+                            String id, com.fasterxml.jackson.databind.JsonNode body, String model) {
+                        return new io.github.llm4j.batch.BatchResult.Succeeded(
+                                id, ResponsesReader.read(dialect, body, model, false));
+                    }
+                };
+        return java.util.Optional.of(
+                new OpenAiStyleBatches(
+                        getProviderName(),
+                        baseUrl,
+                        dialect.path(),
+                        codec,
+                        model -> declared,
+                        http,
+                        this::headers,
+                        false));
+    }
+
     @Override
     public String getProviderName() {
         return dialect.name();

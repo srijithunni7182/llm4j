@@ -43,6 +43,7 @@ public final class Dialect {
     private final String fallbackModel;
     private final java.util.regex.Pattern structuredOutputModels;
     private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels;
+    private final io.github.llm4j.batch.BatchCapability batchCapability;
 
     private Dialect(Builder b) {
         this.name = Objects.requireNonNull(b.name, "name cannot be null");
@@ -66,6 +67,16 @@ public final class Dialect {
         this.fallbackModel = b.fallbackModel;
         this.structuredOutputModels = b.structuredOutputModels;
         this.mediaModels = Map.copyOf(b.mediaModels);
+        this.batchCapability = b.batchCapability;
+    }
+
+    /**
+     * What this server accepts in OpenAI's batch format (files and {@code /batches}), for every
+     * model; {@link io.github.llm4j.batch.BatchCapability#NONE} (the default) when nobody declared
+     * it, and then a batch runs as ordinary calls only if the caller opts in.
+     */
+    public io.github.llm4j.batch.BatchCapability batchCapability() {
+        return batchCapability;
     }
 
     /**
@@ -258,7 +269,8 @@ public final class Dialect {
                 .traits(traits)
                 .fallbackModel(fallbackModel)
                 .structuredOutputModels(structuredOutputModels)
-                .copyMediaModels(mediaModels);
+                .copyMediaModels(mediaModels)
+                .batch(batchCapability);
     }
 
     /**
@@ -274,6 +286,14 @@ public final class Dialect {
      */
     public Dialect withQueryParams(Map<String, String> params) {
         return toBuilder().queryParams(params).build();
+    }
+
+    /**
+     * This dialect, declaring that the server accepts OpenAI's batch format with these limits
+     * (decision B7): {@code Dialect.OPENAI.withBatch(OpenAiStyleBatches.OPENAI_DOCUMENTED)}.
+     */
+    public Dialect withBatch(io.github.llm4j.batch.BatchCapability capability) {
+        return toBuilder().batch(capability).build();
     }
 
     public static Builder builder(String name) {
@@ -421,6 +441,8 @@ public final class Dialect {
         private List<String> hosts = new ArrayList<>();
         private Function<String, ModelTraits> traits = m -> ModelTraits.DEFAULT;
         private String fallbackModel;
+        private io.github.llm4j.batch.BatchCapability batchCapability =
+                io.github.llm4j.batch.BatchCapability.NONE;
         private java.util.regex.Pattern structuredOutputModels;
         private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels =
                 new java.util.EnumMap<>(io.github.llm4j.model.MediaKind.class);
@@ -539,6 +561,17 @@ public final class Dialect {
         private Builder copyMediaModels(
                 Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> models) {
             this.mediaModels.putAll(models);
+            return this;
+        }
+
+        /**
+         * Declares that the server accepts OpenAI's batch format with these limits (decision B7).
+         * Declare it only for a server whose documentation says so: a batch sent to a server that
+         * does not is refused by it. {@link OpenAiStyleBatches#OPENAI_DOCUMENTED} holds OpenAI's.
+         */
+        public Builder batch(io.github.llm4j.batch.BatchCapability capability) {
+            this.batchCapability =
+                    capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability;
             return this;
         }
 

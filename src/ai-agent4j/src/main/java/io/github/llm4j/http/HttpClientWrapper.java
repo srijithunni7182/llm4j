@@ -141,6 +141,56 @@ public class HttpClientWrapper {
     }
 
     /**
+     * Opens a streaming GET, such as a large results file. Failures before the body starts are
+     * retried and reported exactly as for {@link #get}; read it with {@link
+     * StreamingBody#lines(int)} and close it to release the connection.
+     */
+    public StreamingBody getStream(String url, Headers headers) {
+        Request request = new Request.Builder().url(url).headers(headers).get().build();
+        OkHttpClient streaming = client.newBuilder().callTimeout(Duration.ZERO).build();
+        return send(request, streaming, StreamingBody::new);
+    }
+
+    /**
+     * Executes an HTTP DELETE with retry logic and returns the reply body.
+     *
+     * @throws LLMException if the request fails after all retries
+     */
+    public String delete(String url, Headers headers) {
+        return executeWithRetry(new Request.Builder().url(url).headers(headers).delete().build());
+    }
+
+    /**
+     * Uploads {@code content} as a file in a multipart/form-data POST, with plain text fields
+     * beside it, and returns the reply body.
+     *
+     * @param url the request URL
+     * @param fields text fields, in order
+     * @param fileField the name of the file part
+     * @param fileName the file name sent with it
+     * @param content the file's bytes
+     * @param contentType the file's media type
+     * @param headers additional headers to include
+     * @throws LLMException if the request fails after all retries
+     */
+    public String postFile(
+            String url,
+            java.util.Map<String, String> fields,
+            String fileField,
+            String fileName,
+            byte[] content,
+            String contentType,
+            Headers headers) {
+        MultipartBody.Builder builder = new MultipartBody.Builder().setType(MultipartBody.FORM);
+        fields.forEach(builder::addFormDataPart);
+        builder.addFormDataPart(
+                fileField, fileName, RequestBody.create(content, MediaType.parse(contentType)));
+        Request request =
+                new Request.Builder().url(url).headers(headers).post(builder.build()).build();
+        return executeWithRetry(request);
+    }
+
+    /**
      * Creates an OkHttp call for streaming responses.
      *
      * @param url the request URL
