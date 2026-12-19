@@ -177,6 +177,25 @@ class BatchDocsExamplesTest {
     }
 
     @Test
+    void submitOnce() throws Exception {
+        Path work = Files.createTempDirectory("batch-once");
+        List<BatchItem> items = items();
+        Batches batches = Batches.builder(client).build();
+        java.nio.file.Path base = work;
+        // --- sample: once
+        BatchCheckpoint checkpoint = BatchCheckpoint.file(Path.of("work/batch.json"));
+        // --- end sample
+        checkpoint = BatchCheckpoint.file(base.resolve("work/batch.json"));
+        // --- sample: once-run
+        BatchHandle handle = batches.submitOnce(items, checkpoint, "dataset-v3");
+        List<BatchResult> results = batches.await(handle);
+        checkpoint.clear(); // once the results are safely used
+        // --- end sample
+        assertThat(results).hasSize(2);
+        assertThat(checkpoint.load()).isEmpty();
+    }
+
+    @Test
     void thePageShowsEverySampleVerbatim() throws Exception {
         String source = Files.readString(Path.of("src/test/java/io/github/llm4j/batch/BatchDocsExamplesTest.java"));
         String page = Files.readString(Path.of("wiki/Batch-Requests.md"));
@@ -186,6 +205,6 @@ class BatchDocsExamplesTest {
             n++;
             assertThat(page).as("the page shows the '" + m.group(1) + "' sample").contains(m.group(2).stripIndent().strip());
         }
-        assertThat(n).isEqualTo(11);
+        assertThat(n).isEqualTo(13);
     }
 }

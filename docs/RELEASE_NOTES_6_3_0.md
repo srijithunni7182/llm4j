@@ -19,7 +19,7 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - Every item is checked, and a large list split to the provider's limits, before anything is sent. If the provider refuses a later part, the parts it accepted are cancelled.
 - A client with no batch API is refused by default. `fallback(Batches.Fallback.CONCURRENT)` runs the items as ordinary calls through the same client, a few at a time and waiting out rate limits.
 - `LLMClient`, `LLMProvider` and `EmbeddingProvider` gain `batchProvider()`, empty by default. A wrapper that does not override it hides batches, so a batch cannot get around a budget or masking.
-- The providers' batch APIs follow in 38c to 38e (below); eval4j and Loom come later. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
+- The providers' batch APIs follow in 38c to 38e, evaluations in 38g (below); Loom's `batch for each` comes later. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
 
 ## Batch requests: masking, budgets and batch prices (phase 38b)
 
@@ -35,6 +35,13 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - Anthropic's message batches (`AnthropicProvider.withBatch`), Gemini's inline batches (`GoogleProvider.withBatch`), and xAI's add-requests format (`Dialect.BatchFormat.REQUESTS`, for the models its documentation lists).
 - `BatchLimits` holds each vendor's documented limits with the date they were read. Every provider is off until a real batch has been recorded against it; until then you declare it.
 - `OpenAiEmbeddingProvider`: OpenAI's embeddings (`text-embedding-3-small` by default), one call for many texts with `embedBatch`, and a batch API when declared.
+
+## Batch requests: evaluations, and never paying twice (phase 38g)
+
+- `Batches.submitOnce(items, checkpoint, key)` journals a batch in a `BatchCheckpoint` (an intent before sending, the token after), so a crashed process resumes its batch instead of paying again. When it cannot tell, it refuses with `BatchStateUnknownException`; `Batches.restart(checkpoint)` settles it. xAI finds a batch by its tag; other providers cannot be asked yet.
+- eval4j: `LlmJudgeCondition.evaluateAll` sends a run's judge calls as one batch through a `JudgeBatch`; `ClassifierComparison.Builder.batched` does the same for an `LlmClassifier` contender, and its report says what the batch saved.
+- `weave eval --batch` sends the node cases' calls as one batch per model (ordinary calls where a model has no batch API), journaled under `.loom/batches/`; `--batch-restart` discards a recorded batch.
+- The eval4j report shows a table of the run's batches, with the charge beside the standard rate.
 
 ## Batch requests: telemetry and audit (phase 38f)
 

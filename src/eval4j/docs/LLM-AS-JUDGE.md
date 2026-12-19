@@ -236,6 +236,20 @@ The labels are the ground truth, never another model. Use a few dozen cases you 
 wrong number, an injection attempt). The run that produced the figures in [the Phase 7 study](../../../docs/specs/07-classifier/STUDY_REPORT.md) is this, in Python.
 Treat a difference of one or two cases as noise.
 
+### Send a run's judge calls as one batch
+
+A judge call that nobody waits for can go to a provider's batch API, usually at about half the price. `LlmJudgeCondition.evaluateAll` sends every judge call of a list of judgments that is not already cached as one batch, and caches each verdict as it is read:
+
+```java
+JudgeBatch batch = JudgeBatch.of(Batches.builder(judgeClient).build())
+        .checkpoint(BatchCheckpoint.file(Path.of("target/judge-batch.json")), "dataset-v3");
+List<JudgeVerdict> verdicts = LlmJudgeCondition.evaluateAll(List.of(
+        new LlmJudgeCondition.Judgment(correctness(case1), answer1),
+        new LlmJudgeCondition.Judgment(correctness(case2), answer2)), batch);
+```
+
+The batch's client answers, not each condition's own judge. With a checkpoint, a run that crashes while its batch is out resumes that batch instead of paying for it again; without one there is no resume. `ClassifierComparison.Builder.batched(contender, batch)` does the same for an `LlmClassifier` contender, and the report gives the mode, the counts and what the batch saved against the standard rate (`JudgeBatch.prices(...)`). See [Batch requests](../../ai-agent4j/wiki/Batch-Requests.md#evaluations).
+
 ## Choosing a judge model
 
 A small calibration study (author-labelled synthetic data, Claude Haiku 4.5 vs Sonnet 5.5 — see

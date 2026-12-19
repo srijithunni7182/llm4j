@@ -2,7 +2,7 @@
 
 Most providers take a list of requests as one **batch**, answer it within a window (usually 24 hours) and charge about half the price of ordinary calls. That suits work nobody waits for: summarising a backlog, labelling a dataset, running an evaluation, embedding a corpus. llm4j gives every provider's batch API **one shape**: you hand `Batches` a list of items, and you get back exactly one result per item, in the order you gave them.
 
-> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers, and used when you declare them (see [Providers](#providers)); none is switched on by default yet. Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); eval4j and Loom (`batch for each`) are *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
+> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers, and used when you declare them (see [Providers](#providers)); none is switched on by default yet. Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); evaluations (eval4j's judges and classifier comparison, `weave eval --batch`, see [Evaluations](#evaluations)) are *experimental*; Loom's `batch for each` is *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
 
 ## Items
 
@@ -214,6 +214,26 @@ The event is marked: `batch()` gives the mode and the provider, `startedAt` is t
 
 With an `AuditLogger`, the batch writes three conversation events: `BATCH_SUBMITTED`, `BATCH_CANCELLED` and `BATCH_ENDED`. Each holds the provider, the mode, the kind, the item count and the provider's batch ids, and the end adds how many items succeeded, failed, expired or were cancelled. The session id is the first provider batch id. No item's text is ever written. An audit logger that fails is logged and does not stop the batch.
 
+## Never paying twice
+
+A submitted batch is a payment, so a process that crashes must not send it again. `submitOnce` journals it in a `BatchCheckpoint`: before sending, an intent (a random tag, a key for the work and the item ids); once the provider accepts it, its token.
+
+```java
+BatchCheckpoint checkpoint = BatchCheckpoint.file(Path.of("work/batch.json"));
+BatchHandle handle = batches.submitOnce(items, checkpoint, "dataset-v3");
+List<BatchResult> results = batches.await(handle);
+checkpoint.clear(); // once the results are safely used
+```
+
+Called again after a crash with the same key and items, it resumes the recorded batch and sends nothing. If the crash fell between the submit and saving the token, it asks the provider for a batch with the tag: one found is resumed, and only a provider that is sure there is none lets it be sent again. A provider that cannot tell, or a record for other work, is refused with `BatchStateUnknownException`, and nothing is sent. Check the provider's console, then `batches.restart(checkpoint)` cancels any recorded batch and forgets it. Of the providers, xAI finds a batch by its tag (checked against its live API); OpenAI and Gemini carry the tag but cannot yet be asked; Anthropic has no field for it. The checkpoint holds no request text and no key. The fallback is not journaled: there is no batch to find again.
+
+## Evaluations
+
+- **eval4j judges.** `LlmJudgeCondition.evaluateAll(judgments, JudgeBatch.of(batches))` sends every uncached judge call as one batch and caches each verdict as it is read; see [LLM-as-judge](../../eval4j/docs/LLM-AS-JUDGE.md).
+- **Classifier comparison.** `ClassifierComparison.Builder.batched(contender, batch)` runs an `LlmClassifier` contender's calls as one batch. `LlmClassifier.requests` and `result` split a classification into its calls and the reading of their answers, for any caller that sends them another way.
+- **`weave eval --batch`.** The node cases' model calls (extractors and evaluators) go as one batch per model: their calls are collected, sent, and the answers fed back to the cases. A model with no batch API runs as ordinary calls, and the command says which. Each batch is journaled under `.loom/batches/<script>/` beside the script, so a crashed run resumes it; a run whose dataset or script changed is refused until `--batch-restart`. Whole-workflow cases still run one at a time. With `--mock` nothing is asked, so nothing is batched.
+- **The report.** Each `JudgeBatch` is noted in the eval4j run, and the report shows a table of batches: provider, mode, calls, answered, the charge and what the calls would have cost at the standard rate.
+
 ## Errors
 
 | Exception | When |
@@ -222,11 +242,14 @@ With an `AuditLogger`, the batch writes three conversation events: `BATCH_SUBMIT
 | `InvalidRequestException`, `IllegalArgumentException` | An item fails a check; nothing was sent |
 | `BatchSubmissionException` | The provider refused a part; the accepted parts were cancelled. The cause is the provider's error |
 | `BatchProtocolException` | The provider answered with an unknown id or two results for one id |
+| `BatchStateUnknownException` | `submitOnce` cannot tell whether a batch was already sent, or its checkpoint is for other work; nothing was sent |
 
 All are `LLMException`s.
 
 ## For provider authors
 
 A provider offers batches by returning a `BatchProvider` from `LLMProvider.batchProvider()` (or `EmbeddingProvider.batchProvider()`). It says per kind and model what it supports (`BatchCapability`: the most items and bytes in one batch, the window, and the date the vendor's documentation was read; unknown means not supported), and it submits one part, reports progress, streams results and cancels. `Batches` does the rest: the checks, the splitting, the polling and the matching.
+
+`submit(kind, model, part, tag)` carries the caller's tag, or null. Store it where the API keeps a label of yours, and answer `find(tag)` with `Lookup.Found`, `Lookup.ABSENT` (only when you are sure) or `Lookup.UNKNOWN` (the default).
 
 Before the first part is sent, `Batches` calls `prepare(kind, items)` once with every item, and calls `abandon()` on what it returned when a part is refused. A wrapper that must decide for the whole batch (a budget) does it there; a provider can ignore it. To write a wrapper of a `BatchProvider`, extend `ForwardingBatchProvider`, which passes every method through, and override what the wrapper changes.

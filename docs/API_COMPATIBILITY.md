@@ -454,6 +454,15 @@ All additive. No provider's batch API is on unless declared, so no request a pro
 - `ModelStats` gains the component `batched`; the 14-argument shape is kept as a constructor. **Behaviour change:** batched calls are no longer in `ModelStats.latency()` (they never were reported before, as batches had no events).
 - `BatchListener.call(ModelCallEvent)` (a default that does nothing) and `Batches.Builder.auditLogger(AuditLogger)`.
 
+### Batch requests: evaluations and checkpoints (phase 38g, after 6.2.0)
+
+- **Changed before release:** `BatchProvider.submit` takes a fourth argument, the caller's tag (`submit(kind, model, part, tag)`). The three-argument form was in 38a, which has not been released; a provider written against it adds the parameter and may ignore it.
+- `BatchProvider.find(String)` (a default answering `Lookup.UNKNOWN`) and the sealed `BatchProvider.Lookup` (`Found`, `Absent`, `Unknown`); `ForwardingBatchProvider` forwards it.
+- `Batches.submitOnce(items, checkpoint, key)` and `Batches.restart(checkpoint)`; `BatchCheckpoint` (with `Entry` and `file(Path)`) and `BatchStateUnknownException`.
+- `LlmClassifier.requests(ClassifyRequest)` and `LlmClassifier.result(request, responses, millis)`; `classify` now runs through them and behaves as before.
+- eval4j: `io.github.llm4j.eval.batch.JudgeBatch` (and its `Summary`), `LlmJudgeCondition.evaluateAll` and `LlmJudgeCondition.Judgment`, `ClassifierComparison.Builder.batched`, `EvalRun.recordBatch`. `ClassifierComparison.Report` gains the component `batches`; its six-argument shape is kept as a constructor.
+- Loom: `weave eval --batch` and `--batch-restart`. The eval4j run bundle may hold `env.batches`; a reader that does not know it ignores it.
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**
