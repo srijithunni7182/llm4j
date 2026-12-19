@@ -149,7 +149,10 @@ class NativeBatchWireTest {
 
         String id =
                 provider.submit(
-                        BatchKind.CHAT, "claude-test", List.of(item("a", "claude-test", "x")));
+                        BatchKind.CHAT,
+                        "claude-test",
+                        List.of(item("a", "claude-test", "x")),
+                        null);
 
         assertThatThrownBy(() -> provider.results(id).toList())
                 .isInstanceOf(ProviderException.class)
@@ -356,7 +359,8 @@ class NativeBatchWireTest {
                                 .submit(
                                         BatchKind.CHAT,
                                         "fast-1",
-                                        List.of(item("a", "fast-1", "x"))));
+                                        List.of(item("a", "fast-1", "x")),
+                                        null));
 
         assertThat(server.paths())
                 .containsExactly(
@@ -393,5 +397,79 @@ class NativeBatchWireTest {
                 "{\"results\":[{\"batch_request_id\":\"a\",\"batch_result\":{\"response\":{\"chat_get_completion\":{\"error\":{\"message\":\"no\"}}}}}]}");
         assertThat(requestList().results("batch_4").toList().get(0))
                 .isInstanceOf(BatchResult.Failed.class);
+    }
+
+    // ---- tags (R13)
+
+    @Test
+    void theRequestListFormatNamesTheBatchByItsTagAndFindsItByThatName() throws Exception {
+        server.route("POST /v1/batches", "{\"batch_id\":\"batch_9\",\"state\":{}}")
+                .route("POST /v1/batches/batch_9/requests", "null")
+                .route(
+                        "GET /v1/batches?limit=100",
+                        "{\"batches\":[{\"batch_id\":\"batch_8\",\"name\":\"other\"}],\"pagination_token\":\"t 2\"}")
+                .route(
+                        "GET /v1/batches?limit=100&pagination_token=t+2",
+                        "{\"batches\":[{\"batch_id\":\"batch_9\",\"name\":\"llm4j-tag1\"},"
+                                + "{\"batch_id\":\"batch_7\",\"name\":\"llm4j-tag1\"}],\"pagination_token\":null}");
+        BatchProvider provider = requestList();
+
+        provider.submit(
+                io.github.llm4j.batch.BatchKind.CHAT,
+                "fast-1",
+                List.of(item("a", "fast-1", "one")),
+                "llm4j-tag1");
+
+        assertThat(
+                        JSON.readTree(server.requests().get(0).getBody().readUtf8())
+                                .path("name")
+                                .asText())
+                .isEqualTo("llm4j-tag1");
+        assertThat(provider.find("llm4j-tag1"))
+                .isEqualTo(new BatchProvider.Lookup.Found(List.of("batch_7", "batch_9")));
+        assertThat(provider.find("llm4j-none")).isEqualTo(BatchProvider.Lookup.ABSENT);
+    }
+
+    @Test
+    void theRequestListFormatCannotTellPastItsLastPage() {
+        server.route("GET /v1/batches?limit=100", "{\"batches\":[],\"pagination_token\":\"same\"}")
+                .route(
+                        "GET /v1/batches?limit=100&pagination_token=same",
+                        "{\"batches\":[],\"pagination_token\":\"same\"}");
+        // a token that repeats ends the listing: the provider has looked at every page it offers
+        assertThat(requestList().find("x")).isEqualTo(BatchProvider.Lookup.ABSENT);
+    }
+
+    @Test
+    void openAiAndGeminiCarryTheTagButCannotYetFindByIt() throws Exception {
+        server.route("POST /v1/files", "{\"id\":\"file-1\"}")
+                .route("POST /v1/batches", "{\"id\":\"batch_1\",\"status\":\"validating\"}")
+                .route(
+                        "POST /v1beta/models/gemini-test:batchGenerateContent",
+                        "{\"name\":\"batches/abc\"}");
+        BatchProvider openai =
+                OpenAiCompatibleProvider.of(Dialect.OPENAI.withBatch(CAP), config("/v1"))
+                        .batchProvider()
+                        .orElseThrow();
+        BatchProvider gemini =
+                new GoogleProvider(config("/v1beta")).withBatch(CAP).batchProvider().orElseThrow();
+
+        openai.submit(
+                io.github.llm4j.batch.BatchKind.CHAT,
+                "gpt-test",
+                List.of(item("a", "gpt-test", "one")),
+                "llm4j-tag2");
+        gemini.submit(
+                io.github.llm4j.batch.BatchKind.CHAT,
+                "gemini-test",
+                List.of(item("a", "gemini-test", "one")),
+                "llm4j-tag2");
+
+        JsonNode created = JSON.readTree(server.requests().get(1).getBody().readUtf8());
+        assertThat(created.path("metadata").path("llm4j_tag").asText()).isEqualTo("llm4j-tag2");
+        JsonNode geminiBatch = JSON.readTree(server.requests().get(2).getBody().readUtf8());
+        assertThat(geminiBatch.path("batch").path("display_name").asText()).isEqualTo("llm4j-tag2");
+        assertThat(openai.find("llm4j-tag2")).isEqualTo(BatchProvider.Lookup.UNKNOWN);
+        assertThat(gemini.find("llm4j-tag2")).isEqualTo(BatchProvider.Lookup.UNKNOWN);
     }
 }

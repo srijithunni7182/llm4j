@@ -41,6 +41,9 @@ final class FakeBatchProvider implements BatchProvider {
                                     item.id(),
                                     LLMResponse.builder().content("answer " + item.id()).build());
     private final Map<String, List<BatchItem>> partItems = new HashMap<>();
+    private final Map<String, List<String>> byTag = new HashMap<>();
+    private final List<String> tags = new ArrayList<>();
+    private boolean findsByTag;
     private final List<List<String>> prepared = new ArrayList<>();
     private int abandoned;
     private RuntimeException preparationRefusal;
@@ -116,6 +119,24 @@ final class FakeBatchProvider implements BatchProvider {
         return cancelled;
     }
 
+    /** The tag each part was submitted with, in order (null for none). */
+    List<String> tags() {
+        return tags;
+    }
+
+    /** Looks batches up by their tag (else {@link #find} cannot tell). */
+    FakeBatchProvider findingByTag() {
+        this.findsByTag = true;
+        return this;
+    }
+
+    @Override
+    public Lookup find(String tag) {
+        if (!findsByTag) return Lookup.UNKNOWN;
+        List<String> ids = byTag.get(tag);
+        return ids == null ? Lookup.ABSENT : new Lookup.Found(ids);
+    }
+
     List<String> progressCalls() {
         return progressCalls;
     }
@@ -138,12 +159,14 @@ final class FakeBatchProvider implements BatchProvider {
     }
 
     @Override
-    public String submit(BatchKind kind, String model, List<BatchItem> part) {
+    public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
         submitCalls++;
         if (submitCalls == refuseSubmissionNumber) {
             throw new LLMException("queue full", 429);
         }
         String id = "part-" + (submitted.size() + 1);
+        if (tag != null) byTag.computeIfAbsent(tag, t -> new ArrayList<>()).add(id);
+        tags.add(tag);
         submitted.add(new Part(id, kind, model, part.stream().map(BatchItem::id).toList()));
         partItems.put(id, List.copyOf(part));
         pollsUntilEnded.put(id, endAfterPolls);

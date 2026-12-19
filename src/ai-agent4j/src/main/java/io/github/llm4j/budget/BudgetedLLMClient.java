@@ -401,7 +401,8 @@ public final class BudgetedLLMClient implements LLMClient {
         public String submit(
                 io.github.llm4j.batch.BatchKind kind,
                 String model,
-                List<io.github.llm4j.batch.BatchItem> part) {
+                List<io.github.llm4j.batch.BatchItem> part,
+                String tag) {
             List<HeldItem> held = new java.util.ArrayList<>();
             List<io.github.llm4j.batch.BatchItem> unprepared = new java.util.ArrayList<>();
             for (io.github.llm4j.batch.BatchItem item : part) {
@@ -417,7 +418,13 @@ public final class BudgetedLLMClient implements LLMClient {
             }
             String id;
             try {
-                id = delegate().submit(kind, model, held.stream().map(HeldItem::sent).toList());
+                id =
+                        delegate()
+                                .submit(
+                                        kind,
+                                        model,
+                                        held.stream().map(HeldItem::sent).toList(),
+                                        tag);
             } catch (RuntimeException refused) {
                 for (HeldItem h : held) if (h.call() != null) h.call().release();
                 throw refused;

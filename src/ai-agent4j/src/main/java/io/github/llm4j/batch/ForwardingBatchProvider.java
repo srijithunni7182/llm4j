@@ -50,8 +50,8 @@ public abstract class ForwardingBatchProvider implements BatchProvider {
     }
 
     @Override
-    public String submit(BatchKind kind, String model, List<BatchItem> part) {
-        return delegate.submit(kind, model, part);
+    public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
+        return delegate.submit(kind, model, part, tag);
     }
 
     @Override
@@ -67,5 +67,10 @@ public abstract class ForwardingBatchProvider implements BatchProvider {
     @Override
     public void cancel(String providerId) {
         delegate.cancel(providerId);
+    }
+
+    @Override
+    public Lookup find(String tag) {
+        return delegate.find(tag);
     }
 }

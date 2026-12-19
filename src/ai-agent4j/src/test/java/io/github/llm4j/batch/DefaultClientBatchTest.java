@@ -138,8 +138,9 @@ class DefaultClientBatchTest {
                     }
 
                     @Override
-                    public String submit(BatchKind kind, String model, List<BatchItem> part) {
-                        return fake.submit(kind, model, part);
+                    public String submit(
+                            BatchKind kind, String model, List<BatchItem> part, String tag) {
+                        return fake.submit(kind, model, part, tag);
                     }
 
                     @Override

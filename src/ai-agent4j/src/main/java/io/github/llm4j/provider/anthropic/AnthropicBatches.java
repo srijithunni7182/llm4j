@@ -92,7 +92,7 @@ final class AnthropicBatches implements BatchProvider {
     }
 
     @Override
-    public String submit(BatchKind kind, String model, List<BatchItem> part) {
+    public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
         ObjectNode body = JSON.createObjectNode();
         ArrayNode requests = body.putArray("requests");
         for (BatchItem item : part) requests.add(request(item));

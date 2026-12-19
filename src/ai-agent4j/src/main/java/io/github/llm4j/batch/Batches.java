@@ -145,15 +145,157 @@ public final class Batches {
      *     allowed; nothing is sent
      */
     public BatchHandle submit(List<? extends BatchItem> items) {
-        Plan plan = plan(items);
+        return submit(items, plan(items), null);
+    }
+
+    private BatchHandle submit(List<? extends BatchItem> items, Plan plan, String tag) {
         List<String> itemIds = items.stream().map(BatchItem::id).toList();
         BatchHandle handle =
                 plan.mode == BatchMode.NATIVE
-                        ? submitNative(plan, itemIds)
+                        ? submitNative(plan, itemIds, tag)
                         : startConcurrent(plan, items, itemIds);
         notify(l -> l.submitted(handle));
         audit(handle, SUBMITTED, Map.of());
         return handle;
+    }
+
+    /**
+     * {@link #submit}, journaled so that a crash never pays for the same batch twice (R13). Before
+     * the batch is sent, an intent (a random tag, {@code key} and the item ids) is saved to {@code
+     * checkpoint}; once the provider accepts it, its token. Called again after a crash with the
+     * same key and items:
+     *
+     * <ul>
+     *   <li>with a saved token, the recorded batch is resumed and nothing is sent;
+     *   <li>with only an intent, the provider is asked for a batch with the tag: one found is
+     *       resumed, and only a provider that is sure there is none lets it be sent again;
+     *   <li>otherwise, and for a record with another key or other items, it refuses with {@link
+     *       BatchStateUnknownException} and sends nothing; {@link #restart} settles it.
+     * </ul>
+     *
+     * A batch that runs as ordinary calls (the fallback) is not journaled: there is no batch to
+     * find again. Clear the checkpoint once the results are safely used.
+     */
+    public BatchHandle submitOnce(
+            List<? extends BatchItem> items, BatchCheckpoint checkpoint, String key) {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        Objects.requireNonNull(key, "key");
+        Plan plan = plan(items);
+        List<String> itemIds = items.stream().map(BatchItem::id).toList();
+        java.util.Optional<BatchCheckpoint.Entry> recorded = checkpoint.load();
+        if (recorded.isPresent()) {
+            BatchCheckpoint.Entry entry = recorded.get();
+            requireSameWork(entry, key, itemIds, checkpoint);
+            if (entry.submitted()) return resumed(BatchHandle.parse(entry.token()), itemIds);
+            BatchHandle found = lookUp(entry, plan, itemIds, checkpoint);
+            if (found != null) {
+                checkpoint.save(entry.withToken(found.token()));
+                return resumed(found, itemIds);
+            }
+            return submitJournaled(items, plan, entry, checkpoint);
+        }
+        if (plan.mode == BatchMode.CONCURRENT) return submit(items, plan, null);
+        BatchCheckpoint.Entry intent = new BatchCheckpoint.Entry(newTag(), key, itemIds, null);
+        checkpoint.save(intent);
+        return submitJournaled(items, plan, intent, checkpoint);
+    }
+
+    /**
+     * Settles a checkpoint after {@link BatchStateUnknownException}: cancels the recorded batch
+     * when its token was saved, and forgets the record, so the next {@link #submitOnce} sends a new
+     * batch. Use it only once you know from the provider's console that no batch is running, or
+     * that paying for a second one is acceptable.
+     */
+    public void restart(BatchCheckpoint checkpoint) {
+        java.util.Optional<BatchCheckpoint.Entry> recorded = checkpoint.load();
+        if (recorded.isPresent() && recorded.get().submitted()) {
+            BatchHandle handle =
+                    BatchHandle.parse(recorded.get().token()).withItemIds(recorded.get().itemIds());
+            if (handle.mode() == BatchMode.NATIVE) cancel(handle);
+        }
+        checkpoint.clear();
+    }
+
+    private static void requireSameWork(
+            BatchCheckpoint.Entry entry,
+            String key,
+            List<String> itemIds,
+            BatchCheckpoint checkpoint) {
+        if (!entry.key().equals(key) || !entry.itemIds().equals(itemIds)) {
+            throw new BatchStateUnknownException(
+                    checkpoint
+                            + " records a batch for other work (key '"
+                            + entry.key()
+                            + "', "
+                            + entry.itemIds().size()
+                            + " items); it was neither resumed nor sent again. Read or cancel that batch, or restart"
+                            + " it to discard the record");
+        }
+    }
+
+    private BatchHandle lookUp(
+            BatchCheckpoint.Entry entry,
+            Plan plan,
+            List<String> itemIds,
+            BatchCheckpoint checkpoint) {
+        BatchProvider.Lookup lookup =
+                provider == null ? BatchProvider.Lookup.UNKNOWN : provider.find(entry.tag());
+        if (lookup instanceof BatchProvider.Lookup.Absent) return null;
+        if (lookup instanceof BatchProvider.Lookup.Found found
+                && found.providerIds().size() == plan.parts.size()) {
+            found.providerIds().forEach(id -> windows.put(id, plan.window));
+            return new BatchHandle(
+                    provider.providerName(),
+                    kind,
+                    BatchMode.NATIVE,
+                    found.providerIds(),
+                    clock.instant(),
+                    itemIds.size(),
+                    itemIds);
+        }
+        String why =
+                lookup instanceof BatchProvider.Lookup.Found found
+                        ? "found "
+                                + found.providerIds().size()
+                                + " batch(es) tagged '"
+                                + entry.tag()
+                                + "' where "
+                                + plan.parts.size()
+                                + " were to be sent"
+                        : "cannot look a batch up by its tag";
+        throw new BatchStateUnknownException(
+                "a batch tagged '"
+                        + entry.tag()
+                        + "' may already have been submitted (the process stopped before its id was saved"
+                        + " in "
+                        + checkpoint
+                        + "), and the provider "
+                        + why
+                        + "; nothing was sent. Check the provider's console, then restart the batch to send it"
+                        + " again");
+    }
+
+    private BatchHandle submitJournaled(
+            List<? extends BatchItem> items,
+            Plan plan,
+            BatchCheckpoint.Entry intent,
+            BatchCheckpoint checkpoint) {
+        BatchHandle handle = submit(items, plan, intent.tag());
+        checkpoint.save(intent.withToken(handle.token()));
+        return handle;
+    }
+
+    private BatchHandle resumed(BatchHandle handle, List<String> itemIds) {
+        BatchHandle withIds = handle.withItemIds(itemIds);
+        log.info(
+                "resuming batch {} at {} instead of submitting it again",
+                withIds.providerIds(),
+                withIds.provider());
+        return withIds;
+    }
+
+    private static String newTag() {
+        return "llm4j-" + UUID.randomUUID().toString().replace("-", "");
     }
 
     /** How far the batch has got, asked of the provider. */
@@ -349,7 +491,7 @@ public final class Batches {
 
     // ---- the native route
 
-    private BatchHandle submitNative(Plan plan, List<String> itemIds) {
+    private BatchHandle submitNative(Plan plan, List<String> itemIds, String tag) {
         List<BatchItem> everyItem = plan.parts.stream().flatMap(p -> p.items.stream()).toList();
         BatchProvider.Prepared prepared = provider.prepare(kind, everyItem);
         List<String> accepted = new ArrayList<>();
@@ -357,7 +499,7 @@ public final class Batches {
         for (int i = 0; i < total; i++) {
             Part part = plan.parts.get(i);
             try {
-                accepted.add(provider.submit(kind, part.model, part.items));
+                accepted.add(provider.submit(kind, part.model, part.items, tag));
             } catch (RuntimeException refused) {
                 BatchSubmissionException failure = undo(accepted, i + 1, total, refused);
                 abandon(prepared, failure);

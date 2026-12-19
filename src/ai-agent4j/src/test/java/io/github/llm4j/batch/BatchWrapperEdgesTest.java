@@ -69,7 +69,10 @@ class BatchWrapperEdgesTest {
         Budget budget = Budget.builder().name("run").calls(1).build();
         BatchProvider batches = budgeted(provider, budget);
 
-        assertThatThrownBy(() -> batches.submit(BatchKind.CHAT, "m", List.of(chat("a"), chat("b"))))
+        assertThatThrownBy(
+                        () ->
+                                batches.submit(
+                                        BatchKind.CHAT, "m", List.of(chat("a"), chat("b")), null))
                 .isInstanceOf(BudgetExceeded.class);
         assertThat(provider.submitted()).isEmpty();
         assertOneCallStillFits(budget);
@@ -84,7 +87,7 @@ class BatchWrapperEdgesTest {
         BatchItem b = chat("b");
 
         batches.prepare(BatchKind.CHAT, List.of(a));
-        String id = batches.submit(BatchKind.CHAT, "m", List.of(a, b));
+        String id = batches.submit(BatchKind.CHAT, "m", List.of(a, b), null);
         List<BatchResult> results = batches.results(id).toList();
 
         assertThat(provider.itemsOf(id)).extracting(BatchItem::id).containsExactly("a", "b");
@@ -100,7 +103,7 @@ class BatchWrapperEdgesTest {
         BatchItem a = chat("a");
 
         batches.prepare(BatchKind.CHAT, List.of(a));
-        assertThatThrownBy(() -> batches.submit(BatchKind.CHAT, "m", List.of(a)));
+        assertThatThrownBy(() -> batches.submit(BatchKind.CHAT, "m", List.of(a), null));
 
         assertOneCallStillFits(budget);
     }
@@ -131,7 +134,7 @@ class BatchWrapperEdgesTest {
 
         assertThat(provider.abandoned()).isEqualTo(1);
         // a's old reservation is gone, so sending a now needs a call the budget no longer has
-        assertThatThrownBy(() -> batches.submit(BatchKind.CHAT, "m", List.of(a)))
+        assertThatThrownBy(() -> batches.submit(BatchKind.CHAT, "m", List.of(a), null))
                 .isInstanceOf(BudgetExceeded.class);
     }
 
@@ -143,7 +146,7 @@ class BatchWrapperEdgesTest {
         List<BatchItem> items = List.of(new EmbeddingItem("e1", "x"), new EmbeddingItem("e2", "y"));
 
         batches.prepare(BatchKind.EMBEDDING, items);
-        String id = batches.submit(BatchKind.EMBEDDING, "m", items);
+        String id = batches.submit(BatchKind.EMBEDDING, "m", items, null);
 
         assertThat(provider.itemsOf(id)).isEqualTo(items);
         assertOneCallStillFits(budget);
@@ -160,7 +163,7 @@ class BatchWrapperEdgesTest {
         Budget budget = Budget.builder().name("run").calls(5).build();
         BatchProvider batches = budgeted(provider, budget);
 
-        String id = batches.submit(BatchKind.CHAT, "m", List.of(chat("a")));
+        String id = batches.submit(BatchKind.CHAT, "m", List.of(chat("a")), null);
         List<BatchResult> results = batches.results(id).toList();
 
         assertThat(results.get(0)).isSameAs(stray);
@@ -172,7 +175,7 @@ class BatchWrapperEdgesTest {
     @Test
     void resultsReadTwiceAreReturnedBothTimes() {
         BatchProvider batches = budgeted(provider(), Budget.builder().name("run").calls(5).build());
-        String id = batches.submit(BatchKind.CHAT, "m", List.of(chat("a"), chat("b")));
+        String id = batches.submit(BatchKind.CHAT, "m", List.of(chat("a"), chat("b")), null);
 
         assertThat(batches.results(id).toList()).hasSize(2);
         assertThat(batches.results(id).toList()).hasSize(2);
@@ -193,7 +196,8 @@ class BatchWrapperEdgesTest {
                 provider.submit(
                         BatchKind.CHAT,
                         "m",
-                        List.of(chat("a"), chat("b"))); // submitted before the restart
+                        List.of(chat("a"), chat("b")),
+                        null); // submitted before the restart
 
         Budget budget = Budget.builder().name("run").calls(5).build();
         List<BatchResult> results = budgeted(provider, budget).results(id).toList();
@@ -214,7 +218,7 @@ class BatchWrapperEdgesTest {
                         .build();
         FakeBatchProvider provider =
                 provider().resultsForPart(1, List.of(new BatchResult.Succeeded("a", answer)));
-        String id = provider.submit(BatchKind.CHAT, "m", List.of(chat("a")));
+        String id = provider.submit(BatchKind.CHAT, "m", List.of(chat("a")), null);
         PriceTable prices =
                 PriceTable.of(
                         Map.of(
@@ -245,7 +249,7 @@ class BatchWrapperEdgesTest {
                         .build();
         FakeBatchProvider provider =
                 provider().resultsForPart(1, List.of(new BatchResult.Succeeded("a", answer)));
-        String id = provider.submit(BatchKind.CHAT, "m", List.of(chat("a")));
+        String id = provider.submit(BatchKind.CHAT, "m", List.of(chat("a")), null);
         Budget budget = Budget.builder().name("run").calls(5).build();
 
         budgeted(provider, budget).results(id).toList();
@@ -261,7 +265,7 @@ class BatchWrapperEdgesTest {
         Budget budget = Budget.builder().name("run").calls(1).build();
         BatchProvider batches = budgeted(provider, budget);
 
-        batches.results(batches.submit(BatchKind.CHAT, "m", List.of(chat("a")))).toList();
+        batches.results(batches.submit(BatchKind.CHAT, "m", List.of(chat("a")), null)).toList();
 
         assertThat(budget.spent().calls()).isZero();
         assertOneCallStillFits(budget);
@@ -333,7 +337,7 @@ class BatchWrapperEdgesTest {
 
         BatchProvider.Prepared prepared = masked.prepare(BatchKind.CHAT, List.of(item));
         prepared.abandon();
-        masked.submit(BatchKind.CHAT, "m", List.of(item)); // masked afresh, so reported again
+        masked.submit(BatchKind.CHAT, "m", List.of(item), null); // masked afresh, so reported again
 
         assertThat(provider.abandoned()).isEqualTo(1);
         assertThat(reports).hasSize(2);
@@ -355,7 +359,7 @@ class BatchWrapperEdgesTest {
         ChatItem item = withEmail("a");
 
         assertThatThrownBy(() -> masked.prepare(BatchKind.CHAT, List.of(item))).hasMessage("no");
-        masked.submit(BatchKind.CHAT, "m", List.of(item));
+        masked.submit(BatchKind.CHAT, "m", List.of(item), null);
 
         assertThat(reports).hasSize(2);
     }
@@ -375,7 +379,7 @@ class BatchWrapperEdgesTest {
         ChatItem item = withEmail("a");
 
         masked.prepare(BatchKind.CHAT, List.of(item));
-        String id = masked.submit(BatchKind.CHAT, "m", List.of(item));
+        String id = masked.submit(BatchKind.CHAT, "m", List.of(item), null);
 
         assertThat(reports).hasSize(1);
         assertThat(

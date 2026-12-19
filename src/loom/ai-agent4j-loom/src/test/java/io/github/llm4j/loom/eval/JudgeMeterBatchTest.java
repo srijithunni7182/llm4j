@@ -38,7 +38,7 @@ class JudgeMeterBatchTest {
         @Override public BatchCapability capability(BatchKind kind, String model) {
             return BatchCapability.of(100, 10_000_000, Duration.ofHours(24), LocalDate.of(2026, 12, 19));
         }
-        @Override public String submit(BatchKind kind, String model, List<BatchItem> part) {
+        @Override public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
             String id = "part-" + (parts.size() + 1);
             parts.put(id, List.copyOf(part));
             return id;

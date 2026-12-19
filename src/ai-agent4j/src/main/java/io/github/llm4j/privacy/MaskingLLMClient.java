@@ -161,13 +161,14 @@ public class MaskingLLMClient implements LLMClient {
         public String submit(
                 io.github.llm4j.batch.BatchKind kind,
                 String model,
-                List<io.github.llm4j.batch.BatchItem> part) {
+                List<io.github.llm4j.batch.BatchItem> part,
+                String tag) {
             List<io.github.llm4j.batch.BatchItem> masked = new ArrayList<>();
             for (io.github.llm4j.batch.BatchItem item : part) {
                 io.github.llm4j.batch.BatchItem m = maskedByOriginal.remove(item);
                 masked.add(m != null ? m : maskedItem(item, onMasked));
             }
-            return delegate().submit(kind, model, masked);
+            return delegate().submit(kind, model, masked, tag);
         }
 
         private io.github.llm4j.batch.BatchItem silentlyMasked(

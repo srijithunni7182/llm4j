@@ -52,6 +52,11 @@ import org.slf4j.LoggerFactory;
  */
 public final class OpenAiStyleBatches implements BatchProvider {
 
+    /**
+     * The metadata key that carries the caller's tag; looking a batch up by it is not yet verified.
+     */
+    static final String TAG_KEY = "llm4j_tag";
+
     /** The longest result line read, in characters (an answer or an embedding vector). */
     public static final int MAX_LINE_CHARS = 16 * 1024 * 1024;
 
@@ -148,7 +153,7 @@ public final class OpenAiStyleBatches implements BatchProvider {
     }
 
     @Override
-    public String submit(BatchKind kind, String model, List<BatchItem> part) {
+    public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
         StringBuilder file = new StringBuilder();
         for (BatchItem item : part) file.append(line(item, model)).append('\n');
         String fileId =
@@ -166,6 +171,7 @@ public final class OpenAiStyleBatches implements BatchProvider {
         create.put("input_file_id", fileId);
         create.put("endpoint", endpoint);
         create.put("completion_window", "24h");
+        if (tag != null) create.putObject("metadata").put(TAG_KEY, tag);
         try {
             return id(http.post(baseUrl + "/batches", create.toString(), headers.get()), "batch");
         } catch (RuntimeException refused) {

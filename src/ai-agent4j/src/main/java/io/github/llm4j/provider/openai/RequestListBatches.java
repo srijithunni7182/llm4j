@@ -22,6 +22,7 @@ import io.github.llm4j.telemetry.ErrorCategory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -47,6 +48,9 @@ import org.slf4j.LoggerFactory;
  * may carry. If adding them fails, the empty batch is cancelled before the error is thrown.
  */
 final class RequestListBatches implements BatchProvider {
+
+    /** How many pages of the batch list {@link #find} reads before it gives up. */
+    static final int MAX_LOOKUP_PAGES = 20;
 
     /** Answers asked for per page of results (the vendor's largest). */
     static final int PAGE = 1000;
@@ -120,8 +124,8 @@ final class RequestListBatches implements BatchProvider {
     }
 
     @Override
-    public String submit(BatchKind kind, String model, List<BatchItem> part) {
-        ObjectNode create = JSON.createObjectNode().put("name", "llm4j");
+    public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
+        ObjectNode create = JSON.createObjectNode().put("name", tag != null ? tag : "llm4j");
         String id =
                 safeId(
                         parse(http.post(baseUrl + "/batches", create.toString(), headers.get()))
@@ -244,6 +248,47 @@ final class RequestListBatches implements BatchProvider {
     @Override
     public void cancel(String providerId) {
         http.post(baseUrl + "/batches/" + safeId(providerId) + ":cancel", "{}", headers.get());
+    }
+
+    /**
+     * Lists the account's batches page by page and returns those named {@code tag}. Verified
+     * against the live API on 2026-12-19: a batch's {@code name} is listed as it was given. Past
+     * {@value #MAX_LOOKUP_PAGES} pages it cannot be sure, and says so.
+     */
+    @Override
+    public Lookup find(String tag) {
+        Objects.requireNonNull(tag, "tag");
+        List<String> found = new ArrayList<>();
+        String token = null;
+        for (int page = 0; page < MAX_LOOKUP_PAGES; page++) {
+            JsonNode reply =
+                    parse(
+                            http.get(
+                                    baseUrl
+                                            + "/batches?limit=100"
+                                            + (token == null
+                                                    ? ""
+                                                    : "&pagination_token=" + encode(token)),
+                                    headers.get()));
+            for (JsonNode batch : reply.path("batches")) {
+                if (tag.equals(batch.path("name").asText(null)))
+                    found.add(safeId(batch.path("batch_id").asText(null)));
+            }
+            JsonNode next = reply.path("pagination_token");
+            String nextToken = next.isTextual() && !next.asText().isBlank() ? next.asText() : null;
+            if (nextToken == null || nextToken.equals(token)) {
+                return found.isEmpty() ? Lookup.ABSENT : new Lookup.Found(reverse(found));
+            }
+            token = nextToken;
+        }
+        return found.isEmpty() ? Lookup.UNKNOWN : new Lookup.Found(reverse(found));
+    }
+
+    /** The list newest first, as the API lists it, turned oldest first. */
+    private static List<String> reverse(List<String> newestFirst) {
+        List<String> oldestFirst = new ArrayList<>(newestFirst);
+        java.util.Collections.reverse(oldestFirst);
+        return oldestFirst;
     }
 
     private JsonNode batch(String providerId) {

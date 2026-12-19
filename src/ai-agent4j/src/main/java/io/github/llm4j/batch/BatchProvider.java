@@ -69,8 +69,11 @@ public interface BatchProvider {
      * @param kind the items' kind
      * @param model the items' model; null when the requests name none (embedding items never do)
      * @param part the items, within this model's limits
+     * @param tag the caller's label for the batch, or null: a provider that can store a label puts
+     *     it there, so the batch can be found again with {@link #find} after a crash between the
+     *     submit and the caller saving its id
      */
-    String submit(BatchKind kind, String model, List<BatchItem> part);
+    String submit(BatchKind kind, String model, List<BatchItem> part, String tag);
 
     /** How far the provider batch has got. */
     BatchProgress progress(String providerId);
@@ -80,4 +83,43 @@ public interface BatchProvider {
 
     /** Asks the provider to stop the batch; items already answered keep their results. */
     void cancel(String providerId);
+
+    /**
+     * Looks for the provider batches submitted with this tag, for a caller that crashed between a
+     * submit and saving its id (R13). The default cannot tell: {@link Lookup.Unknown}. A provider
+     * answers {@link Lookup.Absent} only when it has looked and is sure, because that lets the
+     * caller submit again.
+     */
+    default Lookup find(String tag) {
+        return Lookup.UNKNOWN;
+    }
+
+    /** What {@link #find} learned. */
+    sealed interface Lookup {
+        /** The answer of a provider that cannot look a batch up by its tag. */
+        Lookup UNKNOWN = new Unknown();
+
+        /** The answer of a provider that looked and found nothing with the tag. */
+        Lookup ABSENT = new Absent();
+
+        /**
+         * Batches with the tag were found.
+         *
+         * @param providerIds their ids, oldest first
+         */
+        record Found(List<String> providerIds) implements Lookup {
+            /** Copies the ids and refuses an empty list. */
+            public Found {
+                providerIds = List.copyOf(providerIds);
+                if (providerIds.isEmpty())
+                    throw new IllegalArgumentException("a found lookup names at least one batch");
+            }
+        }
+
+        /** No batch has the tag; the provider is sure. */
+        record Absent() implements Lookup {}
+
+        /** The provider cannot tell. */
+        record Unknown() implements Lookup {}
+    }
 }

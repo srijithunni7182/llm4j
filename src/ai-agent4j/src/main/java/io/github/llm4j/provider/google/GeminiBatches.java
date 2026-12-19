@@ -106,10 +106,10 @@ final class GeminiBatches implements BatchProvider {
     }
 
     @Override
-    public String submit(BatchKind kind, String model, List<BatchItem> part) {
+    public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
         ObjectNode body = JSON.createObjectNode();
         ObjectNode batch = body.putObject("batch");
-        batch.put("display_name", "llm4j");
+        batch.put("display_name", tag != null ? tag : "llm4j");
         ArrayNode requests =
                 batch.putObject("input_config").putObject("requests").putArray("requests");
         for (BatchItem item : part) requests.add(entry(item));

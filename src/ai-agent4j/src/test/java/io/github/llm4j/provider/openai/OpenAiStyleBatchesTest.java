@@ -352,7 +352,8 @@ class OpenAiStyleBatchesTest {
                         .batchProvider()
                         .orElseThrow();
 
-        provider.submit(io.github.llm4j.batch.BatchKind.CHAT, "gpt-test", List.of(item("a", "x")));
+        provider.submit(
+                io.github.llm4j.batch.BatchKind.CHAT, "gpt-test", List.of(item("a", "x")), null);
 
         assertThat(requests.get(0).getBody().readUtf8()).contains("\"url\":\"/v1/responses\"");
         assertThat(JSON.readTree(requests.get(1).getBody().readUtf8()).path("endpoint").asText())
