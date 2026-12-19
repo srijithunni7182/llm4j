@@ -21,13 +21,13 @@ Strategy: [TEST_STRATEGY.md](TEST_STRATEGY.md).
 | # | Check | Result |
 |---|---|---|
 | P1 | Read each vendor's official batch documentation: wire format, limits, window, discount, expiry, billing of failed and expired items, file retention, supported models; record the date | ◐ 2026-12-19: OpenAI (endpoints, 50%, 24 h), Anthropic (limits, 50%, 24 h, 29 days) and Gemini (50%, inline and file sizes) from the vendors' pages; xAI, Groq, Together and Kimi from search summaries and secondary sources only (DESIGN §3, marked ▲ and ?) |
-| P2 | Settle O1 (xAI) from xAI's own pages and a fixture | open |
+| P2 | Settle O1 (xAI) from xAI's own pages and a fixture | **done 2026-12-19** for the API's shape: a recorded batch of three (38e); the discount rate is not confirmed from xAI's own pages |
 | P3 | Owner's decisions on B1 to B16 | **done 2026-12-19**: all taken; B5, B10, B11, B12 and B13 changed from the draft (DESIGN §7) |
-| P6 | O7 per provider: the field that carries the tag, and listing recent batches by it, recorded in each provider's live fixture | open |
+| P6 | O7 per provider: the field that carries the tag, and listing recent batches by it, recorded in each provider's live fixture | ◐ xAI: the batch name, found by listing (checked live, 38g); OpenAI metadata and Gemini `display_name` carry it but are not asked; Anthropic has no field. No live fixture for those three (no working key) |
 | P7 | Settle O8: whether Gemini's batch mode takes embedding requests, and their shape | open |
-| P8 | Check the keys before any live fixture: a memory note from 2026-11-27 and 28 says only the xAI key worked in this cloud environment (OpenAI and Anthropic 401, Perplexity 403); re-probe cheaply (`/v1/models`) first | open |
+| P8 | Check the keys before any live fixture: a memory note from 2026-11-27 and 28 says only the xAI key worked in this cloud environment (OpenAI and Anthropic 401, Perplexity 403); re-probe cheaply (`/v1/models`) first | **done 2026-12-19**: re-probed; only the xAI key works, so only xAI is switched on |
 | P4 | Settle O5 and O6 (caching and expired billing) per provider from fixtures | open |
-| P5 | Estimate for the live fixtures (one batch of a few small requests per provider, one item made to fail) and ask before running | open; will be put to the owner first |
+| P5 | Estimate for the live fixtures (one batch of a few small requests per provider, one item made to fail) and ask before running | **done**: the owner set a limit of $2 (at most $3); spent under $0.01, on xAI only |
 
 ## 1. Acceptance criteria
 
@@ -108,6 +108,9 @@ Record here which test failed when each guard in TEST_STRATEGY §4 was broken.
 | Masking applies to batches (38b) | `MaskedBatchProvider.submit` sends the original items | `MaskedBatchTest.noPersonalDataInAnyItemReachesTheProvider` |
 | A wrapper that does not know batches hides them (38b) | `RoutingLLMClient.batchProvider()` passes its first client's batch API through | `BatchWrapperCensusTest.everyClientImplementationIsReviewedForBatches` and `aBatchThroughARouterRunsAsRoutedCallsAndNeverReachesTheBatchApi` |
 | The budget reserves all or nothing (38b) | `reserveAll` swallows a refusal and sends the item unreserved | `BudgetedBatchTest.aBatchThatDoesNotFitIsRefusedWholeAndNothingIsSent` and `aCostBudgetWithNoPriceForTheModelRefusesTheBatch` |
+| A batched call is never latency (38i) | `RunState.modelEnded` lets a batched call reach the duration detectors | `TelemetryIncidentsTest.aBatchedCallsQueueWaitIsNeverASpikeAndNeverInTheLatency` |
+| The Spring bean refuses by default (38j) | `refuse` mapped to the concurrent fallback | `BatchesTest.aClientThatCannotBatchIsRefusedByDefaultAndNothingIsSent` |
+| The starter adds nothing unasked (38j) | not broken by hand: the first version registered `Llm4jBatchProperties` in every context | `ZeroMagicTest.anEmptyContextHasOnlyTheInertBeans` |
 
 ## 5. Documentation to update with the code (CLAUDE.md principle 7)
 
@@ -151,3 +154,71 @@ Refinements: the budget reserves in `prepare`, so `Batches` refuses a batch that
 
 Docs: `Batch-Requests.md` (status, a Wrappers section with batch prices, provider authors), `Budgets-and-Rate-Limits.md` (`@batch` lines), both `llms.txt`, `API_COMPATIBILITY.md`, the 6.3.0 release notes, and DESIGN R8, B12, O4, R12 and the API sketch, TEST_STRATEGY R8 and its guards.
 
+### 38c to 38e: the providers' batch formats, and xAI switched on (2026-12-19)
+
+Built: `OpenAiStyleBatches` (OpenAI's file format, used by chat completions, the Responses API and the new `OpenAiEmbeddingProvider` when a dialect declares it), `RequestListBatches` (a batch created empty and its requests added: xAI), `AnthropicBatches` and `GeminiBatches` (`withBatch` on each provider), and `BatchLimits`, which keeps the vendors' documented limits with the date they were read. The HTTP layer gained a streamed GET with bounded lines, DELETE and a byte upload. Requirements R2, R10, R21's provider half.
+
+Following B6, every built-in vendor stays off until a real batch is recorded. Only the xAI key worked in this environment (§0 P8, re-probed), so **xAI is the only provider switched on**, for the Grok 4 family, after a batch of three requests recorded on 2026-12-19 (two answered, one refused) settled the status counters, the paged results with a per-item error, and finding a batch by the name it was created with. The fixtures are scrubbed of the key id. OpenAI, Anthropic and Gemini are tested against stand-in servers built from their documentation and stay off; xAI's discount rate is not confirmed from its own pages.
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A2 | `BatchCapabilitiesTest`, `OpenAiStyleBatchesTest.noBuiltInDialectBatchesUntilARealBatchHasBeenRecorded` (xAI on, the others off) | met |
+| A9 | `OpenAiStyleBatchesTest` (key per request, provider ids checked before a URL, files deleted, the upload deleted on refusal), `BoundedLinesTest`, `NativeBatchWireTest` (Anthropic's results address only on its own host, Gemini, the add-requests format) | met |
+| A11 | `RecordedXaiBatchTest` (the recorded batch, dated); `LiveXaiBatchTest` (tagged live: creates, finds, reads and cancels a two-item batch) | met for xAI; OpenAI, Anthropic and Gemini have no recorded batch and stay off |
+| A23 | `OpenAiStyleBatchesTest` (the embedding provider for calls and batches) | met |
+
+### 38f: call telemetry and audit (2026-12-19)
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A16 (call telemetry) | `BatchTelemetryTest` (one `ModelCallEvent` per chat item, marked batched, priced at the batch rate, kept out of latency by `StatsAccumulator`) | met |
+| A19 | `BatchTelemetryTest` (`BATCH_SUBMITTED`, `BATCH_CANCELLED`, `BATCH_ENDED` with counts and ids, no text; a failing logger does not stop the batch) | met |
+
+### 38g: never paying twice, and evaluations (2026-12-19)
+
+Built: `BatchProvider.submit` carries a tag stored where the provider keeps a label (xAI's name, Gemini's `display_name`, OpenAI's metadata; Anthropic has none), `BatchProvider.find(tag)`, `Batches.submitOnce` with `BatchCheckpoint` and `Batches.restart`; eval4j's `JudgeBatch` and `ClassifierComparison.Builder.batched`; `weave eval --batch` and `--batch-restart`; the batch table in the eval4j report. Only xAI looks a batch up by its tag (checked live, §0 P6 for xAI); the others answer "unknown", so an unclear crash refuses rather than resend.
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A10 | `JudgeBatchTest`, `LlmCallCounterBatchTest`, `BatchedModelsTest`, `BatchTableTest` | met; whole-workflow cases are not batched |
+| A15, A25 | `SubmitOnceTest` (every crash point: before the intent, after it, after the submit, after the token; found, absent and unknown), `BatchedModelsTest` (a changed dataset is refused until `--batch-restart`) | met |
+| M1, M2 | a real `weave eval --batch` and a killed JVM | not run: the eval would need a real dataset on xAI; the crash points are covered by the tests above |
+
+### 38h: `batch for each` in Loom (2026-12-19)
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A24 | `BatchForEachTest` (one step, `max` required, offline capability check, journaled under the step id, resumed after a crash, `batch_state_unknown` until `journal.restartBatch`, failures to `on_failure`, never paid again as a call), `BatchForEachCtkConformanceTest` and the `batch_for_each` CTK scenario | met, except that `cancel` and `supervise` do not yet reach a running batch |
+
+### 38i: the trace, prices, inspect and Fabric (2026-12-19)
+
+Refinement: inspect-core and Fabric keep their own price parser (B13: they stay free of the core); `PriceBookParityTest` reads the same lines with both and requires the same prices and problems. Spans carry no cache token counts, so inspect cannot price the prompt cache. Agents' calls are never batched; the trace fields are there for every model call all the same.
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A16 (trace and OTel) | `BatchForEachTest.eachBatchedStepIsMarkedInTheTraceSoReadersKeepItOutOfLatency`, `ExtractMappingTest` (`llm4j.batch.mode` and `llm4j.batch.id`), `TelemetryIncidentsTest` (no latency spike from a batch) | met |
+| A17 | `TelemetryIncidentsTest` (a native call at its batch line; the standard-rate note), `PriceBookParityTest`, `PriceTableParseTest`, `FabricServerTest` (search, cache and batch price entries), `ScenarioTest` (`batch-expired`) | met |
+| — | `BatchCostTest`: `weave review`, `preflight` and `whatif` never use a batch price | met |
+| M4 | a running Fabric | not run; the simulator's `batch-expired` scenario shows the row and the note |
+
+### 38j: Spring, the editor and `weave doctor` (2026-12-19)
+
+Refinement: one `Batches` bean over the primary `LLMClient` chain, not one per named client (named clients carry no budget or masking); the properties are a record of their own, `Llm4jBatchProperties`, so `Llm4jProperties`' constructor binding is unchanged. `weave doctor` reports the models of extract and intentclassify steps only, since nothing else can be batched, and warns only when a script that batches has a price file without the batch line.
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A18 | `BatchesTest` in the starter (no bean unless enabled; refused by default with nothing sent; the concurrent fallback masked through the chain; the audit with no text; wrong settings; the user's own bean wins), `MetadataAndReadmeTest` | met |
+| A20 | `tools.test.ts` (the batch plan and its confirmation), `snippets.test.ts`, `DoctorBatchTest` (native, fallback, not possible; the batch price line; the command), the command reference (regenerated), `BatchTableTest` | met |
+| M5 | VS Code by hand | not run |
+
+### 38k: documentation and skills (2026-12-19)
+
+Updated: `Batch-Requests.md` (status; watching, Spring, the editor and doctor), the core module README (no longer "coming"), the root README, both `llms.txt`, `docs/security/secure-by-construction.md` (batches keep a call's guarantees; data retention), `Your-First-Run.md`, the `llm4j-loom-deployer` skill (the batch row and the `@batch` line), the `llm4j-eval-design` mapping (`weave eval --batch` for a scheduled run), the release notes, `API_COMPATIBILITY.md` and the specs README. A13 met (the wiki's provider table); A21 is for the review of the pull request.
+
+### Across the phase
+
+- **A12:** `mutation-batch`, now also over `OpenAiStyleBatches`, `RequestListBatches`, `AnthropicBatches` and `GeminiBatches`, with live, integration and fragile tests excluded so no mutant makes a paid call: **91.4 %** (606 killed, 3 timed out, 37 survived, 20 not covered, of 666; threshold 85). `Batches` and the wrappers are as in 38b. The provider formats score lower: `OpenAiStyleBatches` 89 %, `RequestListBatches` 87 %, `AnthropicBatches` 77 %, `GeminiBatches` 69 %. In each, one survivor removes the provider's second `check` of an item in `submit`, which `Batches` has already checked before any part is sent, so no `Batches` user can see the difference. The rest are progress counters, `sizeOf` arithmetic, HTTP status and error-category mappings, and paths only a live provider reaches (`find` on a page past the first). Those classes need more stand-in server tests before OpenAI, Anthropic or Gemini is switched on.
+- **Live spend:** under $0.01 of the owner's $2 limit, all on xAI (the recorded batch, a two-item live batch, and the tag lookup).
+- **Not built:** a batch-rate estimate for `weave eval --batch` (the estimate uses the standard rate, too high, never too low); resubmitting a retried batched item as a batch; `cancel` and `supervise` reaching a running `batch for each`; `keepProviderFiles` and the `fileDeleteFailed` listener event; batching whole-workflow eval cases. A classifier is batched only with `samples: 1`. PII traces of a masked batch may be written twice. The offline client factories are not refused by the capability check.
+- **Defects found by the end-of-session checks, fixed in 38k:** `OpenAiStyleBatchesTest` still expected xAI off after 38e switched it on, so the core module's fast tier had been red since 38e (only `test-core` and `docs-check` had run between); and 38j's `Llm4jBatchProperties` was registered in every context, which the starter's `ZeroMagicTest` caught. It is now registered only with `llm4j.batch.enabled=true`.
+- **Tiers at the end:** `make test-fast` on ai-agent4j, eval4j, eval4j-report, Loom, loom-inspect-core, loom-inspect, loom-fabric and the Spring starter, with the coverage gates: green. `ServerLinkTest.finishDeliversWhatIsLeftQuickly_andDoesNotWaitForADownServer` in loom-inspect failed once and passed on three reruns; it is a timing test in code this phase did not touch. `make format-check`, `make docs-check`, `make test-core` and `make test-oracle`: green. The other `slow` tests and the full tier are left to CI.
