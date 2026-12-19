@@ -60,9 +60,7 @@ public record EvalScenario(
         @JsonAlias("required_citations") @SingleOrMany List<String> requiredCitations,
         List<EvalStep> steps) {
 
-    /**
-     * The twenty-two-field form, before {@code steps} (phase 35): a scenario of one step.
-     */
+    /** The twenty-two-field form, before {@code steps} (phase 35): a scenario of one step. */
     public EvalScenario(
             String name,
             String input,

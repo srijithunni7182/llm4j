@@ -68,7 +68,8 @@ public final class LlmCallCounter implements LLMClient {
         public String submit(
                 io.github.llm4j.batch.BatchKind kind,
                 String model,
-                java.util.List<io.github.llm4j.batch.BatchItem> part, String tag) {
+                java.util.List<io.github.llm4j.batch.BatchItem> part,
+                String tag) {
             calls.addAndGet(part.size());
             return super.submit(kind, model, part, tag);
         }

@@ -32,34 +32,68 @@ class LlmCallCounterBatchTest {
         final Map<String, List<BatchItem>> parts = new HashMap<>();
         boolean refuse;
 
-        @Override public String providerName() { return "fake"; }
-        @Override public BatchCapability capability(BatchKind kind, String model) {
-            return BatchCapability.of(2, 10_000_000, Duration.ofHours(24), LocalDate.of(2026, 12, 19));
+        @Override
+        public String providerName() {
+            return "fake";
         }
-        @Override public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
+
+        @Override
+        public BatchCapability capability(BatchKind kind, String model) {
+            return BatchCapability.of(
+                    2, 10_000_000, Duration.ofHours(24), LocalDate.of(2026, 12, 19));
+        }
+
+        @Override
+        public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
             if (refuse) throw new IllegalStateException("queue full");
             String id = "part-" + (parts.size() + 1);
             parts.put(id, List.copyOf(part));
             return id;
         }
-        @Override public BatchProgress progress(String id) { return new BatchProgress(true, 0, 0, 0, 0, 0, 0); }
-        @Override public Stream<BatchResult> results(String id) {
-            return parts.get(id).stream().map(i -> new BatchResult.Succeeded(i.id(), LLMResponse.builder().content("ok").build()));
+
+        @Override
+        public BatchProgress progress(String id) {
+            return new BatchProgress(true, 0, 0, 0, 0, 0, 0);
         }
-        @Override public void cancel(String id) {}
+
+        @Override
+        public Stream<BatchResult> results(String id) {
+            return parts.get(id).stream()
+                    .map(
+                            i ->
+                                    new BatchResult.Succeeded(
+                                            i.id(), LLMResponse.builder().content("ok").build()));
+        }
+
+        @Override
+        public void cancel(String id) {}
     }
 
     private static LLMClient clientWith(BatchProvider batches) {
         return new LLMClient() {
-            @Override public LLMResponse chat(LLMRequest request) { return LLMResponse.builder().content("ok").build(); }
-            @Override public Stream<LLMResponse> chatStream(LLMRequest request) { return Stream.of(chat(request)); }
-            @Override public Optional<BatchProvider> batchProvider() { return Optional.ofNullable(batches); }
+            @Override
+            public LLMResponse chat(LLMRequest request) {
+                return LLMResponse.builder().content("ok").build();
+            }
+
+            @Override
+            public Stream<LLMResponse> chatStream(LLMRequest request) {
+                return Stream.of(chat(request));
+            }
+
+            @Override
+            public Optional<BatchProvider> batchProvider() {
+                return Optional.ofNullable(batches);
+            }
         };
     }
 
     private static List<BatchItem> items(int n) {
         List<BatchItem> items = new ArrayList<>();
-        for (int i = 0; i < n; i++) items.add(new ChatItem("i" + i, LLMRequest.builder().model("m").addUserMessage("x").build()));
+        for (int i = 0; i < n; i++)
+            items.add(
+                    new ChatItem(
+                            "i" + i, LLMRequest.builder().model("m").addUserMessage("x").build()));
         return items;
     }
 

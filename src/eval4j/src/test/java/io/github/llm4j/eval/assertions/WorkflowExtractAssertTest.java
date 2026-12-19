@@ -17,7 +17,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Trajectory assertions for extract steps (phase 24): how often an extractor ran and which fields it found. The trace carries field names, never values. */
+/**
+ * Trajectory assertions for extract steps (phase 24): how often an extractor ran and which fields
+ * it found. The trace carries field names, never values.
+ */
 class WorkflowExtractAssertTest {
 
     @TempDir Path root;
@@ -44,7 +47,8 @@ class WorkflowExtractAssertTest {
         return new Event(t, type, agent, "Main/s0", null, "", data);
     }
 
-    private static Event done(double t, String extractor, List<String> present, List<String> missing) {
+    private static Event done(
+            double t, String extractor, List<String> present, List<String> missing) {
         return ev(
                 t,
                 "extract_end",
@@ -105,11 +109,15 @@ class WorkflowExtractAssertTest {
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("Invoice")
                 .hasMessageContaining("1 time(s)");
-        assertThatThrownBy(() -> WorkflowAssertions.assertThat(read).extractedField("Invoice", "total"))
+        assertThatThrownBy(
+                        () ->
+                                WorkflowAssertions.assertThat(read)
+                                        .extractedField("Invoice", "total"))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("total")
                 .hasMessageContaining("[vendor, currency]");
-        assertThatThrownBy(() -> WorkflowAssertions.assertThat(read).leftMissing("Invoice", "vendor"))
+        assertThatThrownBy(
+                        () -> WorkflowAssertions.assertThat(read).leftMissing("Invoice", "vendor"))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("vendor");
     }

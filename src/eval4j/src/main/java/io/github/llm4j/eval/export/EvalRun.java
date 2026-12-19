@@ -649,8 +649,8 @@ public final class EvalRun {
 
     /**
      * What one pass cost (phase 35, D17): the cost over the passes, with a 95% interval from the
-     * Wilson interval of the pass rate; {@code usd} is absent when nothing passed and {@code highUsd}
-     * when the interval reaches zero passes. Null when no case was judged.
+     * Wilson interval of the pass rate; {@code usd} is absent when nothing passed and {@code
+     * highUsd} when the interval reaches zero passes. Null when no case was judged.
      */
     static Map<String, Object> costPerPass(double costUsd, int passedCount, int judged) {
         if (judged <= 0) return null;
@@ -723,7 +723,11 @@ public final class EvalRun {
         summary.put("bySource", src);
         if (costMicros.get() > 0) {
             summary.put("costUsd", costMicros.get() / 1_000_000.0);
-            Map<String, Object> perPass = costPerPass(costMicros.get() / 1_000_000.0, passed.get(), passed.get() + failed.get());
+            Map<String, Object> perPass =
+                    costPerPass(
+                            costMicros.get() / 1_000_000.0,
+                            passed.get(),
+                            passed.get() + failed.get());
             if (perPass != null) summary.put("costPerPass", perPass);
         }
         Map<String, Object> tests = new LinkedHashMap<>();

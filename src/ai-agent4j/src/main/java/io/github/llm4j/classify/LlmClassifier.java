@@ -70,11 +70,26 @@ public final class LlmClassifier implements Classifier {
 
     @Override
     public ClassifyResult classify(ClassifyRequest request) {
+        List<LLMRequest> calls = requests(request);
+        List<LLMResponse> responses = new ArrayList<>(calls.size());
+        List<Long> millis = new ArrayList<>(calls.size());
+        for (LLMRequest call : calls) {
+            long start = System.nanoTime();
+            responses.add(client.chat(call));
+            millis.add((System.nanoTime() - start) / 1_000_000);
+        }
+        return result(request, responses, millis);
+    }
+
+    /**
+     * The model calls {@link #classify} would make for this request, one per sample, so a caller
+     * can send them another way (as a batch) and hand the answers to {@link #result}.
+     */
+    public List<LLMRequest> requests(ClassifyRequest request) {
         Objects.requireNonNull(request, "request cannot be null");
         int cap = cap(request);
         String user = userMessage(request);
-        List<Map<String, Vote>> votes = new ArrayList<>(samples);
-        ClassifyUsage usage = null;
+        List<LLMRequest> calls = new ArrayList<>(samples);
         for (int i = 0; i < samples; i++) {
             LLMRequest.Builder call =
                     LLMRequest.builder()
@@ -83,16 +98,37 @@ public final class LlmClassifier implements Classifier {
                             .temperature(samples > 1 ? SAMPLE_TEMPERATURE : SINGLE_TEMPERATURE)
                             .maxTokens(cap);
             if (model != null) call.model(model);
-            long start = System.nanoTime();
-            LLMResponse response = client.chat(call.build());
-            long ms = (System.nanoTime() - start) / 1_000_000;
+            calls.add(call.build());
+        }
+        return List.copyOf(calls);
+    }
+
+    /**
+     * The result of a request from the answers to its {@link #requests}, in the same order, each
+     * checked as {@link #classify} checks it.
+     *
+     * @param millis how long each answer took, or null when unknown (a batch)
+     * @throws ClassificationException if an answer is not a valid answer to the request
+     */
+    public ClassifyResult result(
+            ClassifyRequest request, List<LLMResponse> responses, List<Long> millis) {
+        Objects.requireNonNull(request, "request cannot be null");
+        if (responses.size() != samples) {
+            throw new IllegalArgumentException(
+                    "expected " + samples + " answers, one per sample, got " + responses.size());
+        }
+        int cap = cap(request);
+        List<Map<String, Vote>> votes = new ArrayList<>(samples);
+        ClassifyUsage usage = null;
+        for (int i = 0; i < samples; i++) {
+            LLMResponse response = responses.get(i);
             votes.add(read(response, request, cap));
             LLMResponse.TokenUsage t = response.getTokenUsage();
             ClassifyUsage one =
                     new ClassifyUsage(
                             t == null ? 0 : t.getPromptTokens(),
                             t == null ? 0 : t.getCompletionTokens(),
-                            ms,
+                            millis == null ? 0 : millis.get(i),
                             name,
                             response.getModel() != null ? response.getModel() : model);
             usage = usage == null ? one : usage.plus(one);
