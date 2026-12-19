@@ -331,6 +331,17 @@
     ],
     "description": "Run a block for each item of a list a model wrote, failing before any item starts when the list is longer than the bound."
   },
+  "batch-for-each": {
+    "prefix": "batch-for-each",
+    "body": [
+      "batch for each ${1:doc} in ${2:inbox.documents} max ${3:500} timeout ${4:24h} fallback concurrent {",
+      "\textract ${5:Invoice} from ${1:doc}.${6:text} -> ${7:results}[${1:doc}.${8:id}] on_failure {",
+      "\t\tnote \"Could not read {${1:doc}.${8:id}}: {_error}\"",
+      "\t}$0",
+      "}"
+    ],
+    "description": "Send one extract (or intentclassify) per item as one provider batch, at about half the price; the answers may take hours."
+  },
   "start-supervised": {
     "prefix": "start",
     "description": "Start a workflow as a child with a budget, watch it with a rule, and wait for it",

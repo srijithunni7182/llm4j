@@ -463,6 +463,13 @@ All additive. No provider's batch API is on unless declared, so no request a pro
 - eval4j: `io.github.llm4j.eval.batch.JudgeBatch` (and its `Summary`), `LlmJudgeCondition.evaluateAll` and `LlmJudgeCondition.Judgment`, `ClassifierComparison.Builder.batched`, `EvalRun.recordBatch`. `ClassifierComparison.Report` gains the component `batches`; its six-argument shape is kept as a constructor.
 - Loom: `weave eval --batch` and `--batch-restart`. The eval4j run bundle may hold `env.batches`; a reader that does not know it ignores it.
 
+### Batch requests: `batch for each` in Loom (phase 38h, after 6.2.0)
+
+- Loom language: `batch for each <item> in <list> max N [timeout D] [fallback concurrent] { one step }`. `batch` is a word only before `for`, so no script that loaded before changes meaning.
+- Loom: `RunJournal.restartBatch(stepId)` (a default method) and the constants `RunJournal.RESTART_BATCH` and `RESTART_BATCH_KIND`; `LLMClientFactory.offline()` (a default answering false); `ForEachStmt.isBatch()`, `getTimeoutMillis()`, `isFallbackConcurrent()` and their setters; the trace events `batch_submitted`, `batch_progress` and `batch_ended`. A run journal may hold entries of kind `batch` (under `<step>/batch`) and `batch_restart`; a reader that does not know them ignores them.
+- A failed step's category may be `batch_state_unknown`.
+- Core: `io.github.llm4j.provider.BatchCapabilities.of(kind, model)`, what a kind of provider batches by default, read offline.
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**

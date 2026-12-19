@@ -43,6 +43,13 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - `weave eval --batch` sends the node cases' calls as one batch per model (ordinary calls where a model has no batch API), journaled under `.loom/batches/`; `--batch-restart` discards a recorded batch.
 - The eval4j report shows a table of the run's batches, with the charge beside the standard rate.
 
+## Batch requests: `batch for each` in Loom (phase 38h)
+
+- `batch for each doc in inbox.documents max 500 timeout 24h { extract Invoice from doc.text -> invoices[doc.id] }` sends one `extract` (or chat `intentclassify`) per item as one provider batch. The body is exactly one such step stored by key, and `max` is required.
+- A model whose provider cannot batch is refused when the script loads, unless the loop says `fallback concurrent` (ordinary calls at the standard price). Scripted and mock models run the step like the unbatched loop.
+- The batch is journaled under the step's id: a crashed run resumes it, and a run that cannot tell whether it was sent fails with `batch_state_unknown` until the host calls `journal.restartBatch(stepId)`. An item that expired or failed goes to its `on_failure` and is not paid for again.
+- The trace has `batch_submitted`, `batch_progress` and `batch_ended`; `weave graph` labels the loop "batch"; the CTK has a `batch_for_each` scenario. The VS Code extension (1.13.0) highlights it and has a snippet.
+
 ## Batch requests: telemetry and audit (phase 38f)
 
 - Each chat item read is a `ModelCallEvent` marked batched (`batch()`: the mode and the provider), heard by `BatchListener.call`. Its duration is the queue wait, so `StatsAccumulator` counts it in `ModelStats.batched()` and leaves it out of latency.

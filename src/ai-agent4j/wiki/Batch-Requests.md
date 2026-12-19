@@ -2,7 +2,7 @@
 
 Most providers take a list of requests as one **batch**, answer it within a window (usually 24 hours) and charge about half the price of ordinary calls. That suits work nobody waits for: summarising a backlog, labelling a dataset, running an evaluation, embedding a corpus. llm4j gives every provider's batch API **one shape**: you hand `Batches` a list of items, and you get back exactly one result per item, in the order you gave them.
 
-> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers, and used when you declare them (see [Providers](#providers)); none is switched on by default yet. Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); evaluations (eval4j's judges and classifier comparison, `weave eval --batch`, see [Evaluations](#evaluations)) are *experimental*; Loom's `batch for each` is *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
+> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs (OpenAI's format, OpenAI Responses and embeddings, Anthropic, Gemini and xAI) are *experimental*: built and tested against stand-in servers, and used when you declare them (see [Providers](#providers)); none is switched on by default yet. Without one, a batch is refused, or runs as ordinary calls if you opt in. PII masking, budgets and batch prices apply to batches (*supported*, see [Wrappers](#wrappers)), and so do call telemetry and audit ([Telemetry and audit](#telemetry-and-audit)); evaluations (eval4j's judges and classifier comparison, `weave eval --batch`, see [Evaluations](#evaluations)) are *experimental*; Loom's `batch for each` is *experimental* (see [In a Loom workflow](#in-a-loom-workflow)). The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
 
 ## Items
 
@@ -233,6 +233,18 @@ Called again after a crash with the same key and items, it resumes the recorded 
 - **Classifier comparison.** `ClassifierComparison.Builder.batched(contender, batch)` runs an `LlmClassifier` contender's calls as one batch. `LlmClassifier.requests` and `result` split a classification into its calls and the reading of their answers, for any caller that sends them another way.
 - **`weave eval --batch`.** The node cases' model calls (extractors and evaluators) go as one batch per model: their calls are collected, sent, and the answers fed back to the cases. A model with no batch API runs as ordinary calls, and the command says which. Each batch is journaled under `.loom/batches/<script>/` beside the script, so a crashed run resumes it; a run whose dataset or script changed is refused until `--batch-restart`. Whole-workflow cases still run one at a time. With `--mock` nothing is asked, so nothing is batched.
 - **The report.** Each `JudgeBatch` is noted in the eval4j run, and the report shows a table of batches: provider, mode, calls, answered, the charge and what the calls would have cost at the standard rate.
+
+## In a Loom workflow
+
+A Loom script sends one stateless step for every item of a list as one batch with `batch for each`:
+
+```loom
+batch for each doc in inbox.documents max 500 timeout 24h fallback concurrent {
+    extract Invoice from doc.text -> invoices[doc.id] on_failure { note "Could not read {doc.id}: {_error}" }
+}
+```
+
+The body is one `extract` or chat `intentclassify` stored by key, and `max` is required. The batch goes through the step's own metered client, so budgets and masking apply as above, and it is journaled in the run journal with the same protocol as `submitOnce`: a resumed run reuses it, and a run that cannot tell whether it was sent fails with `batch_state_unknown` until the host calls `journal.restartBatch(stepId)`. Without `fallback concurrent`, a model whose provider cannot batch by default (`BatchCapabilities.of(kind, model)`) is refused when the script loads. The language reference is the [Loom guide](../../loom/ai-agent4j-loom/LOOM_GUIDE.md#batch-for-each).
 
 ## Errors
 

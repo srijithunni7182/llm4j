@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+
+- **`batch for each`** (Loom 6.3.0) is highlighted, has hover help, and has a `batch-for-each` snippet: one `extract` or `intentclassify` per item, sent as one provider batch at about half the price.
+
 ## 1.12.0
 
 - **The `feed` tool** is in the hover help of `use`.
