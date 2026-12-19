@@ -17,7 +17,7 @@ A batch is a long, asynchronous, partly failing process, so three things must ho
 | **`FakeBatchProvider`** (test-only, in core's test sources) | a scriptable provider: accepts or refuses parts, reports progress steps, returns results in any order, with gaps, duplicates, unknown ids, failed and expired items; records every call. Drives R1, R3 to R7 without HTTP |
 | **`MockWebServer` per provider** | the exact bytes of every request (upload, create, poll, results, cancel, file delete) and replies recorded from the docs and the fixtures (R2, R10) |
 | **Fake `Clock` and recording `Sleeper`** | the backoff sequence, the deadline, cancel on timeout (R4) |
-| **Capability table test** | `batchCapability(model)` for a table of providers and model names, including unknown ones; `readOn` present for every supported row (R2) |
+| **Capability table test** | `capability(kind, model)` for a table of providers and model names, including unknown ones; `readOn` present for every supported row (R2) |
 | **Decorator census test** | finds every `LLMClient` implementation in the repository's main sources (a fixed list checked against the classpath, as `WeightRuleTest` checks modules) and asserts each either returns empty from `batchProvider()` or is on the reviewed list of batch-aware decorators (R7) |
 | **Hand-written fake budget and price table** | reserve-all-or-nothing, per-item charge and release (R9) |
 | **Canary PII text** (`privacy.Canary`) | that no canary leaves the process unmasked in any request body the `MockWebServer` sees (R8) |

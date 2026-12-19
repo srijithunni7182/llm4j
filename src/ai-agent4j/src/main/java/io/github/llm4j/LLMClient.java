@@ -76,4 +76,17 @@ public interface LLMClient {
     default java.util.Set<io.github.llm4j.grounding.GroundingOption> groundingOptions() {
         return java.util.Set.of();
     }
+
+    /**
+     * The provider's batch API, for {@link io.github.llm4j.batch.Batches}; empty when there is
+     * none.
+     *
+     * <p>A wrapper must keep this default (empty) unless it applies its own guarantee to batches
+     * too: passing the delegate's batch API through would let a batch go around the wrapper.
+     * Without one, a batch through the wrapper is refused or, when the caller allows it, runs as
+     * ordinary calls that do go through the wrapper.
+     */
+    default java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        return java.util.Optional.empty();
+    }
 }

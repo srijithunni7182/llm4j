@@ -107,4 +107,12 @@ public interface LLMProvider {
     default java.util.Set<io.github.llm4j.grounding.GroundingOption> groundingOptions() {
         return java.util.Set.of();
     }
+
+    /**
+     * The provider's batch API, recorded per model from its documentation; empty when it has none.
+     * {@link io.github.llm4j.DefaultLLMClient} exposes it with the checks it applies to a call.
+     */
+    default java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        return java.util.Optional.empty();
+    }
 }

@@ -424,6 +424,14 @@ All additive. Nothing existing changes. The default transcript behaviour is unch
 
 ## Agents, models and providers
 
+### Batch requests (phase 38a, after 6.2.0)
+
+All additive. A client, provider or embedding provider that does not override the new default behaves as before, and no request it sends changes.
+
+- The new package `io.github.llm4j.batch`: `Batches` (and `Batches.Builder`, `Batches.Fallback`), `BatchItem` (sealed: `ChatItem`, `EmbeddingItem`), `BatchResult` (sealed: `Succeeded`, `Embedded`, `Failed`, `Expired`, `Cancelled`), `BatchError`, `BatchHandle` (its token format `llm4j-batch.1.` is versioned), `BatchProgress`, `BatchCapability`, `BatchKind`, `BatchMode`, `BatchProvider` (for provider authors), `BatchListener`, and the exceptions `BatchNotSupportedException`, `BatchSubmissionException`, `BatchProtocolException` (all `LLMException`s).
+- The defaults `LLMClient.batchProvider()`, `LLMProvider.batchProvider()` and `EmbeddingProvider.batchProvider()`, all empty. A wrapper that keeps the default hides the batch API of what it wraps: that is deliberate, so a batch cannot go around a budget or masking that does not know batches.
+- `DefaultLLMClient.batchProvider()` exposes its provider's batch API, with the checks it applies to a call (tools, media, and a refusal of grounded requests).
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**

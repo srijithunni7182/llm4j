@@ -1,0 +1,155 @@
+# Batch requests: many calls, sent once, answered later
+
+Most providers take a list of requests as one **batch**, answer it within a window (usually 24 hours) and charge about half the price of ordinary calls. That suits work nobody waits for: summarising a backlog, labelling a dataset, running an evaluation, embedding a corpus. llm4j gives every provider's batch API **one shape**: you hand `Batches` a list of items, and you get back exactly one result per item, in the order you gave them.
+
+> **Status.** The contract is *supported*: the items and results, `Batches` (submit, poll, wait, resume from a token, cancel), splitting a large list to the provider's limits, the checks before anything is sent, and the opt-in fallback to ordinary calls, for chat and for embeddings. The providers' own batch APIs are *coming*: the OpenAI-style format (OpenAI, and `openai_compatible` servers that declare it) first, then Gemini and Anthropic, then xAI. Until then a batch through a real provider is refused, or runs as ordinary calls if you opt in. Budgets, PII masking and batch prices for batches, eval4j and Loom (`batch for each`) are *coming*. The design is [phase 38](../../../docs/specs/38-batch-requests/DESIGN.md).
+
+## Items
+
+An item is one request with an id you choose. The id is how you match a result to its request, so it must be unique in the batch: 1 to 64 letters, digits, `_` or `-`.
+
+```java
+List<BatchItem> items = List.of(
+        new ChatItem("review-1", LLMRequest.builder().model("my-model")
+                .addUserMessage("Summarise this review in one line: ...").build()),
+        new ChatItem("review-2", LLMRequest.builder().model("my-model")
+                .addUserMessage("Summarise this review in one line: ...").build()));
+```
+
+A `ChatItem` carries an ordinary `LLMRequest`. An `EmbeddingItem` carries one text to embed (see [Embeddings](#embeddings)). A batch holds one kind only. An item never prints its text: `toString()` shows the id.
+
+## Run and wait
+
+```java
+Batches batches = Batches.builder(client).build();
+List<BatchResult> results = batches.run(items); // one result per item, in the order given
+```
+
+`run` submits the batch, waits for it to end and returns the results. It polls the provider at a growing interval (30 seconds, doubling up to 5 minutes) and never waits past its deadline (see [Settings](#settings)).
+
+Every item gets exactly one result:
+
+| Result | Meaning |
+|---|---|
+| `BatchResult.Succeeded` | The answer, as an `LLMResponse` |
+| `BatchResult.Embedded` | The vector, for an embedding item |
+| `BatchResult.Failed` | The provider or the call refused this item; `error()` has an `ErrorCategory` and a message |
+| `BatchResult.Expired` | The batch ended and this item was never answered (the provider's window ran out, or it returned nothing for it) |
+| `BatchResult.Cancelled` | The batch was cancelled, by you or by the deadline, before this item was answered |
+
+```java
+for (BatchResult result : results) {
+    if (result instanceof BatchResult.Succeeded ok) {
+        System.out.println(ok.id() + ": " + ok.response().getContent());
+    } else if (result instanceof BatchResult.Failed failed) {
+        System.out.println(failed.id() + " failed: " + failed.error().category());
+    } else {
+        System.out.println(result.id() + " was not answered"); // Expired or Cancelled
+    }
+}
+```
+
+The provider may return results in any order; `Batches` puts them back in yours. A result for an id that was not sent, or two results for one id, is a `BatchProtocolException`: llm4j never guesses which answer belongs to which request.
+
+## Submit now, collect later
+
+A batch can take hours. Submit it, keep its token, and come back from another process or after a restart:
+
+```java
+BatchHandle handle = batches.submit(items);
+String token = handle.token(); // keep it with your job: no item text, no key
+```
+
+```java
+BatchHandle again = BatchHandle.parse(token).withItemIds(List.of("review-1", "review-2"));
+if (batches.progress(again).ended()) {
+    List<BatchResult> results = batches.results(again);
+}
+```
+
+The token says which provider holds the batch, its ids there, when it was sent and how many items it has. It holds no item text, no item ids and no key, so it can be stored with the job. Because it holds no item ids, give them back with `withItemIds` before reading results (in the order you submitted them). A token can only be read through a client for the same provider. `cancel(handle)` cancels a batch that is still running; its unanswered items come back `Cancelled`.
+
+## Checked before anything is sent
+
+A batch is all or nothing. Before the first request leaves the process, `Batches` checks every item:
+
+- the ids are valid and unique, and the items are all of one kind;
+- the provider has a batch API for each model the items name (a batch can mix models of the same provider; it is sent as one part per model, under one handle);
+- each item passes the checks an ordinary call would: through `DefaultLLMClient`, tools the provider cannot call and media the model cannot take are refused, and so is a request with [web-search grounding](Web-Search-Grounding.md), which is not sent in a batch;
+- no single item is larger than the provider allows.
+
+A list larger than the provider takes in one batch (by count or by size) is split into parts. If the provider refuses a later part, the parts it already accepted are cancelled and the error says which part failed and what was cancelled: you never pay for half a batch you did not mean to send.
+
+## Refused unless you opt in
+
+When the client has no batch API for a model, the batch is refused:
+
+```java
+Batches strict = Batches.builder(localClient).build();
+strict.submit(items); // BatchNotSupportedException: names the model and how to opt in
+```
+
+A client wrapped in something that changes what is sent (a budget, PII masking, a router) also has no batch API until that wrapper knows how to apply itself to batches: passing the provider's batch API through would let a batch go around it. The wrappers learn this one by one (phase 38b).
+
+To run the items anyway, as ordinary calls at the ordinary price, say so:
+
+```java
+Batches anyway = Batches.builder(localClient)
+        .fallback(Batches.Fallback.CONCURRENT) // full price, ordinary calls, at most 4 at a time
+        .concurrency(4)
+        .build();
+List<BatchResult> answers = anyway.run(items);
+```
+
+The fallback runs the items through the same client, so every wrapper applies. It runs at most `concurrency` calls at a time (1 to 64, default 4). When a call is rate limited with a known reset time, it waits for it, up to 5 minutes and up to 3 times per item; past that the item is `Failed` with `RATE_LIMITED`. A fallback batch lives in this process: its handle cannot be resumed elsewhere.
+
+## Embeddings
+
+```java
+Batches vectors = Batches.builder(embeddingProvider).fallback(Batches.Fallback.CONCURRENT).build();
+List<BatchResult> embedded = vectors.run(List.of(
+        new EmbeddingItem("doc-1", "The first text"),
+        new EmbeddingItem("doc-2", "The second text")));
+float[] first = ((BatchResult.Embedded) embedded.get(0)).vector();
+```
+
+`Batches.builder(EmbeddingProvider)` takes the same items as `EmbeddingItem`s. Without a native batch API and with the fallback, it sends them through `embedBatch` in chunks of 16, and checks that each vector has the provider's dimensions (a wrong one is a `Failed` item, never a result). `EmbeddingProvider.embedBatch` itself stays what it was: one synchronous call at the ordinary price.
+
+## Settings
+
+```java
+Batches watched = Batches.builder(client)
+        .pollEvery(Duration.ofMinutes(1), Duration.ofMinutes(10)) // first wait, longest wait
+        .deadline(Duration.ofHours(6)) // past it the batch is cancelled; default: the provider's window
+        .listener(new BatchListener() {
+            @Override
+            public void progress(BatchHandle handle, BatchProgress progress) {
+                System.out.println((progress.succeeded() + progress.failed()) + " of " + progress.total());
+            }
+        })
+        .build();
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `fallback(Fallback)` | `REFUSE` | `CONCURRENT` runs the items as ordinary calls when there is no batch API |
+| `concurrency(n)` | 4 | Calls at once in the fallback, 1 to 64 |
+| `pollEvery(first, max)` | 30 s, 5 min | The first wait between polls, doubling up to the longest |
+| `deadline(d)` | the provider's window | Counted from submission. Past it, the batch is cancelled; if the provider has not ended it 15 minutes later, its unread items are reported `Cancelled` and its token can still read them later |
+| `clock(c)`, `sleeper(s)` | the system's | For tests: no test waits for real |
+| `listener(l)` | none | Hears `submitted`, `fallback` (with the reason), `progress` and `ended`, with counts and never an item's text. A listener that throws is logged and ignored |
+
+## Errors
+
+| Exception | When |
+|---|---|
+| `BatchNotSupportedException` | No batch API for a model, and no fallback; names the models and how to opt in |
+| `InvalidRequestException`, `IllegalArgumentException` | An item fails a check; nothing was sent |
+| `BatchSubmissionException` | The provider refused a part; the accepted parts were cancelled. The cause is the provider's error |
+| `BatchProtocolException` | The provider answered with an unknown id or two results for one id |
+
+All are `LLMException`s.
+
+## For provider authors
+
+A provider offers batches by returning a `BatchProvider` from `LLMProvider.batchProvider()` (or `EmbeddingProvider.batchProvider()`). It says per kind and model what it supports (`BatchCapability`: the most items and bytes in one batch, the window, and the date the vendor's documentation was read; unknown means not supported), and it submits one part, reports progress, streams results and cancels. `Batches` does the rest: the checks, the splitting, the polling and the matching.

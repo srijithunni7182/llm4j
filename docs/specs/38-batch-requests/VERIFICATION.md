@@ -1,6 +1,6 @@
 # Phase 38 verification plan: batch requests
 
-Status: **spec final** (2026-12-19: amended after a review against every module of the stack; all decisions B1 to B16 taken by the owner the same day); nothing built. Proposed sub-phases:
+Status: **spec final** (2026-12-19: amended after a review against every module of the stack; all decisions B1 to B16 taken by the owner the same day). **38a built** (2026-12-19); 38b to 38k not started. Sub-phases:
 
 - **38a** the core types (chat and embedding items), `Batches`, the fallback, polling and resume, with `FakeBatchProvider` (R1 to R6, R12);
 - **38b** wrappers, masking with `MaskingStore`, budgets and batch prices, in core and the named Loom and eval4j wrappers (R7 to R9, R17);
@@ -34,7 +34,7 @@ Strategy: [TEST_STRATEGY.md](TEST_STRATEGY.md).
 | # | Criterion | Evidence |
 |---|---|---|
 | A1 | Every submitted item gets exactly one result, in any order, with gaps, duplicates and unknown ids handled as designed | the R1 tests |
-| A2 | `batchCapability(model)` answers per provider and model, unknown means not supported, every supported row has a `readOn` date | the capability table test |
+| A2 | `capability(kind, model)` answers per provider and model, unknown means not supported, every supported row has a `readOn` date | the capability table test |
 | A3 | Large lists split to the provider's limits, and a refused part cancels the accepted ones | the R3 tests |
 | A4 | `run` never blocks past its deadline and never sleeps for real in tests | the R4 tests |
 | A5 | The default refuses an unsupported batch; the opt-in fallback is bounded, rate-limit aware and reported | the R5 tests |
@@ -99,7 +99,12 @@ Strategy: [TEST_STRATEGY.md](TEST_STRATEGY.md).
 
 ## 4. Guards broken on purpose
 
-Record here which test failed when each guard in TEST_STRATEGY §4 was broken. Not yet done.
+Record here which test failed when each guard in TEST_STRATEGY §4 was broken.
+
+| Guard | Broken how | Test that failed |
+|---|---|---|
+| `DefaultLLMClient`'s batch check refuses a grounded item (38a) | the condition made always false | `DefaultClientBatchTest.refusesAGroundedRequestBecauseGroundingIsNotBatched` |
+| `DefaultLLMClient`'s batch check refuses tools the provider cannot call (38a) | the `requireToolSupport` call removed | `DefaultClientBatchTest.refusesToolsTheProviderCannotCallBeforeAnythingIsSent` |
 
 ## 5. Documentation to update with the code (CLAUDE.md principle 7)
 
@@ -107,4 +112,20 @@ Record here which test failed when each guard in TEST_STRATEGY §4 was broken. N
 
 ## 6. Results
 
-Not started.
+### 38a: the core types, `Batches`, the fallback, polling and resume (2026-12-19)
+
+Built in `io.github.llm4j.batch` (core), with `batchProvider()` defaults on `LLMClient`, `LLMProvider` and `EmbeddingProvider`, and `DefaultLLMClient` exposing its provider's batch API behind the per-call checks. Requirements R1 to R6 and R12, and R21's core half (embedding items, the embedding fallback); no provider has a batch API yet (38c to 38e).
+
+Refinements to the sketch, now in DESIGN §5: one `BatchProvider` for chat and embeddings (no separate `EmbeddingBatchProvider`), working one part at a time with `check` and `sizeOf` hooks so every item is checked before any part is sent; `BatchResult`'s alternatives are nested records; `Batches.await(handle)`; `BatchHandle` carries the kind and the item ids, and its token leaves the ids out, so `withItemIds` gives them back before results are read; `readOn` is a `LocalDate`. `MaskingStore`, `auditLogger` and `keepProviderFiles` belong to 38b, 38f and 38c.
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| A1 | `BatchesNativeTest` (order, gaps, duplicates, unknown ids) | met |
+| A3 | `BatchesNativeTest` (split by count, by bytes, by model; exact limits; a refused part cancels the accepted ones) | met |
+| A4 | `BatchesPollingTest` (backoff, deadline, give-up after the grace period, interrupt); no test sleeps for real | met |
+| A5 | `BatchesFallbackTest`, `BatchesEdgeCasesTest` (refusal by default, bounded concurrency, rate limits, listener) | met |
+| A6 | `BatchHandleTest` (token round trip in a new `Batches`, no canary, no item id) | met |
+| A12 | `mutation-batch` (the package and `DefaultLLMClient$CheckedBatchProvider`, threshold 85): **98 %** (246 killed, 3 timed out, 5 survived). The survivors: two conditional boundaries that cannot change a result (the largest window, the cap on the poll interval), restoring the interrupt flag on a pool thread after a rate-limit wait, `setDaemon` (the test JVM's threads are daemons already, so the pool's inherit it), and one arithmetic change in `Embedded.hashCode` | met |
+| A23 (core half) | `BatchesEmbeddingTest` (chunks, dimension and count checks, native path) | met for the fallback; `OpenAiEmbeddingProvider` is 38c |
+
+Coverage of `io.github.llm4j.batch`: 100 % of lines and branches; the JaCoCo rule asks for 0.95 and 0.90. Docs: the new wiki page `Batch-Requests.md` (its nine samples compiled and run by `BatchDocsExamplesTest`), `Home.md`, the module README and `llms.txt`, the root `llms.txt`, `API_COMPATIBILITY.md` and the 6.3.0 release notes.

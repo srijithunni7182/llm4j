@@ -10,3 +10,17 @@ A step that changes things wrote "about to send" to the journal under a hash of 
 - The audit log says `task_args_replayed` or `use_args_replayed` when the recorded arguments were used in place of different ones.
 - A journal from an earlier version still works: a `run` step finds its effect record by the step and the task, so an unknown outcome still stops it.
 - The guide now says how to check whether a send happened before resuming: confirm the lookup's target (the right ID, not a guessed one) and that the same lookup finds an item you know exists, before trusting a "not found". See [LOOM_GUIDE.md](../src/loom/ai-agent4j-loom/LOOM_GUIDE.md), "Failure, retries and crashes".
+
+## Batch requests: the contract (phase 38a)
+
+You can hand llm4j a list of requests and get back exactly one result per request, in your order, through one API for every provider. Providers' batch APIs answer within a window at about half the price of ordinary calls.
+
+- `Batches.builder(client)` (or `builder(embeddingProvider)`) with `ChatItem`s or `EmbeddingItem`s: `run` waits for the results; `submit` returns a `BatchHandle` whose `token()` lets another process or a restart come back with `progress`, `results` and `cancel`. Each result is `Succeeded`, `Embedded`, `Failed`, `Expired` or `Cancelled`.
+- Every item is checked, and a large list split to the provider's limits, before anything is sent. If the provider refuses a later part, the parts it accepted are cancelled.
+- A client with no batch API is refused by default. `fallback(Batches.Fallback.CONCURRENT)` runs the items as ordinary calls through the same client, a few at a time and waiting out rate limits.
+- `LLMClient`, `LLMProvider` and `EmbeddingProvider` gain `batchProvider()`, empty by default. A wrapper that does not override it hides batches, so a batch cannot get around a budget or masking.
+- No provider has its batch API wired yet. The OpenAI-style format, Gemini, Anthropic and xAI come in later sub-phases, and so do budgets, masking and batch prices for batches, eval4j and Loom. See [Batch requests](../src/ai-agent4j/wiki/Batch-Requests.md).
+
+## Development setup works with the 5.x protobuf plugin
+
+`make setup` failed in the A2A test kit after the protobuf plugin moved to 5.x, which renamed the `protocVersion` setting to `protoc`. The test kit now uses the new name.

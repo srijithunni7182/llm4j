@@ -88,46 +88,42 @@ Embedding providers:
 
 ## 5. The API
 
-All new public types live in a new package `io.github.llm4j.batch` in `ai-agent4j`. Sketch (javadoc and validation left out):
+All new public types live in a new package `io.github.llm4j.batch` in `ai-agent4j`. The shapes as built in 38a (javadoc and validation left out; members marked with a later sub-phase are not built yet):
 
 ```java
 // One independent request and the id its result will carry. A batch holds items of one kind only.
 public sealed interface BatchItem permits ChatItem, EmbeddingItem {
     String id();                                               // ^[A-Za-z0-9_-]{1,64}$, unique in a batch
+    BatchKind kind();                                          // CHAT or EMBEDDING
 }
-public record ChatItem(String id, LLMRequest request) implements BatchItem { }
+public record ChatItem(String id, LLMRequest request) implements BatchItem { }   // toString shows the id only
 public record EmbeddingItem(String id, String text) implements BatchItem { }
 
-// The answer for one item: exactly one per submitted item.
-public sealed interface BatchResult permits Succeeded, Embedded, Failed, Expired, Cancelled {
+// The answer for one item: exactly one per submitted item. The alternatives are nested records.
+public sealed interface BatchResult {
     String id();
+    record Succeeded(String id, LLMResponse response) implements BatchResult { }
+    record Embedded(String id, float[] vector) implements BatchResult { }   // copied in and out; equals by content
+    record Failed(String id, BatchError error) implements BatchResult { }   // a category and a message, never a secret
+    record Expired(String id) implements BatchResult { }
+    record Cancelled(String id) implements BatchResult { }
 }
-public record Succeeded(String id, LLMResponse response) implements BatchResult { }
-public record Embedded(String id, float[] vector) implements BatchResult { }   // copied in and out; equals by content
-public record Failed(String id, BatchError error) implements BatchResult { }   // error: a category and a message, never a secret
-public record Expired(String id) implements BatchResult { }
-public record Cancelled(String id) implements BatchResult { }
 
-// A submitted batch, small enough to store anywhere; holds no secret and no request text.
-public record BatchHandle(String provider, List<String> providerIds, Instant submittedAt,
-                          int itemCount, BatchMode mode) {
-    public String token();                     // a stable string form
+// A submitted batch, small enough to store anywhere; holds no secret, no request text and no item id.
+public record BatchHandle(String provider, BatchKind kind, BatchMode mode, List<String> providerIds,
+                          Instant submittedAt, int itemCount, List<String> itemIds) {
+    public String token();                     // "llm4j-batch.1.…": versioned, without the item ids
     public static BatchHandle parse(String token);
+    public BatchHandle withItemIds(List<String> ids);   // give the ids back before reading results
 }
 
 public enum BatchMode { NATIVE, CONCURRENT }
 
-// Keeps a masked batch's placeholder table across a restart (R8). Loom's run journal is one.
-public interface MaskingStore {
-    void save(String handleToken, MaskingTable table);
-    Optional<MaskingTable> load(String handleToken);
-    void delete(String handleToken);
-}
+public record BatchProgress(boolean ended, int queued, int running, int succeeded, int failed,
+                            int expired, int cancelled) { }
 
-public record BatchProgress(int queued, int running, int succeeded, int failed, int expired, int cancelled) { }
-
-// What a client can do, answered per model without a network call.
-public record BatchCapability(boolean supported, int maxItems, long maxBytes, Duration window, String readOn) {
+// What a provider can do, per kind and model, without a network call.
+public record BatchCapability(boolean supported, int maxItems, long maxBytes, Duration window, LocalDate readOn) {
     public static final BatchCapability NONE = ...;
 }
 
@@ -136,31 +132,39 @@ public final class Batches {
     public static Builder builder(LLMClient client);
     public static Builder builder(EmbeddingProvider embeddings);   // embedding batches (R21)
 
-    public BatchHandle submit(List<BatchItem> items);          // returns once the provider has accepted every part
+    public BatchHandle submit(List<? extends BatchItem> items);  // returns once the provider has accepted every part
     public BatchProgress progress(BatchHandle handle);
-    public Stream<BatchResult> results(BatchHandle handle);    // once ended; one per item
+    public List<BatchResult> await(BatchHandle handle);          // poll until ended or past the deadline, then results
+    public List<BatchResult> results(BatchHandle handle);        // once ended; one per item, in item order
     public void cancel(BatchHandle handle);
 
-    public List<BatchResult> run(List<BatchItem> items);       // submit, wait, collect: the convenience path
+    public List<BatchResult> run(List<? extends BatchItem> items);  // submit and await: the convenience path
 
     public static final class Builder {
         Builder fallback(Fallback fallback);                   // REFUSE (default) or CONCURRENT
-        Builder concurrency(int threads);                      // for CONCURRENT; default 4, bounded
-        Builder pollEvery(Duration first, Duration max);       // backoff between progress checks
-        Builder deadline(Duration waitAtMost);                 // for run(); default: the provider's window
+        Builder concurrency(int threads);                      // for CONCURRENT; default 4, 1 to 64
+        Builder pollEvery(Duration first, Duration max);       // backoff between progress checks; 30 s, 5 min
+        Builder deadline(Duration waitAtMost);                 // from submission; default: the provider's window
         Builder clock(Clock clock);
         Builder sleeper(Sleeper sleeper);                      // io.github.llm4j.ratelimit.Sleeper
         Builder listener(BatchListener listener);
-        Builder auditLogger(AuditLogger logger);              // R18
-        Builder maskingStore(MaskingStore store);              // R8
-        Builder keepProviderFiles();                           // B9
+        Builder auditLogger(AuditLogger logger);              // R18, 38f
+        Builder maskingStore(MaskingStore store);              // R8, 38b
+        Builder keepProviderFiles();                           // B9, 38c
         Batches build();
     }
     public enum Fallback { REFUSE, CONCURRENT }
 }
+
+// Keeps a masked batch's placeholder table across a restart (R8, 38b). Loom's run journal is one.
+public interface MaskingStore {
+    void save(String handleToken, MaskingTable table);
+    Optional<MaskingTable> load(String handleToken);
+    void delete(String handleToken);
+}
 ```
 
-A developer uses it like this:
+A developer uses it like this (Java 17, so `instanceof` rather than a pattern `switch`):
 
 ```java
 Batches batches = Batches.builder(client)              // the same client the app already has
@@ -172,35 +176,34 @@ List<BatchItem> items = cases.stream()
         .toList();
 
 for (BatchResult r : batches.run(items)) {
-    switch (r) {
-        case Succeeded s -> record(s.id(), s.response());
-        case Embedded e  -> { }                          // not in a chat batch
-        case Failed f    -> retryLater(f.id(), f.error());
-        case Expired e   -> retryLater(e.id(), null);
-        case Cancelled c -> { }
-    }
+    if (r instanceof BatchResult.Succeeded s) record(s.id(), s.response());
+    else if (r instanceof BatchResult.Failed f) retryLater(f.id(), f.error());
+    else if (r instanceof BatchResult.Expired e) retryLater(e.id(), null);
 }
 ```
 
-Inside, the providers get one optional interface, as speech and transcription already do:
+Inside, the providers get one optional interface, for chat and embeddings alike, as speech and transcription already do. It works on one part at a time; `Batches` does the planning, splitting, polling and matching:
 
 ```java
 public interface BatchProvider {                       // implemented by a provider that has a batch API
-    BatchCapability batchCapability(String model);
-    List<String> submit(List<BatchItem> items);        // one provider id per part it created
-    BatchProgress progress(List<String> providerIds);
-    Stream<BatchResult> results(List<String> providerIds);
-    void cancel(List<String> providerIds);
+    String providerName();
+    BatchCapability capability(BatchKind kind, String model);
+    default void check(BatchItem item) { }             // refuse an item before any part is sent
+    default long sizeOf(BatchItem item) { ... }        // bytes, for splitting; an estimate by default
+    String submit(BatchKind kind, String model, List<BatchItem> part);   // the provider's id for the part
+    BatchProgress progress(String providerId);
+    Stream<BatchResult> results(String providerId);
+    void cancel(String providerId);
 }
 ```
 
-and `LLMClient` gains one default method, `default Optional<BatchProvider> batchProvider() { return Optional.empty(); }`. Embedding providers get the same shape: an optional `EmbeddingBatchProvider`, and `EmbeddingProvider` gains `default Optional<EmbeddingBatchProvider> batchProvider()`. The existing `embedBatch(List<String>)` is a **synchronous** call at full price and keeps its meaning; its javadoc gains a sentence pointing at `Batches` for the provider's batch API, so the two are not confused.
+`LLMClient`, `LLMProvider` and `EmbeddingProvider` each gain one default method, `default Optional<BatchProvider> batchProvider() { return Optional.empty(); }`. `DefaultLLMClient` returns its provider's, wrapped so that `check` applies the checks of an ordinary call (tools, media, and a refusal of grounded requests). The existing `embedBatch(List<String>)` is a **synchronous** call at full price and keeps its meaning; its javadoc points at `Batches` for the provider's batch API, so the two are not confused. A chat item may carry tools, and the model's tool calls come back in the response; a batch never runs a tool loop.
 
 ## 6. Requirements
 
 **R1 Items and results.** A `BatchItem` is an id and either an ordinary `LLMRequest` (`ChatItem`) or a text to embed (`EmbeddingItem`); a batch mixing the two is refused. The id must match `^[A-Za-z0-9_-]{1,64}$` (the strictest rule any provider documents) and be unique in the batch; a duplicate, a blank id or a request with streaming or a tool loop asked for is refused before anything is sent, naming the item. `results` returns **exactly one** `BatchResult` per submitted item, in no promised order: an id the provider never answered becomes `Expired` (or `Cancelled` after a cancel), and an id the provider answers that was never submitted is an error, never a result. Ids are the caller's; the library does not put request text in them, because they show in the provider's console.
 
-**R2 A capability the client declares, per model.** `batchProvider()` returns the provider's batch support, and `BatchProvider.batchCapability(model)` answers from data recorded in the repository: supported or not, the size limits, the window and the date the docs were read (`readOn`). **Unknown means not supported**, as in phase 30: a model nobody recorded is not batched natively.
+**R2 A capability the client declares, per model.** `batchProvider()` returns the provider's batch support, and `BatchProvider.capability(kind, model)` answers from data recorded in the repository: supported or not, the size limits, the window and the date the docs were read (`readOn`). **Unknown means not supported**, as in phase 30: a model nobody recorded is not batched natively.
 
 **R3 Splitting.** A list larger than the provider's item or byte limit is split into parts that each fit, submitted in order. The handle keeps every part's provider id. Before the first part is sent, **every** part is checked locally against the provider's documented limits (count, bytes, id rules), so most refusals happen before anything is sent. If the provider still refuses a later part after earlier parts were accepted (a full queue, say), `submit` cancels the accepted parts and throws, so a batch is never left half submitted without the caller knowing (B4).
 
@@ -305,8 +308,8 @@ A record for another dataset version or script hash is reported, not resumed, an
 **R21 Embedding batches (core).**
 
 - `EmbeddingItem`s go through `Batches.builder(EmbeddingProvider)`. One result per item: `Embedded` with the vector, or `Failed`, `Expired`, `Cancelled`. Vectors are copied when stored and when returned; a vector of the wrong dimension (`getDimensions()`) is a `Failed` item, not a result.
-- `GeminiEmbeddingProvider` implements `EmbeddingBatchProvider` after O8 is settled and its fixture recorded (B6).
-- A new **`OpenAiEmbeddingProvider`** in core (`agent/rag/embedding`): `embed`, `embedBatch` (synchronous, the provider's array input) and `getDimensions`, over the shared HTTP layer and Jackson, with the key as a `SecretRef` resolved per request; and `EmbeddingBatchProvider` through OpenAI's batch API on `/v1/embeddings`. It takes a base URL; on another host it batches only when declared (B7). No new dependency.
+- `GeminiEmbeddingProvider` returns a `BatchProvider` for embeddings after O8 is settled and its fixture recorded (B6).
+- A new **`OpenAiEmbeddingProvider`** in core (`agent/rag/embedding`): `embed`, `embedBatch` (synchronous, the provider's array input) and `getDimensions`, over the shared HTTP layer and Jackson, with the key as a `SecretRef` resolved per request; and a `BatchProvider` for embeddings through OpenAI's batch API on `/v1/embeddings`. It takes a base URL; on another host it batches only when declared (B7). No new dependency.
 - Local providers (DJL, ONNX in addons) keep the empty default and use the fallback, which calls `embedBatch` in bounded chunks.
 - Fallback, splitting, resume, the journal, provider files, telemetry and audit work as for chat items. Prices: `model@batch` lines with an input rate (output `0`).
 - Embedding calls are outside budgets and masking today, batched or not; this phase does not change that (non-goal, O9).
@@ -361,7 +364,7 @@ batch for each doc in inbox.documents max 500 timeout 24h {
 | B7 | `openai_compatible` stays on the fallback; a user can declare OpenAI-style batch support in the dialect builder (`batch(BatchCapability)`). The same holds for the new `OpenAiEmbeddingProvider` on another host. | as proposed |
 | B8 | Batch prices in `prices.properties` as a second line per model, `model@batch = input / output [/ searches [/ cache read [/ cache write]]]`, rather than a multiplier. Both the core and Fabric read it, through one parser (B13). | as proposed |
 | B9 | Input and output files at the provider are deleted after the results are read, unless the builder says `keepProviderFiles()`; a failed delete is reported, not thrown. | as proposed |
-| B10 | **Embeddings are in scope**: `EmbeddingItem`, `EmbeddingBatchProvider`, native for Gemini (after O8) and a **new `OpenAiEmbeddingProvider`**; local providers fall back. Budgets and masking for embedding calls stay a follow-up (O9). Images stay out. | **changed** by the owner: the draft left embeddings out |
+| B10 | **Embeddings are in scope**: `EmbeddingItem`, `BatchProvider` for embeddings, native for Gemini (after O8) and a **new `OpenAiEmbeddingProvider`**; local providers fall back. Budgets and masking for embedding calls stay a follow-up (O9). Images stay out. | **changed** by the owner: the draft left embeddings out |
 | B11 | **`batch for each` is added to Loom in this phase** (R22): one stateless step per loop, `max` required, checked offline, polled with its state in the run journal. | **changed** by the owner: the draft added no syntax |
 | B12 | A masked batch keeps its placeholder table in a `MaskingStore` (Loom: the run journal); without one, a resumed masked item fails with `MASKING_LOST` and never returns placeholders as data. | **changed** by the owner: the draft returned masked text |
 | B13 | Fabric's `PriceBook` reuses the core's `PriceTable` parser: batch, search and cache rates, one format everywhere. | **changed** by the owner: the draft added the batch line only |
