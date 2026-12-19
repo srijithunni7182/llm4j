@@ -21,6 +21,9 @@ A batch is a long, asynchronous, partly failing process, so three things must ho
 | **Decorator census test** | finds every `LLMClient` implementation in the repository's main sources (a fixed list checked against the classpath, as `WeightRuleTest` checks modules) and asserts each either returns empty from `batchProvider()` or is on the reviewed list of batch-aware decorators (R7) |
 | **Hand-written fake budget and price table** | reserve-all-or-nothing, per-item charge and release (R9) |
 | **Canary PII text** (`privacy.Canary`) | that no canary leaves the process unmasked in any request body the `MockWebServer` sees (R8) |
+| **Crash points in `weave eval`** (a fake provider plus a hook that throws at a chosen step, as phase 33's kill-point test does) | a crash before the intent write, between the submit and the token write, and after the token write; then a second run (R13) |
+| **`ApplicationContextRunner`** (Spring Boot's test runner) | which beans exist for which `llm4j.batch` properties, and that the bean is built on the masked, budgeted chain (R16) |
+| **The extension's TypeScript tests** (`vscode-loom`) | the batch mode of `evalPlan` and the command it types (R19) |
 | **Recorded fixtures** (`@Tag("live")`, run by hand with the owner's estimate first) | one small real batch per provider, its whole life recorded, before the provider is switched on (B6) |
 
 ## 3. Per requirement
@@ -38,7 +41,16 @@ A batch is a long, asynchronous, partly failing process, so three things must ho
 | **R9** budgets and prices | a batch that does not fit is refused whole and the fake provider sees nothing; a fitting batch reserves all items; each read item charges its usage and releases its share; `Expired` and `Cancelled` charge nothing; `Failed` charges as a failed call; with no `@batch` line the standard rate is used; the `@batch` line parses with and without cache rates, and a malformed one fails with the line number |
 | **R10** security | every request the `MockWebServer` sees carries the key for its host and only that host; a results URL on another host is refused; a results file with an over-long line is refused without reading on; provider files are deleted after results, kept with `keepProviderFiles()`, and a failed delete is reported and does not throw; no log line at INFO or above holds request text (captured log handler) |
 | **R11** first users | a judge run with a `Batches` submits one batch and the report shows the mode; `ClassifierComparison` likewise; `weave eval --batch --mock` runs node cases through the fallback and prints the mode line; workflow cases are not batched; the pre-run estimate uses the `@batch` rate only for native providers |
+| **R7** (named wrappers) | `JudgeMeter`: a judge batch adds every read item's usage to the judge cost, the same total as the same calls made one by one; `ServedModelRecorder`: the served model is reported per `Succeeded` item; `LlmCallCounter`: a batch that would exceed the optimizer's call budget is refused before any submit; `RoutingLLMClient`: a batch through it falls back, and the fake provider sees no native submit |
 | **R12** telemetry | the listener sees submitted, progress, ended (with counts and cost), fallback and file-delete-failed events in order; no event holds a canary |
+| **R13** no double payment | crash before the intent write: the next run submits once; crash between submit and token write: the next run submits **nothing**, exits non-zero and names `--batch-restart`; crash after the token write: the next run resumes and the fake provider sees zero new submits; `--batch-restart` cancels the recorded batch, then submits once; a record for another dataset version or script hash is reported and left alone; the record is deleted after the evaluation is recorded; the record holds no request text, key or canary; a write is atomic (a crash mid-write leaves the old record or none, never a broken one) |
+| **R14** call telemetry | the old `ModelCallEvent` constructor gives `batch == null`; a batched item's event carries the mode and provider id; latency statistics leave batched events out and count them separately; the event's cost is the batch-rate charge |
+| **R15** trace, inspect, Fabric | the trace event and the OTel record carry `llm4j.batch.mode` and `llm4j.batch.id`; a batched call does not move the latency percentiles or raise a latency-spike incident; `PriceBook` parses `@batch` lines (and refuses a malformed one with its line number, like the others) and prices a native call with them; with no batch line the page says the standard rate was used; Fabric's Configuration page accepts and rejects batch lines as designed; the batch simulator scenario renders; `CostEstimator` uses the batch rate only for `weave eval --batch` |
+| **R16** Spring | no `Batches` bean by default; with `enabled=true`, one per configured client, `fallback` defaults to `refuse`; a canary in a batch item never reaches the `MockWebServer` when the starter's masking is on; a budget set through `llm4j.budget` refuses an oversized batch |
+| **R17** routing | covered under R7 |
+| **R18** audit | with an `AuditLogger`, submit, cancel and end each write one event with handle, count, mode and counts, and no canary; without one, nothing is written; the Spring starter passes its logger |
+| **R19** editor and doctor | `evalPlan(script, 'batch')` types `weave eval <script> --batch`; `weave doctor` prints native, fallback or not possible per provider and whether a batch price exists; the command reference lists both new flags (`make docs-check`) |
+| **R20** report | the report shows the mode per provider, native and fallback counts, and charged against standard cost; a run with no batch shows none of it |
 
 ## 4. Guards broken on purpose
 
@@ -48,13 +60,20 @@ Each of these is checked once by breaking the guard and watching a named test fa
 - make a decorator's default delegate instead of returning empty → the census and the R7 tests fail;
 - let the budget submit a batch that does not fit → the all-or-nothing test fails;
 - let a missing result id be dropped → the one-result-per-item test fails;
-- follow a results URL on another host → the R10 test fails.
+- follow a results URL on another host → the R10 test fails;
+- make `JudgeMeter` hide batches again → the judge-batch test fails (a judge run silently falls back);
+- let `weave eval --batch` submit when it finds an intent record with no token → the R13 double-payment test fails;
+- count batched events in latency statistics → the R14 and R15 latency tests fail.
 
 ## 5. Mutation testing
 
-The decision classes (choosing native or fallback, splitting, matching results to ids, the budget reservation and release) are added to a new PIT profile `mutation-batch` in `ai-agent4j` at the 85% threshold the credential profile uses, since a surviving mutant there means money or data handled wrongly.
+The decision classes (choosing native or fallback, splitting, matching results to ids, the budget reservation and release, and `weave eval`'s choice between submit, resume and refuse in R13) are added to a new PIT profile `mutation-batch` in `ai-agent4j` at the 85% threshold the credential profile uses, since a surviving mutant there means money or data handled wrongly.
 
-## 6. What is deliberately not tested in the default build
+## 6. Order of the builds
+
+`loom-inspect*` and `loom-fabric` compile against the installed Loom jar, and Loom against the installed core. So the R15 tests run after `mvn -pl src/ai-agent4j,src/loom/ai-agent4j-loom -DskipTests install` (or `make observe-jars`), and a change to `ModelCallEvent` is installed before the inspect tests are trusted.
+
+## 7. What is deliberately not tested in the default build
 
 - Real provider batches: only the `@Tag("live")` fixtures, run by hand with the owner's estimate.
 - A batch that really takes 24 hours: the fake clock covers the timing; a real long wait proves nothing more.
