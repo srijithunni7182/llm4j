@@ -1,10 +1,10 @@
 package io.github.llm4j.spring;
 
-import io.github.llm4j.batch.Batches;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.llm4j.batch.Batches;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -281,8 +281,7 @@ class MetadataAndReadmeTest {
                 // llm4j.batch has its own properties type; every other block binds to llm4j
                 boolean bound =
                         binder.bind("llm4j", Llm4jProperties.class).isBound()
-                                || binder.bind("llm4j.batch", Llm4jBatchProperties.class)
-                                        .isBound();
+                                || binder.bind("llm4j.batch", Llm4jBatchProperties.class).isBound();
                 assertThat(bound).as(s.title()).isTrue();
             }
         }

@@ -138,7 +138,9 @@ class OpenAiStyleBatchesTest {
 
     @Test
     void noBuiltInDialectBatchesUntilARealBatchHasBeenRecorded() {
-        for (Dialect d : List.of(Dialect.OPENAI, Dialect.XAI, Dialect.KIMI, Dialect.QWEN)) {
+        // xAI is the one switched on, after a batch recorded on 2026-12-19 (B6, phase 38e)
+        assertThat(new OpenAiCompatibleProvider(Dialect.XAI, config()).batchProvider()).isPresent();
+        for (Dialect d : List.of(Dialect.OPENAI, Dialect.KIMI, Dialect.QWEN)) {
             assertThat(new OpenAiCompatibleProvider(d, config()).batchProvider())
                     .as(d.name())
                     .isEmpty();

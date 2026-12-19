@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * The {@code llm4j.batch.*} settings: whether the starter offers a {@code Batches} bean, which sends
- * many independent requests as one provider batch at the provider's batch price (docs/specs
+ * The {@code llm4j.batch.*} settings: whether the starter offers a {@code Batches} bean, which
+ * sends many independent requests as one provider batch at the provider's batch price (docs/specs
  * 38-batch-requests, R16). Off unless {@code enabled} is true, so no bean appears unasked.
  *
  * @param enabled Register a {@code Batches} bean over the {@code LLMClient} bean's chain (budget,

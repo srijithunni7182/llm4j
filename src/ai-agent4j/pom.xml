@@ -369,13 +369,24 @@
                                 <param>io.github.llm4j.privacy.MaskingLLMClient$MaskedBatchProvider</param>
                                 <param>io.github.llm4j.budget.BudgetedLLMClient$BudgetedBatchProvider</param>
                                 <param>io.github.llm4j.budget.PriceTable</param>
+                                <param>io.github.llm4j.provider.openai.OpenAiStyleBatches*</param>
+                                <param>io.github.llm4j.provider.openai.RequestListBatches*</param>
+                                <param>io.github.llm4j.provider.anthropic.AnthropicBatches*</param>
+                                <param>io.github.llm4j.provider.google.GeminiBatches*</param>
                             </targetClasses>
                             <targetTests>
                                 <param>io.github.llm4j.batch.*</param>
                                 <param>io.github.llm4j.budget.BatchPriceTest</param>
                                 <param>io.github.llm4j.budget.UnreservedChargeTest</param>
                                 <param>io.github.llm4j.budget.PriceTable*</param>
+                                <param>io.github.llm4j.provider.openai.OpenAiStyleBatchesTest</param>
                             </targetTests>
+                            <!-- never a paid or networked call under mutation -->
+                            <excludedGroups>
+                                <param>live</param>
+                                <param>integration</param>
+                                <param>fragile</param>
+                            </excludedGroups>
                             <threads>4</threads>
                             <timeoutFactor>3</timeoutFactor>
                             <mutationThreshold>85</mutationThreshold>

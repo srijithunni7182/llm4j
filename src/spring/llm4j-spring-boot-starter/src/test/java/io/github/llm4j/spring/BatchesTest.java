@@ -9,8 +9,8 @@ import io.github.llm4j.batch.BatchItem;
 import io.github.llm4j.batch.BatchMode;
 import io.github.llm4j.batch.BatchNotSupportedException;
 import io.github.llm4j.batch.BatchResult;
-import io.github.llm4j.batch.ChatItem;
 import io.github.llm4j.batch.Batches;
+import io.github.llm4j.batch.ChatItem;
 import io.github.llm4j.model.LLMRequest;
 import io.github.llm4j.model.Message;
 import java.nio.file.Files;
@@ -178,8 +178,8 @@ class BatchesTest {
                                     Batches.builder(
                                                     new io.github.llm4j.LLMClient() {
                                                         @Override
-                                                        public io.github.llm4j.model.LLMResponse chat(
-                                                                LLMRequest request) {
+                                                        public io.github.llm4j.model.LLMResponse
+                                                                chat(LLMRequest request) {
                                                             throw new UnsupportedOperationException();
                                                         }
 
