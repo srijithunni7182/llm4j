@@ -27,7 +27,7 @@ import picocli.CommandLine.Parameters;
 @Command(
         name = "doctor",
         description =
-                "Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, Fabric) and says the one thing to do for each problem. --network also tests the connection to each provider. Exit 0 ready, 1 ready with warnings, 2 not ready.")
+                "Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, what batching each model can do, Fabric) and says the one thing to do for each problem. --network also tests the connection to each provider. Exit 0 ready, 1 ready with warnings, 2 not ready.")
 final class DoctorCommand implements Callable<Integer> {
 
     @Parameters(
@@ -101,6 +101,7 @@ final class DoctorCommand implements Callable<Integer> {
             boolean checked = false;
             String problem = null;
             List<String> unknown = new ArrayList<>();
+            io.github.llm4j.loom.ast.LoomScript loadedScript = null;
             if (script != null && Files.isRegularFile(script)) {
                 java.io.ByteArrayOutputStream err = new java.io.ByteArrayOutputStream();
                 WeaveEnv quiet =
@@ -131,6 +132,7 @@ final class DoctorCommand implements Callable<Integer> {
                 }
                 try {
                     var loaded = new LoomLoader().load(script.toString());
+                    loadedScript = loaded;
                     plan = DeployPlan.derive(loaded, script.getFileName().toString());
                     plan = withIntegrationHosts(plan, loaded);
                     for (String m : plan.unknownModels()) if (!unknown.contains(m)) unknown.add(m);
@@ -161,6 +163,7 @@ final class DoctorCommand implements Callable<Integer> {
                                 "Testing a TLS connection (no request, no key) to: "
                                         + String.join(", ", plan.egressHosts()));
             List<Doctor.Check> checks = new java.util.ArrayList<>(Doctor.run(ctx));
+            if (loadedScript != null) checks.add(batchCheck(loadedScript, script, cwd));
             jarsCheck(vars).ifPresent(checks::add);
             if (!io.github.llm4j.BuildIdentity.ofClass(WeaveCLI.class).fromClasses())
                 Doctor.weaveOnPath(
@@ -289,6 +292,27 @@ final class DoctorCommand implements Callable<Integer> {
                 plan.asksAPerson(),
                 plan.workflows(),
                 plan.unknownModels());
+    }
+
+    /** The batch report, with the {@code prices.properties} beside the script when it reads. */
+    static Doctor.Check batchCheck(
+            io.github.llm4j.loom.ast.LoomScript loaded, Path script, Path cwd) {
+        Path file =
+                script != null
+                        ? script.toAbsolutePath().getParent().resolve("prices.properties")
+                        : cwd.resolve("prices.properties");
+        io.github.llm4j.budget.PriceTable prices = null;
+        if (Files.isRegularFile(file)) {
+            try {
+                prices = io.github.llm4j.budget.PriceTable.parse(Files.readString(file)).table();
+            } catch (java.io.IOException e) {
+                // an unreadable price file is reported by the prices check
+            }
+        }
+        return Doctor.batch(
+                io.github.llm4j.loom.execution.BatchReadiness.of(loaded),
+                io.github.llm4j.loom.execution.BatchReadiness.batches(loaded),
+                prices);
     }
 
     private static java.util.Optional<Doctor.Check> jarsCheck(

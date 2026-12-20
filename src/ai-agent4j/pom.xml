@@ -187,6 +187,17 @@
                                         <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.80</minimum></limit>
                                     </limits>
                                 </rule>
+                                <!-- Batch requests (docs/specs/38-batch-requests): 100 % of lines and branches when this was set -->
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>io.github.llm4j.batch</include>
+                                    </includes>
+                                    <limits>
+                                        <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.95</minimum></limit>
+                                        <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.90</minimum></limit>
+                                    </limits>
+                                </rule>
                                 <!-- Classification (docs/specs/07-classifier) -->
                                 <rule>
                                     <element>PACKAGE</element>
@@ -313,6 +324,69 @@
                                 <param>io.github.llm4j.a2a.LoopbackWireTest</param>
                                 <param>io.github.llm4j.a2a.GuardEdgesTest</param>
                             </targetTests>
+                            <threads>4</threads>
+                            <timeoutFactor>3</timeoutFactor>
+                            <mutationThreshold>85</mutationThreshold>
+                            <outputFormats><param>XML</param><param>HTML</param></outputFormats>
+                            <timestampedReports>false</timestampedReports>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Mutation testing of batch requests (docs/specs/38-batch-requests): mvn -Pmutation-batch org.pitest:pitest-maven:mutationCoverage -->
+        <profile>
+            <id>mutation-batch</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>1.17.4</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>1.2.1</version>
+                            </dependency>
+                            <!-- the plugin was built for JUnit 5; this module runs JUnit 6, so give PIT the same platform -->
+                            <dependency>
+                                <groupId>org.junit.platform</groupId>
+                                <artifactId>junit-platform-launcher</artifactId>
+                                <version>${junit.version}</version>
+                            </dependency>
+                            <dependency>
+                                <groupId>org.junit.platform</groupId>
+                                <artifactId>junit-platform-commons</artifactId>
+                                <version>${junit.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <targetClasses>
+                                <param>io.github.llm4j.batch.*</param>
+                                <param>io.github.llm4j.DefaultLLMClient$CheckedBatchProvider</param>
+                                <param>io.github.llm4j.privacy.MaskingLLMClient$MaskedBatchProvider</param>
+                                <param>io.github.llm4j.budget.BudgetedLLMClient$BudgetedBatchProvider</param>
+                                <param>io.github.llm4j.budget.PriceTable</param>
+                                <param>io.github.llm4j.provider.openai.OpenAiStyleBatches*</param>
+                                <param>io.github.llm4j.provider.openai.RequestListBatches*</param>
+                                <param>io.github.llm4j.provider.anthropic.AnthropicBatches*</param>
+                                <param>io.github.llm4j.provider.google.GeminiBatches*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>io.github.llm4j.batch.*</param>
+                                <param>io.github.llm4j.budget.BatchPriceTest</param>
+                                <param>io.github.llm4j.budget.UnreservedChargeTest</param>
+                                <param>io.github.llm4j.budget.PriceTable*</param>
+                                <param>io.github.llm4j.provider.openai.OpenAiStyleBatchesTest</param>
+                            </targetTests>
+                            <!-- never a paid or networked call under mutation -->
+                            <excludedGroups>
+                                <param>live</param>
+                                <param>integration</param>
+                                <param>fragile</param>
+                            </excludedGroups>
                             <threads>4</threads>
                             <timeoutFactor>3</timeoutFactor>
                             <mutationThreshold>85</mutationThreshold>

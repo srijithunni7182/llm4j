@@ -177,7 +177,9 @@ public record WorkflowTrace(
      * that names it; the automatic check of an agent's tool call counts too).
      */
     public long checks(String policy) {
-        return events.stream().filter(e -> "policy_check".equals(e.type()) && namesPolicy(e, policy)).count();
+        return events.stream()
+                .filter(e -> "policy_check".equals(e.type()) && namesPolicy(e, policy))
+                .count();
     }
 
     /** True when some check found {@code ruleId} broken (the trace holds ids, never the text). */
@@ -187,22 +189,31 @@ public record WorkflowTrace(
                 .anyMatch(e -> e.data().get("violated") instanceof List<?> l && l.contains(ruleId));
     }
 
-    /** The actions the checks ended in, in order ({@code none}, {@code rewritten}, {@code replaced}, {@code asked}). */
+    /**
+     * The actions the checks ended in, in order ({@code none}, {@code rewritten}, {@code replaced},
+     * {@code asked}).
+     */
     public List<String> checkActions() {
         List<String> out = new java.util.ArrayList<>();
         for (Event e : events)
-            if ("policy_check".equals(e.type()) && e.data() != null && e.data().get("action") != null)
+            if ("policy_check".equals(e.type())
+                    && e.data() != null
+                    && e.data().get("action") != null)
                 out.add(String.valueOf(e.data().get("action")));
         return List.copyOf(out);
     }
 
     private static boolean namesPolicy(Event e, String policy) {
         if (e.data() == null || !(e.data().get("policies") instanceof List<?> l)) return false;
-        for (Object o : l) if (o instanceof Map<?, ?> m && policy.equals(String.valueOf(m.get("name")))) return true;
+        for (Object o : l)
+            if (o instanceof Map<?, ?> m && policy.equals(String.valueOf(m.get("name"))))
+                return true;
         return false;
     }
 
-    /** How many times a {@code use} step called {@code tool} (an agent's own calls do not count). */
+    /**
+     * How many times a {@code use} step called {@code tool} (an agent's own calls do not count).
+     */
     public long usesOf(String tool) {
         return events.stream()
                 .filter(

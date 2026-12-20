@@ -128,6 +128,7 @@ The same scenarios built on LangGraph, LangChain and Google ADK raised no warnin
 
 - **Durable.** Every step is journaled. Runs survive restarts, and a crash never sends the same message twice.
 - **Bounded.** Token, call and dollar budgets are enforced before each model call.
+- **Cheaper when it can wait.** Bulk work (a nightly folder, an evaluation) can go as one provider batch at the batch price, journaled so a crash never pays twice ([Batch requests](src/ai-agent4j/wiki/Batch-Requests.md)).
 - **Governed.** Approvals at the edge, tools granted per agent, audit events, PII masking, mapped to GDPR, the EU AI Act and the NIST AI RMF ([xAI guide](src/ai-agent4j/wiki/xAI_BEYOND_BLACK_BOXES.md)).
 - **Yours to run.** Apache 2.0, minimal dependencies, on the JVM you already operate. Evaluation reports and observability run locally, with no hosted service.
 

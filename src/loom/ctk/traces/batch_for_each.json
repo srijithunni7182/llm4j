@@ -1,0 +1,24 @@
+{
+  "scriptName": "batch_for_each.loom",
+  "workflowName": "main",
+  "cases": {
+    "within": {
+      "outcome": "completed",
+      "batches": 1,
+      "batchItems": 3,
+      "ordinaryCalls": 0,
+      "stored": ["a", "c"],
+      "notes": ["unread:b:expired"],
+      "events": ["batch_submitted", "batch_ended"]
+    },
+    "over": {
+      "outcome": "failed",
+      "batches": 0,
+      "batchItems": 0,
+      "ordinaryCalls": 0,
+      "stored": [],
+      "notes": [],
+      "events": ["fanout_exceeded"]
+    }
+  }
+}

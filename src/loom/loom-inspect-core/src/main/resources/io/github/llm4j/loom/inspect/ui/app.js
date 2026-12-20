@@ -1626,21 +1626,31 @@
     renderBuilder();
   }
 
-  // ---- prices: the models in use, input and output set apart
+  // ---- prices: the models in use, input and output set apart; searches, cache and batch optional
+  var BATCH = '@batch';
   function pricedIndex(model) { for (var i = 0; i < cfg.prices.length; i++) { if (cfg.prices[i].model === model) { return i; } } return -1; }
+  function priceOf(model) { var i = pricedIndex(model); return i >= 0 ? cfg.prices[i] : null; }
+  function isBatchLine(model) { return model.length > BATCH.length && model.slice(-BATCH.length) === BATCH; }
+  function cacheText(p) { return p && (p.cacheRead || p.cacheWrite) ? (p.cacheRead || p.input) + ' / ' + (p.cacheWrite || p.input) : '–'; }
   function renderPrices() {
     var body = $('prices-table'), models = {}, order = [];
     body.textContent = '';
     cfg.catalog.models.forEach(function (m) { models[m.model] = m.agents; order.push(m.model); });
-    cfg.prices.forEach(function (p) { if (!(p.model in models)) { models[p.model] = []; order.push(p.model); } });
+    cfg.prices.forEach(function (p) {
+      var base = isBatchLine(p.model) ? p.model.slice(0, -BATCH.length) : p.model;
+      if (!(base in models)) { models[base] = []; order.push(base); }
+    });
     if (cfg.picked && !(cfg.picked in models)) { models[cfg.picked] = []; order.push(cfg.picked); }
     order.sort();
     order.forEach(function (model) {
-      var i = pricedIndex(model), p = i >= 0 ? cfg.prices[i] : null, tr = el('tr', cfg.picked === model ? 'sel' : '');
+      var p = priceOf(model), bp = priceOf(model + BATCH), tr = el('tr', cfg.picked === model ? 'sel' : '');
       cell(tr, model, 'mono');
       cell(tr, models[model].join(', ') || '–', 'mono faint');
       cell(tr, p ? p.input : 'not priced', 'r mono' + (p ? '' : ' unpriced'));
       cell(tr, p ? p.output : 'not priced', 'r mono' + (p ? '' : ' unpriced'));
+      cell(tr, p && p.search && Number(p.search) !== 0 ? p.search : '–', 'r mono');
+      cell(tr, cacheText(p), 'r mono');
+      cell(tr, bp ? bp.input + ' / ' + bp.output : 'standard rate', 'r mono' + (bp ? '' : ' faint'));
       var td = el('td'), b = el('button', 'btn', p ? 'Edit' : 'Set price');
       b.type = 'button';
       b.addEventListener('click', function () { pickModel(model); });
@@ -1651,24 +1661,42 @@
   }
   function pickModel(model) {
     cfg.picked = model;
-    var i = pricedIndex(model);
+    var p = priceOf(model), bp = priceOf(model + BATCH);
     $('pb-model').textContent = model;
-    $('pb-in').value = i >= 0 ? cfg.prices[i].input : '';
-    $('pb-out').value = i >= 0 ? cfg.prices[i].output : '';
+    $('pb-in').value = p ? p.input : '';
+    $('pb-out').value = p ? p.output : '';
+    $('pb-search').value = p && p.search && Number(p.search) !== 0 ? p.search : '';
+    $('pb-cread').value = p && p.cacheRead ? p.cacheRead : '';
+    $('pb-cwrite').value = p && p.cacheWrite ? p.cacheWrite : '';
+    $('pb-bin').value = bp ? bp.input : '';
+    $('pb-bout').value = bp ? bp.output : '';
     renderPrices();
     $('pb-in').focus();
   }
   function setPrice() {
-    var u = sectionUi('prices'), a = $('pb-in').value.trim(), b = $('pb-out').value.trim();
-    if (!/^\d+(\.\d+)?$/.test(a) || !/^\d+(\.\d+)?$/.test(b)) { showProblems(u, ['Give the input and the output price as numbers, in dollars per million tokens.']); return; }
+    var u = sectionUi('prices'), v = {};
+    ['in', 'out', 'search', 'cread', 'cwrite', 'bin', 'bout'].forEach(function (k) { v[k] = $('pb-' + k).value.trim(); });
+    var number = /^\d+(\.\d+)?$/, problems = [];
+    if (!number.test(v['in']) || !number.test(v.out)) { problems.push('Give the input and the output price as numbers, in dollars per million tokens.'); }
+    ['search', 'cread', 'cwrite', 'bin', 'bout'].forEach(function (k) { if (v[k] && !number.test(v[k])) { problems.push('The optional prices must be numbers, or left empty.'); } });
+    if (!v.bin !== !v.bout) { problems.push('Give both batch prices, input and output, or neither.'); }
+    if (problems.length) { showProblems(u, problems.filter(function (x, i) { return problems.indexOf(x) === i; })); return; }
     showProblems(u, []);
-    var i = pricedIndex(cfg.picked), entry = { model: cfg.picked, input: String(Number(a)), output: String(Number(b)) };
-    if (i >= 0) { cfg.prices[i] = entry; } else { cfg.prices.push(entry); }
+    var entry = { model: cfg.picked, input: String(Number(v['in'])), output: String(Number(v.out)), search: v.search ? String(Number(v.search)) : '0' };
+    if (v.cread) { entry.cacheRead = String(Number(v.cread)); }
+    if (v.cwrite) { entry.cacheWrite = String(Number(v.cwrite)); }
+    put1(cfg.picked, entry);
+    put1(cfg.picked + BATCH, v.bin ? { model: cfg.picked + BATCH, input: String(Number(v.bin)), output: String(Number(v.bout)), search: '0' } : null);
     cfg.pricesDirty = true; cfg.picked = null; u.msg.textContent = 'unsaved changes'; renderPrices();
   }
+  function put1(model, entry) {
+    var i = pricedIndex(model);
+    if (entry && i >= 0) { cfg.prices[i] = entry; } else if (entry) { cfg.prices.push(entry); } else if (i >= 0) { cfg.prices.splice(i, 1); }
+  }
   function removePrice() {
-    var i = pricedIndex(cfg.picked);
-    if (i >= 0) { cfg.prices.splice(i, 1); cfg.pricesDirty = true; sectionUi('prices').msg.textContent = 'unsaved changes'; }
+    var before = cfg.prices.length;
+    put1(cfg.picked, null); put1(cfg.picked + BATCH, null);
+    if (cfg.prices.length !== before) { cfg.pricesDirty = true; sectionUi('prices').msg.textContent = 'unsaved changes'; }
     cfg.picked = null; renderPrices();
   }
 
@@ -1842,7 +1870,11 @@
     $('tokens').textContent = num(v.totals.tokens);
     $('tokensfoot').textContent = num(v.totals.calls) + ' model calls';
     $('cost').textContent = money(v.totals.cost);
-    $('costfoot').textContent = v.totals.calls ? money(Number(v.totals.cost) / v.totals.calls) + ' per call' : '';
+    // a native batched call with no batch price is costed at the standard rate, and the page says so
+    var standard = (v.models || []).filter(function (m) { return m.priceNote; });
+    var foot = v.totals.calls ? [money(Number(v.totals.cost) / v.totals.calls) + ' per call'] : [];
+    if (standard.length) { foot.push(standard.map(function (m) { return m.name; }).join(', ') + ': ' + standard[0].priceNote); }
+    $('costfoot').textContent = foot.join('; ');
     renderChildren(v);
     var running = v.agents.filter(function (a) { return a.status === 'running'; });
     $('running').textContent = running.length;

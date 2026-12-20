@@ -43,6 +43,23 @@ public final class Dialect {
     private final String fallbackModel;
     private final java.util.regex.Pattern structuredOutputModels;
     private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels;
+    private final io.github.llm4j.batch.BatchCapability batchCapability;
+    private final BatchFormat batchFormat;
+    private final java.util.regex.Pattern batchModels;
+
+    /** How a server takes a batch. */
+    public enum BatchFormat {
+        /**
+         * OpenAI's: one JSONL file uploaded to {@code /files}, run by {@code /batches}, answered in
+         * result files.
+         */
+        FILES,
+        /**
+         * A batch created empty, its requests added to {@code /batches/{id}/requests}, its answers
+         * paged from {@code /batches/{id}/results}.
+         */
+        REQUESTS
+    }
 
     private Dialect(Builder b) {
         this.name = Objects.requireNonNull(b.name, "name cannot be null");
@@ -66,6 +83,35 @@ public final class Dialect {
         this.fallbackModel = b.fallbackModel;
         this.structuredOutputModels = b.structuredOutputModels;
         this.mediaModels = Map.copyOf(b.mediaModels);
+        this.batchCapability = b.batchCapability;
+        this.batchFormat = b.batchFormat;
+        this.batchModels = b.batchModels;
+    }
+
+    /**
+     * What this server accepts in a batch for {@code model}: {@link #batchCapability()} when the
+     * model is one the dialect batches (every model unless a pattern was declared), {@link
+     * io.github.llm4j.batch.BatchCapability#NONE} otherwise.
+     */
+    public io.github.llm4j.batch.BatchCapability batchCapability(String model) {
+        if (batchModels == null) return batchCapability;
+        return model != null && batchModels.matcher(model).matches()
+                ? batchCapability
+                : io.github.llm4j.batch.BatchCapability.NONE;
+    }
+
+    /** How this server takes a batch; {@link BatchFormat#FILES} unless declared otherwise. */
+    public BatchFormat batchFormat() {
+        return batchFormat;
+    }
+
+    /**
+     * What this server accepts in OpenAI's batch format (files and {@code /batches}), for every
+     * model; {@link io.github.llm4j.batch.BatchCapability#NONE} (the default) when nobody declared
+     * it, and then a batch runs as ordinary calls only if the caller opts in.
+     */
+    public io.github.llm4j.batch.BatchCapability batchCapability() {
+        return batchCapability;
     }
 
     /**
@@ -258,7 +304,8 @@ public final class Dialect {
                 .traits(traits)
                 .fallbackModel(fallbackModel)
                 .structuredOutputModels(structuredOutputModels)
-                .copyMediaModels(mediaModels);
+                .copyMediaModels(mediaModels)
+                .batch(batchCapability, batchFormat, batchModels);
     }
 
     /**
@@ -274,6 +321,14 @@ public final class Dialect {
      */
     public Dialect withQueryParams(Map<String, String> params) {
         return toBuilder().queryParams(params).build();
+    }
+
+    /**
+     * This dialect, declaring that the server accepts OpenAI's batch format with these limits
+     * (decision B7): {@code Dialect.OPENAI.withBatch(BatchLimits.OPENAI)}.
+     */
+    public Dialect withBatch(io.github.llm4j.batch.BatchCapability capability) {
+        return toBuilder().batch(capability).build();
     }
 
     public static Builder builder(String name) {
@@ -318,6 +373,12 @@ public final class Dialect {
                     // the Grok 4 family (docs: structured outputs with tools is Grok 4 only)
                     .structuredOutputModels(java.util.regex.Pattern.compile("^grok-4(?:[-.].*)?$"))
                     .mediaModels(io.github.llm4j.model.MediaKind.IMAGE, MediaModels.XAI_SEES)
+                    // switched on after a recorded batch (2026-12-19, grok-4.20-0309-non-reasoning,
+                    // fixtures providers/xai/batch-*.fixture); only the Grok 4 family is declared
+                    .batch(
+                            io.github.llm4j.batch.BatchLimits.XAI,
+                            BatchFormat.REQUESTS,
+                            java.util.regex.Pattern.compile("^grok-4(?:[-.].*)?$"))
                     .build();
 
     /** Moonshot's Kimi chat completions (preview: documentation-derived fixtures only). */
@@ -421,6 +482,10 @@ public final class Dialect {
         private List<String> hosts = new ArrayList<>();
         private Function<String, ModelTraits> traits = m -> ModelTraits.DEFAULT;
         private String fallbackModel;
+        private io.github.llm4j.batch.BatchCapability batchCapability =
+                io.github.llm4j.batch.BatchCapability.NONE;
+        private BatchFormat batchFormat = BatchFormat.FILES;
+        private java.util.regex.Pattern batchModels;
         private java.util.regex.Pattern structuredOutputModels;
         private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels =
                 new java.util.EnumMap<>(io.github.llm4j.model.MediaKind.class);
@@ -539,6 +604,31 @@ public final class Dialect {
         private Builder copyMediaModels(
                 Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> models) {
             this.mediaModels.putAll(models);
+            return this;
+        }
+
+        /**
+         * Declares that the server accepts OpenAI's batch format with these limits (decision B7).
+         * Declare it only for a server whose documentation says so: a batch sent to a server that
+         * does not is refused by it. {@link io.github.llm4j.batch.BatchLimits#OPENAI} holds
+         * OpenAI's.
+         */
+        public Builder batch(io.github.llm4j.batch.BatchCapability capability) {
+            return batch(capability, BatchFormat.FILES, null);
+        }
+
+        /**
+         * Declares how the server takes batches, with these limits, for the models matching {@code
+         * models} (every model when null); others run as ordinary calls if the caller opts in.
+         */
+        public Builder batch(
+                io.github.llm4j.batch.BatchCapability capability,
+                BatchFormat format,
+                java.util.regex.Pattern models) {
+            this.batchCapability =
+                    capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability;
+            this.batchFormat = format == null ? BatchFormat.FILES : format;
+            this.batchModels = models;
             return this;
         }
 

@@ -6,6 +6,7 @@ import io.github.llm4j.classify.Classifier;
 import io.github.llm4j.classify.ClassifyRequest;
 import io.github.llm4j.classify.ClassifyResult;
 import io.github.llm4j.classify.ClassifyUsage;
+import io.github.llm4j.classify.LlmClassifier;
 import io.github.llm4j.classify.Question;
 import io.github.llm4j.classify.YesNoAnswer;
 import java.util.ArrayList;
@@ -139,7 +140,24 @@ public final class ClassifierComparison {
             Map<String, Double> agreement,
             Map<String, Double> flipRate,
             Map<String, List<Bin>> curves,
-            List<Miss> misses) {
+            List<Miss> misses,
+            Map<String, io.github.llm4j.eval.batch.JudgeBatch.Summary> batches) {
+
+        /** Copies the batch summaries, which may be absent. */
+        public Report {
+            batches = batches == null ? Map.of() : Map.copyOf(batches);
+        }
+
+        /** A report with no batched contenders (the shape before batches existed). */
+        public Report(
+                List<Row> rows,
+                Map<String, Map<String, Double>> accuracyByCategory,
+                Map<String, Double> agreement,
+                Map<String, Double> flipRate,
+                Map<String, List<Bin>> curves,
+                List<Miss> misses) {
+            this(rows, accuracyByCategory, agreement, flipRate, curves, misses, Map.of());
+        }
 
         public String toMarkdown() {
             StringBuilder md =
@@ -210,7 +228,35 @@ public final class ClassifierComparison {
                                                         m.expected(),
                                                         m.got())));
             }
+            if (!batches.isEmpty()) {
+                md.append("\nBatched:\n\n");
+                batches.forEach((k, b) -> md.append("- ").append(k).append(": ").append(describe(b)).append('\n'));
+            }
             return md.toString();
+        }
+
+        /** One batch in words: the mode, the counts and, when known, the saving. */
+        static String describe(io.github.llm4j.eval.batch.JudgeBatch.Summary b) {
+            StringBuilder line =
+                    new StringBuilder()
+                            .append(b.mode().name().toLowerCase(Locale.ROOT))
+                            .append(" on ")
+                            .append(b.provider())
+                            .append(", ")
+                            .append(b.succeeded())
+                            .append(" of ")
+                            .append(b.items())
+                            .append(" calls answered");
+            if (b.costCharged() != null) line.append(", cost $").append(b.costCharged().toPlainString());
+            b.discount()
+                    .ifPresent(
+                            d ->
+                                    line.append(
+                                            String.format(
+                                                    Locale.ROOT,
+                                                    " (%.0f%% below the standard rate)",
+                                                    d.doubleValue() * 100)));
+            return line.toString();
         }
 
         private static String f(OptionalDouble v) {
@@ -234,6 +280,9 @@ public final class ClassifierComparison {
     private final int repeats;
     private final int parallelism;
     private final int bins;
+    private final Map<String, io.github.llm4j.eval.batch.JudgeBatch> batched;
+    private final Map<String, io.github.llm4j.eval.batch.JudgeBatch.Summary> summaries =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private ClassifierComparison(Builder b) {
         this.cases = List.copyOf(b.cases);
@@ -242,6 +291,7 @@ public final class ClassifierComparison {
         this.repeats = b.repeats;
         this.parallelism = b.parallelism;
         this.bins = b.bins;
+        this.batched = Map.copyOf(b.batched);
     }
 
     public static Builder builder() {
@@ -254,6 +304,10 @@ public final class ClassifierComparison {
         ExecutorService pool = Executors.newFixedThreadPool(parallelism);
         try {
             for (Map.Entry<String, Classifier> c : contenders.entrySet()) {
+                if (batched.containsKey(c.getKey())) {
+                    outcomes.put(c.getKey(), batchedGrid(c.getKey(), (LlmClassifier) c.getValue()));
+                    continue;
+                }
                 List<Future<Outcome>> futures = new ArrayList<>();
                 for (Case cs : cases)
                     for (int rep = 0; rep < repeats; rep++)
@@ -283,16 +337,63 @@ public final class ClassifierComparison {
         }
     }
 
+    private static ClassifyRequest request(Case c) {
+        return ClassifyRequest.builder().state(c.state()).question(c.question()).build();
+    }
+
+    /**
+     * Every case and repeat of one contender as one batch: each call {@link
+     * LlmClassifier#classify} would make is an item, and each case's answers are read as it reads
+     * them. A case with an unanswered call counts as invalid.
+     */
+    private Outcome[][] batchedGrid(String name, LlmClassifier classifier) {
+        List<io.github.llm4j.batch.ChatItem> items = new ArrayList<>();
+        int perCase = -1;
+        for (int i = 0; i < cases.size(); i++) {
+            List<io.github.llm4j.model.LLMRequest> calls = classifier.requests(request(cases.get(i)));
+            perCase = calls.size();
+            for (int rep = 0; rep < repeats; rep++)
+                for (int k = 0; k < calls.size(); k++)
+                    items.add(
+                            new io.github.llm4j.batch.ChatItem(
+                                    "c" + i + "-r" + rep + "-s" + k, calls.get(k)));
+        }
+        io.github.llm4j.eval.batch.JudgeBatch batch = batched.get(name);
+        List<io.github.llm4j.batch.BatchResult> results = batch.run(items);
+        batch.lastSummary().ifPresent(s -> summaries.put(name, s));
+        Outcome[][] grid = new Outcome[cases.size()][repeats];
+        int n = 0;
+        for (int i = 0; i < cases.size(); i++) {
+            for (int rep = 0; rep < repeats; rep++) {
+                List<io.github.llm4j.model.LLMResponse> answers = new ArrayList<>();
+                for (int k = 0; k < perCase; k++) {
+                    if (results.get(n++)
+                            instanceof io.github.llm4j.batch.BatchResult.Succeeded ok)
+                        answers.add(ok.response());
+                }
+                Case c = cases.get(i);
+                grid[i][rep] =
+                        answers.size() == perCase
+                                ? outcome(c, 0, () -> classifier.result(request(c), answers, null))
+                                : INVALID;
+            }
+        }
+        return grid;
+    }
+
+    private static final Outcome INVALID =
+            new Outcome(false, null, OptionalDouble.empty(), false, 0, 0, 0, false);
+
     private static Outcome ask(Classifier classifier, Case c) {
         long start = System.nanoTime();
+        return outcome(c, start, () -> classifier.classify(request(c)));
+    }
+
+    private static Outcome outcome(
+            Case c, long start, java.util.function.Supplier<ClassifyResult> classify) {
         try {
-            ClassifyResult result =
-                    classifier.classify(
-                            ClassifyRequest.builder()
-                                    .state(c.state())
-                                    .question(c.question())
-                                    .build());
-            long wall = (System.nanoTime() - start) / 1_000_000;
+            ClassifyResult result = classify.get();
+            long wall = start == 0 ? 0 : (System.nanoTime() - start) / 1_000_000;
             ClassifyUsage u = result.usage();
             Answer a = result.answer(QUESTION);
             String pred;
@@ -321,7 +422,7 @@ public final class ClassifierComparison {
                     null,
                     OptionalDouble.empty(),
                     false,
-                    (System.nanoTime() - start) / 1_000_000,
+                    start == 0 ? 0 : (System.nanoTime() - start) / 1_000_000,
                     0,
                     0,
                     false);
@@ -419,7 +520,7 @@ public final class ClassifierComparison {
                 agreement.put(names.get(a) + " vs " + names.get(b), same / (double) cases.size());
             }
         }
-        return new Report(rows, byCategory, agreement, flips, curves, misses);
+        return new Report(rows, byCategory, agreement, flips, curves, misses, summaries);
     }
 
     private static OptionalDouble mean(List<Double> v) {
@@ -502,8 +603,30 @@ public final class ClassifierComparison {
         private int repeats = 1;
         private int parallelism = 4;
         private int bins = 10;
+        private final Map<String, io.github.llm4j.eval.batch.JudgeBatch> batched =
+                new LinkedHashMap<>();
 
         private Builder() {}
+
+        /**
+         * Sends every call of this contender, which must be an {@link LlmClassifier} already
+         * added, as one batch (R11), usually at the provider's batch price. The batch's client
+         * answers. The report gives the batch's summary; its latency columns read 0, because a
+         * batch has a queue wait and no latency.
+         */
+        public Builder batched(String contender, io.github.llm4j.eval.batch.JudgeBatch batch) {
+            Classifier c = contenders.get(contender);
+            if (c == null)
+                throw new IllegalArgumentException(
+                        "add contender '" + contender + "' before batching it");
+            if (!(c instanceof LlmClassifier))
+                throw new IllegalArgumentException(
+                        "contender '"
+                                + contender
+                                + "' is not an LlmClassifier, so its calls cannot be batched");
+            batched.put(contender, java.util.Objects.requireNonNull(batch, "batch"));
+            return this;
+        }
 
         public Builder cases(List<Case> cases) {
             this.cases.addAll(cases);

@@ -60,6 +60,7 @@ java -cp ... io.github.llm4j.loom.inspect.sim.Simulate --embedded --scenario con
 | `trifecta-accepted` | The same, with the trifecta accepted in writing in the rules file | The incident as information, with the reason |
 | `injected-page` | A fetched page carries a planted instruction; the next call is unusual | A high `INJECTION` incident; the planted text appears nowhere |
 | `access-refused` | A tool refuses a role three times; then a call to a tool the agent does not have | An `ACCESS` warning and an information line |
+| `batch-expired` | A `batch for each` sends six invoices as one batch to a simulated batch API; two expire and go to their `on_failure` | A `sim-batch (batch)` row in the models table with four calls, priced at the `sim-batch@batch` line, and no `SPIKE` |
 
 ## Things to try
 
@@ -84,7 +85,7 @@ java -cp "..." io.github.llm4j.loom.inspect.sim.Simulate --embedded 8787 --admin
 
 ## Cost
 
-The page shows the cost the Loom runtime reports; loom-inspect and Fabric have no prices of their own. The simulated models are priced from `sim.prices` (packaged in the jar; `--prices FILE` replaces it), in the same `model = input / output` per million tokens format a real workflow uses. For a real workflow put `flow.prices` or `prices.properties` beside the script (or pass `--prices`, or set `LOOM_PRICES`).
+The page shows the cost the Loom runtime reports; loom-inspect and Fabric have no prices of their own. The simulated models are priced from `sim.prices` (packaged in the jar; `--prices FILE` replaces it), in the same `model = input / output` per million tokens format a real workflow uses (with a `sim-batch@batch` line for the batch scenario). For a real workflow put `flow.prices` or `prices.properties` beside the script (or pass `--prices`, or set `LOOM_PRICES`).
 
 Try the server-side price table: `NO_PRICES=1 ./run.sh` starts the simulated processes without a price file, so they report tokens and no cost. Open **Configuration** on the Fabric page, paste prices for the `sim-*` models (copy them from `sim.prices`), and **Save prices**: the next steps are costed by the server.
 

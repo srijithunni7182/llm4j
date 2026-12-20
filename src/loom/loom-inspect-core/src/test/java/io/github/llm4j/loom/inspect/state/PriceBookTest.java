@@ -41,6 +41,63 @@ class PriceBookTest {
     }
 
     @Test
+    void readsTheWholeCoreFormat_searchesCacheRatesAndBatchLines() {
+        PriceBook.Parsed p =
+                PriceBook.parse(
+                        "a = 1 / 2 / 10\nb = 3 / 15 / 0 / 0.3 / 3.75\nb@batch = 1.5 / 7.5\n");
+        assertThat(p.ok()).isTrue();
+        PriceBook book = p.book();
+        assertThat(book.entries()).extracting(PriceBook.Entry::batch).containsExactly(false, false, true);
+        assertThat(book.entries().get(0).search()).isEqualByComparingTo("10");
+        assertThat(book.entries().get(1).cacheRead()).isEqualByComparingTo("0.3");
+        assertThat(book.entries().get(1).cacheWrite()).isEqualByComparingTo("3.75");
+        assertThat(book.cost("b", 1_000_000, 0)).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void aNativeBatchedCallCostsTheBatchLine_orTheStandardRateWhenThereIsNone() {
+        PriceBook book = PriceBook.parse("b = 3 / 15\nb@batch = 1.5 / 7.5\nc = 2 / 8\n").book();
+        assertThat(book.hasBatchPrice("openai/b")).isTrue();
+        assertThat(book.batchCost("openai/b", 1_000_000, 1_000_000)).isEqualByComparingTo("9");
+        assertThat(book.hasBatchPrice("c")).isFalse();
+        assertThat(book.batchCost("c", 1_000_000, 0)).isEqualByComparingTo("2");
+        assertThat(book.batchCost("unknown", 1, 1)).isNull();
+        assertThat(book.batchCost(null, 1, 1)).isNull();
+        assertThat(book.hasBatchPrice(null)).isFalse();
+        assertThat(book.batchCost("ollama/llama3", 5, 5)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void writtenEntriesKeepSearchCacheAndBatchLines() {
+        String text =
+                PriceBook.write(
+                        java.util.List.of(
+                                new PriceBook.Entry(
+                                        "m",
+                                        new java.math.BigDecimal("3"),
+                                        new java.math.BigDecimal("15"),
+                                        new java.math.BigDecimal("10"),
+                                        null,
+                                        new java.math.BigDecimal("3.75")),
+                                new PriceBook.Entry(
+                                        "m@batch",
+                                        new java.math.BigDecimal("1.5"),
+                                        new java.math.BigDecimal("7.5")),
+                                new PriceBook.Entry(
+                                        "s",
+                                        new java.math.BigDecimal("1"),
+                                        new java.math.BigDecimal("2"),
+                                        new java.math.BigDecimal("5"),
+                                        null,
+                                        null)));
+        assertThat(text)
+                .contains("m = 3 / 15 / 10 / 3 / 3.75\n")
+                .contains("m@batch = 1.5 / 7.5\n")
+                .contains("s = 1 / 2 / 5\n");
+        assertThat(PriceBook.parse(text).ok()).isTrue();
+    }
+
+    @Test
     void entriesWrittenReadBackTheSame_inputAndOutputApart() {
         java.util.List<PriceBook.Entry> in =
                 java.util.List.of(

@@ -238,6 +238,74 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
         }
     }
 
+    /**
+     * OpenAI's batch format, when the dialect declares it ({@link Dialect.Builder#batch}); empty
+     * otherwise. No built-in dialect declares it until a real batch has been recorded against it
+     * (decision B6).
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        if (!dialect.batchCapability().supported()) return java.util.Optional.empty();
+        if (dialect.batchFormat() == Dialect.BatchFormat.REQUESTS) {
+            return java.util.Optional.of(
+                    new RequestListBatches(
+                            getProviderName(),
+                            baseUrl,
+                            dialect::batchCapability,
+                            new RequestListBatches.Codec() {
+                                @Override
+                                public String body(LLMRequest request) throws IOException {
+                                    Providers.requireMedia(OpenAiCompatibleProvider.this, request);
+                                    return ChatRequestWriter.write(
+                                            dialect, request, model(request), false);
+                                }
+
+                                @Override
+                                public LLMResponse read(String body, String model) {
+                                    return ChatResponseReader.read(dialect, body, model);
+                                }
+                            },
+                            http,
+                            this::headers));
+        }
+        return java.util.Optional.of(
+                new OpenAiStyleBatches(
+                        getProviderName(),
+                        baseUrl,
+                        dialect.chatPath(),
+                        new ChatCodec(),
+                        dialect::batchCapability,
+                        http,
+                        this::headers,
+                        false));
+    }
+
+    /** Chat completions, written and read exactly as a call. */
+    private final class ChatCodec implements OpenAiStyleBatches.LineCodec {
+        @Override
+        public io.github.llm4j.batch.BatchKind kind() {
+            return io.github.llm4j.batch.BatchKind.CHAT;
+        }
+
+        @Override
+        public String body(io.github.llm4j.batch.BatchItem item, String model) {
+            LLMRequest request = ((io.github.llm4j.batch.ChatItem) item).request();
+            Providers.requireMedia(OpenAiCompatibleProvider.this, request);
+            try {
+                return ChatRequestWriter.write(dialect, request, model(request), false);
+            } catch (IOException e) {
+                throw new InvalidRequestException("could not write the request: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public io.github.llm4j.batch.BatchResult read(
+                String id, com.fasterxml.jackson.databind.JsonNode body, String model) {
+            return new io.github.llm4j.batch.BatchResult.Succeeded(
+                    id, ChatResponseReader.read(dialect, body.toString(), model));
+        }
+    }
+
     @Override
     public String getProviderName() {
         return dialect.name();

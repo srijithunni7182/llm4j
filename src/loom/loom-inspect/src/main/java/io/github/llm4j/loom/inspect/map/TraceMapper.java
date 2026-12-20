@@ -671,6 +671,7 @@ public final class TraceMapper {
             a.put(Semconv.LOOM_MODEL_SEARCHES, number(data.get("searches")));
         if (data.get("citations") != null)
             a.put(Semconv.LOOM_MODEL_CITATIONS, number(data.get("citations")));
+        batched(data, a);
         boolean failed = "FAILED".equals(String.valueOf(data.get("outcome")));
         String category =
                 data.get("category") == null
@@ -728,6 +729,7 @@ public final class TraceMapper {
         a.put(Semconv.LOOM_MODEL_WAITED_MS, 0L);
         a.put(Semconv.LOOM_MODEL_DURATION_MS, duration);
         a.put(Semconv.LOOM_MODEL_TRUNCATED, false);
+        batched(data, a);
         Pending p =
                 new Pending(
                         Ids.spanId(runId, e.step() + "#classify:" + name + ":" + n),
@@ -739,6 +741,17 @@ public final class TraceMapper {
                         Math.max(0, now - duration * 1_000_000L),
                         a);
         spans.add(span(p, now, SpanRec.STATUS_OK, null, Map.of()));
+    }
+
+    /**
+     * Copies a batched call's mode and batch id (phase 38, R15): readers keep the call out of latency
+     * and price a native one at the batch rate.
+     */
+    private static void batched(Map<String, Object> data, Map<String, Object> a) {
+        if (data.get("batch_mode") == null) return;
+        a.put(Semconv.LLM4J_BATCH_MODE, String.valueOf(data.get("batch_mode")));
+        if (data.get("batch_id") != null)
+            a.put(Semconv.LLM4J_BATCH_ID, String.valueOf(data.get("batch_id")));
     }
 
     /**
@@ -771,6 +784,7 @@ public final class TraceMapper {
         a.put(Semconv.LOOM_MODEL_WAITED_MS, 0L);
         a.put(Semconv.LOOM_MODEL_DURATION_MS, duration);
         a.put(Semconv.LOOM_MODEL_TRUNCATED, false);
+        batched(data, a);
         Pending p =
                 new Pending(
                         Ids.spanId(runId, e.step() + "#extract:" + name + ":" + n),

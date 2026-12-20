@@ -1,6 +1,7 @@
 package io.github.llm4j.loom.doctor;
 
 import io.github.llm4j.loom.deploy.DeployPlan;
+import io.github.llm4j.loom.execution.BatchReadiness;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -382,6 +383,58 @@ public final class Doctor {
             return new Check("Prices", Status.SKIPPED, "prices.properties could not be read.", "");
         }
         return new Check("Prices", Status.OK, "prices.properties is recent.", "");
+    }
+
+    /**
+     * The batch report (docs/specs/38-batch-requests, R19): for each model the script's extract and
+     * intentclassify steps use, whether a {@code batch for each} would send it to its provider's
+     * batch API, run it as ordinary calls with {@code fallback concurrent}, or cannot run it at all;
+     * and whether {@code prices.properties} has its {@code model@batch} line. A warning only when the
+     * script batches and the price file it has lacks a batch price for a model that batches
+     * natively, because that model's batched cost is then shown at the standard price.
+     *
+     * @param prices the parsed price file, or null when there is none
+     */
+    public static Check batch(
+            List<BatchReadiness.Model> models,
+            boolean scriptBatches,
+            io.github.llm4j.budget.PriceTable prices) {
+        if (models.isEmpty())
+            return new Check(
+                    "Batch",
+                    Status.SKIPPED,
+                    "No extract or intentclassify step, the steps a batch for each can batch.",
+                    "");
+        List<String> parts = new ArrayList<>();
+        List<String> unpriced = new ArrayList<>();
+        for (BatchReadiness.Model m : models) {
+            String what = describe(m.support()) + (m.kind() == null ? "" : " (" + m.kind() + ")");
+            if (m.support() == BatchReadiness.Support.NATIVE) {
+                boolean priced = prices != null && prices.batchPrice(m.model()).isPresent();
+                if (!priced) unpriced.add(m.model());
+                what += priced ? ", batch price set" : ", no batch price line";
+            }
+            parts.add(m.model() + ": " + what);
+        }
+        String reason = String.join("; ", parts) + ".";
+        if (scriptBatches && prices != null && !unpriced.isEmpty())
+            return new Check(
+                    "Batch",
+                    Status.WARN,
+                    reason + " Batched calls to " + String.join(", ", unpriced)
+                            + " are costed at the standard price.",
+                    "Add a `"
+                            + unpriced.get(0)
+                            + "@batch = <input> / <output>` line to prices.properties from the provider's"
+                            + " batch price page.");
+        return new Check("Batch", Status.OK, reason, "");
+    }
+
+    private static String describe(BatchReadiness.Support s) {
+        if (s == BatchReadiness.Support.NATIVE) return "native batch";
+        if (s == BatchReadiness.Support.FALLBACK)
+            return "fallback only (ordinary calls at the standard price)";
+        return "batch not possible";
     }
 
     public static Check fabric(Context c) {

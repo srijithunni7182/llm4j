@@ -25,6 +25,11 @@ public final class MockModels implements LLMClientFactory {
     private static final String MARKER = io.github.llm4j.loom.execution.ExtractorPrompt.SCHEMA_MARKER;
 
     @Override
+    public boolean offline() {
+        return true;
+    }
+
+    @Override
     public LLMClient createClient(String model) {
         return new LLMClient() {
             @Override

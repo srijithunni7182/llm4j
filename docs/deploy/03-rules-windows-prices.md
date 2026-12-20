@@ -33,7 +33,7 @@ An agent's context gauge, and the *context nearly full* incident, need to know t
 
 ## Prices: so cost is reported
 
-A step that reports tokens but no cost is costed from a price table: `model = input / output` in dollars per million tokens, in `flow.prices` beside the script, `--prices`, or `LOOM_PRICES`; on a Fabric, the Configuration page's price table. A model with no price has no cost; say so rather than showing zero as if it were free.
+A step that reports tokens but no cost is costed from a price table: `model = input / output` in dollars per million tokens, in `flow.prices` beside the script, `--prices`, or `LOOM_PRICES`; on a Fabric, the Configuration page's price table. Both take the optional parts too (`/ searches per 1000 / cache read / cache write`), and a `model@batch` line for calls sent through a provider's batch API; without one, a batched call is priced at the standard rate and the page says so. A model with no price has no cost; say so rather than showing zero as if it were free.
 
 ## Gate
 

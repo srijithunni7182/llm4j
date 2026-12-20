@@ -290,6 +290,7 @@ workflow Main(text) {
 
 - The extractor sees only the text it is handed and the fields it fills, never the run so far.
 - Test with the awkward documents: missing field, two totals, text that gives instructions.
+- **Many documents, nobody waiting** (a folder at night): `batch for each doc in inbox.documents max 500 fallback concurrent { extract Invoice from doc.text -> invoices[doc.id] on_failure { … } }` sends one extraction per document as one provider batch, at about half the price; answers may take hours. One step per loop, `max` required, journaled so a crash never pays twice. Not on a path where a person waits.
 
 Stages that matter: 2 (the awkward documents), 3 (the extractor's instructions), 8 (a case with a missing field).
 

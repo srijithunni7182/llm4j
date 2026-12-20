@@ -178,20 +178,7 @@ public final class LlmJudgeCondition extends Condition<Object> {
         String actualOutput = OutputExtractor.extract(actual);
         String trajectory = includeTrajectory ? OutputExtractor.extractTrajectory(actual) : null;
         double temperature = samples > 1 ? MULTI_SAMPLE_TEMPERATURE : SINGLE_SAMPLE_TEMPERATURE;
-        String baseKey =
-                cache != null
-                        ? JudgeCacheKey.compute(
-                                name,
-                                criteria,
-                                input,
-                                expectedOutput,
-                                context,
-                                retrievalContext,
-                                actualOutput,
-                                trajectory,
-                                temperature,
-                                cacheIdentifier())
-                        : null;
+        String baseKey = cache != null ? cacheKey(actualOutput, trajectory, temperature) : null;
 
         List<JudgeVerdict> verdicts = new ArrayList<>(samples);
         for (int i = 0; i < samples; i++) {
@@ -212,6 +199,150 @@ public final class LlmJudgeCondition extends Condition<Object> {
         }
 
         return combine(verdicts);
+    }
+
+    /**
+     * One judgment of a batched evaluation: a condition and the output it judges.
+     *
+     * @param condition the judge, with its criterion and the case's input and expectation
+     * @param actual an {@code AgentResult}, {@code LLMResponse}, or {@code String} to judge
+     */
+    public record Judgment(LlmJudgeCondition condition, Object actual) {
+        /** Checks both parts. */
+        public Judgment {
+            Objects.requireNonNull(condition, "condition");
+            Objects.requireNonNull(actual, "actual");
+        }
+    }
+
+    /**
+     * {@link #evaluate} for many judgments at once, with every judge call that is not already
+     * cached sent as one batch through {@code batch} (R11), usually at the provider's batch price.
+     * The batch's client answers, not each condition's own judge. A condition that judges with a
+     * classifier is evaluated one call at a time, as {@link #evaluate} would.
+     *
+     * <p>Answers are cached as they are read (with a cache), so a run that fails part-way sends
+     * only what is missing next time.
+     *
+     * @return one verdict per judgment, in order
+     * @throws JudgeEvaluationException when a judge call failed or its answer could not be read;
+     *     the verdicts that were read are cached all the same
+     */
+    public static List<JudgeVerdict> evaluateAll(
+            List<Judgment> judgments, io.github.llm4j.eval.batch.JudgeBatch batch) {
+        Objects.requireNonNull(judgments, "judgments");
+        Objects.requireNonNull(batch, "batch");
+        JudgeVerdict[][] verdicts = new JudgeVerdict[judgments.size()][];
+        List<io.github.llm4j.batch.ChatItem> items = new ArrayList<>();
+        List<int[]> slots = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        for (int j = 0; j < judgments.size(); j++) {
+            LlmJudgeCondition c = judgments.get(j).condition();
+            Object actual = judgments.get(j).actual();
+            if (c.classifier != null) {
+                verdicts[j] = new JudgeVerdict[] {c.evaluate(actual)};
+                continue;
+            }
+            String output = OutputExtractor.extract(actual);
+            String trajectory =
+                    c.includeTrajectory ? OutputExtractor.extractTrajectory(actual) : null;
+            double temperature =
+                    c.samples > 1 ? MULTI_SAMPLE_TEMPERATURE : SINGLE_SAMPLE_TEMPERATURE;
+            String baseKey = c.cache == null ? null : c.cacheKey(output, trajectory, temperature);
+            verdicts[j] = new JudgeVerdict[c.samples];
+            for (int i = 0; i < c.samples; i++) {
+                String key = baseKey == null ? null : baseKey + "#" + i;
+                JudgeVerdict hit = key == null ? null : c.cache.get(key).orElse(null);
+                if (hit != null) {
+                    JudgeTelemetry.cacheHit(c.telemetryId());
+                    verdicts[j][i] = hit;
+                    continue;
+                }
+                items.add(
+                        new io.github.llm4j.batch.ChatItem(
+                                "j" + j + "-" + i, c.request(output, trajectory, temperature)));
+                slots.add(new int[] {j, i});
+                keys.add(key);
+            }
+        }
+        List<String> failures = new ArrayList<>();
+        if (!items.isEmpty()) {
+            List<io.github.llm4j.batch.BatchResult> results = batch.run(items);
+            for (int n = 0; n < results.size(); n++) {
+                int[] slot = slots.get(n);
+                LlmJudgeCondition c = judgments.get(slot[0]).condition();
+                try {
+                    JudgeVerdict verdict = c.read(results.get(n));
+                    verdicts[slot[0]][slot[1]] = verdict;
+                    if (keys.get(n) != null) c.cache.put(keys.get(n), verdict);
+                } catch (JudgeEvaluationException e) {
+                    failures.add("judgment " + slot[0] + " (" + c.name + "): " + e.getMessage());
+                }
+            }
+        }
+        if (!failures.isEmpty()) {
+            throw new JudgeEvaluationException(
+                    failures.size()
+                            + " batched judge call(s) failed: "
+                            + String.join("; ", failures));
+        }
+        List<JudgeVerdict> combined = new ArrayList<>(judgments.size());
+        for (int j = 0; j < judgments.size(); j++) {
+            combined.add(judgments.get(j).condition().combine(List.of(verdicts[j])));
+        }
+        return combined;
+    }
+
+    private String cacheKey(String actualOutput, String trajectory, double temperature) {
+        return JudgeCacheKey.compute(
+                name,
+                criteria,
+                input,
+                expectedOutput,
+                context,
+                retrievalContext,
+                actualOutput,
+                trajectory,
+                temperature,
+                cacheIdentifier());
+    }
+
+    private LLMRequest request(String actualOutput, String trajectory, double temperature) {
+        String userMessage =
+                JudgePrompt.buildUserMessage(
+                        name,
+                        criteria,
+                        input,
+                        expectedOutput,
+                        context,
+                        retrievalContext,
+                        actualOutput,
+                        trajectory);
+        return LLMRequest.builder()
+                .addSystemMessage(JudgePrompt.SYSTEM_PROMPT)
+                .addUserMessage(userMessage)
+                .temperature(temperature)
+                .build();
+    }
+
+    private JudgeVerdict read(io.github.llm4j.batch.BatchResult result) {
+        String id = telemetryId();
+        if (result instanceof io.github.llm4j.batch.BatchResult.Succeeded ok) {
+            LLMResponse.TokenUsage usage = ok.response().getTokenUsage();
+            JudgeTelemetry.callMade(
+                    id,
+                    0,
+                    usage == null ? 0 : usage.getPromptTokens(),
+                    usage == null ? 0 : usage.getCompletionTokens(),
+                    false);
+            return JudgeResponseParser.parse(ok.response().getContent());
+        }
+        JudgeTelemetry.callMade(id, 0, 0, 0, true);
+        String why =
+                result instanceof io.github.llm4j.batch.BatchResult.Failed failed
+                        ? failed.error().message()
+                        : result.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
+        throw new JudgeEvaluationException("the judge call was not answered: " + why);
     }
 
     /** The criterion name this condition was built with. */
@@ -273,22 +404,7 @@ public final class LlmJudgeCondition extends Condition<Object> {
 
     private JudgeVerdict callJudge(String actualOutput, String trajectory, double temperature) {
         if (classifier != null) return callClassifier(actualOutput, trajectory);
-        String userMessage =
-                JudgePrompt.buildUserMessage(
-                        name,
-                        criteria,
-                        input,
-                        expectedOutput,
-                        context,
-                        retrievalContext,
-                        actualOutput,
-                        trajectory);
-        LLMRequest request =
-                LLMRequest.builder()
-                        .addSystemMessage(JudgePrompt.SYSTEM_PROMPT)
-                        .addUserMessage(userMessage)
-                        .temperature(temperature)
-                        .build();
+        LLMRequest request = request(actualOutput, trajectory, temperature);
         String id = telemetryId();
         long start = System.nanoTime();
         try {

@@ -79,6 +79,21 @@ final class EvalCommand implements Callable<Integer> {
     boolean mock;
 
     @Option(
+            names = "--batch",
+            description =
+                    "Send the node cases' model calls as one batch per model, at the provider's batch price where it has a"
+                            + " batch API and as ordinary calls where not. May take hours; a crashed run resumes its"
+                            + " batch.")
+    boolean batch;
+
+    @Option(
+            names = "--batch-restart",
+            description =
+                    "With --batch: cancel and forget a batch recorded by an earlier run, then send a new one. Use it only"
+                            + " once you know no batch is running, or paying again is acceptable.")
+    boolean batchRestart;
+
+    @Option(
             names = "--check",
             description =
                     "Only validate the dataset: names, fields, dimensions, fixtures. No model is called.")
@@ -819,17 +834,36 @@ final class EvalCommand implements Callable<Integer> {
             }
         }
         if (c.agent == null && c.workflow == null && c.split == null) {
-            NodeCasesEval.Outcome nodes =
-                    NodeCasesEval.run(
-                            script,
-                            scriptFile,
-                            plan.dir(),
-                            models,
-                            c.mock,
-                            c.changed ? whatChanged.keySet() : null,
-                            spend::exhausted,
-                            spend::addExternal,
-                            stopped);
+            final String stoppedBefore = stopped;
+            final java.util.Set<String> onlyChanged = c.changed ? whatChanged.keySet() : null;
+            java.util.function.Function<LLMClientFactory, NodeCasesEval.Outcome> nodeCases =
+                    m ->
+                            NodeCasesEval.run(
+                                    script,
+                                    scriptFile,
+                                    plan.dir(),
+                                    m,
+                                    c.mock,
+                                    onlyChanged,
+                                    spend::exhausted,
+                                    spend::addExternal,
+                                    stoppedBefore);
+            NodeCasesEval.Outcome nodes;
+            if (c.batch && c.mock) {
+                env.out().println("batch: a mock run asks no model, so nothing is batched");
+                nodes = nodeCases.apply(models);
+            } else if (c.batch) {
+                nodes =
+                        new BatchedModels(
+                                        models,
+                                        batchCheckpoints(scriptFile),
+                                        c.batchRestart,
+                                        env.out(),
+                                        BatchedModels::defaultBatches)
+                                .run(nodeCases);
+            } else {
+                nodes = nodeCases.apply(models);
+            }
             results.addAll(nodes.results());
             notRun += nodes.notRun();
             if (stopped == null && nodes.stopped() != null)
@@ -960,6 +994,13 @@ final class EvalCommand implements Callable<Integer> {
     /** Where the dashboard bundle goes: beside a Maven project's other outputs, else next to the script. */
     /** The most times a case may be run in one evaluation (each is a paid run). */
     static final int MAX_REPETITIONS = 10;
+
+    /** Where {@code --batch} journals its batches: {@code .loom/batches/<script>/} beside the script. */
+    static Path batchCheckpoints(Path scriptFile) {
+        Path abs = scriptFile.toAbsolutePath().normalize();
+        String name = abs.getFileName().toString().replaceAll("\\.loom$", "");
+        return abs.getParent().resolve(".loom").resolve("batches").resolve(name);
+    }
 
     private static Path bundleRoot(Path scriptFile) {
         Path project = io.github.llm4j.loom.init.ProjectLayout.root(scriptFile);

@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * The budgets that apply to one LLM call — for example run + agent + step. A call is allowed only
@@ -243,6 +244,17 @@ public final class BudgetSet {
             for (int i = members.size() - 1; i >= 0; i--) members.get(i).lock.unlock();
             if (exhausted != null) refusing.fire(List.of(exhausted));
         }
+    }
+
+    /**
+     * Records spend that was never reserved: the answers of a provider batch read after a restart,
+     * whose reservation lived in the process that submitted it. The money is already spent, so this
+     * is never refused; it can take a member past its limit, and the next reservation then refuses
+     * as usual.
+     */
+    public void charge(Charge charge) {
+        Objects.requireNonNull(charge, "charge");
+        new Lease(this, null, 0, 0, 0, BigDecimal.ZERO).settle(charge);
     }
 
     /**

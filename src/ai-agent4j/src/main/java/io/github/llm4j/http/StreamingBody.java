@@ -31,6 +31,7 @@ public final class StreamingBody implements Closeable {
     private final Response response;
     private final BufferedReader reader;
     private boolean opened;
+    private int maxLineChars = Integer.MAX_VALUE;
 
     StreamingBody(Response response) {
         this.response = response;
@@ -46,6 +47,19 @@ public final class StreamingBody implements Closeable {
 
     /** Newline-delimited records (e.g. Ollama's NDJSON); blank lines skipped. */
     public Stream<String> lines() {
+        return lines(Integer.MAX_VALUE);
+    }
+
+    /**
+     * Newline-delimited records, each at most {@code maxChars} characters; blank lines skipped. A
+     * longer line closes the body and throws, so a hostile or broken reply cannot fill memory.
+     *
+     * @throws io.github.llm4j.exception.ProviderException when a line is longer than {@code
+     *     maxChars}
+     */
+    public Stream<String> lines(int maxChars) {
+        if (maxChars < 1) throw new IllegalArgumentException("maxChars must be positive");
+        this.maxLineChars = maxChars;
         claim();
         return lazy(
                 new Iterator<>() {
@@ -142,11 +156,34 @@ public final class StreamingBody implements Closeable {
 
     private String readLine() {
         try {
-            return reader.readLine();
+            if (maxLineChars == Integer.MAX_VALUE) return reader.readLine();
+            return boundedLine();
         } catch (IOException e) {
             close();
             throw new LLMException("Stream interrupted: " + e.getMessage(), e);
         }
+    }
+
+    private String boundedLine() throws IOException {
+        StringBuilder line = new StringBuilder();
+        int c;
+        while ((c = reader.read()) != -1) {
+            if (c == '\n') return stripReturn(line);
+            if (line.length() == maxLineChars) {
+                close();
+                throw new io.github.llm4j.exception.ProviderException(
+                        response.request().url().host(),
+                        "a line of the reply was longer than " + maxLineChars + " characters");
+            }
+            line.append((char) c);
+        }
+        return line.length() == 0 ? null : stripReturn(line);
+    }
+
+    private static String stripReturn(StringBuilder line) {
+        int end = line.length();
+        if (end > 0 && line.charAt(end - 1) == '\r') end--;
+        return line.substring(0, end);
     }
 
     private <T> Stream<T> lazy(Iterator<T> it) {

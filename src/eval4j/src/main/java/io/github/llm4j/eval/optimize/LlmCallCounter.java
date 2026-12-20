@@ -9,7 +9,8 @@ import java.util.stream.Stream;
 
 /**
  * Wraps an {@link LLMClient} and counts the calls made through it, so the optimizer's LLM-call
- * budget can include judge and agent calls:
+ * budget can include judge and agent calls. A provider batch counts one call per item, before each
+ * part is sent (a provider may bill a part it refused after reading it):
  *
  * <pre>{@code
  * LlmCallCounter judge = LlmCallCounter.wrap(judgeClient);
@@ -50,6 +51,28 @@ public final class LlmCallCounter implements LLMClient {
     @Override
     public boolean supportsToolCalling() {
         return delegate.supportsToolCalling();
+    }
+
+    /** The wrapped client's batch API, counting one call per item before each part is sent. */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        return delegate.batchProvider().map(Counting::new);
+    }
+
+    private final class Counting extends io.github.llm4j.batch.ForwardingBatchProvider {
+        Counting(io.github.llm4j.batch.BatchProvider inner) {
+            super(inner);
+        }
+
+        @Override
+        public String submit(
+                io.github.llm4j.batch.BatchKind kind,
+                String model,
+                java.util.List<io.github.llm4j.batch.BatchItem> part,
+                String tag) {
+            calls.addAndGet(part.size());
+            return super.submit(kind, model, part, tag);
+        }
     }
 
     /** Calls made through this wrapper so far. */

@@ -59,6 +59,14 @@
             <version>3.27.7</version>
             <scope>test</scope>
         </dependency>
+        <!-- test only: PriceBookParityTest reads the same price lines with the core's PriceTable
+             (phase 38, B13); the library itself stays free of the core -->
+        <dependency>
+            <groupId>io.github.srijithunni7182</groupId>
+            <artifactId>ai-agent4j</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <build>
         <plugins>

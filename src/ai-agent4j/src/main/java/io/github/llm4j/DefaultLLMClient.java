@@ -119,6 +119,40 @@ public class DefaultLLMClient implements LLMClient {
         return new Checked(sent, labels, false);
     }
 
+    /**
+     * The provider's batch API, with the checks this client applies to a call: tools the provider
+     * cannot call and media the model cannot take are refused for every item before anything is
+     * sent, and so is a grounded request, since web-search grounding is not sent in a batch.
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        return provider.batchProvider().map(CheckedBatchProvider::new);
+    }
+
+    /** A provider's batch API behind this client's per-call checks. */
+    private final class CheckedBatchProvider extends io.github.llm4j.batch.ForwardingBatchProvider {
+
+        CheckedBatchProvider(io.github.llm4j.batch.BatchProvider delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public void check(io.github.llm4j.batch.BatchItem item) {
+            if (item instanceof io.github.llm4j.batch.ChatItem chat) {
+                LLMRequest request = chat.request();
+                if (request.getGrounding() != null) {
+                    throw new InvalidRequestException(
+                            "item '"
+                                    + item.id()
+                                    + "' asks for grounding, which is not sent in a batch; send it as an ordinary call");
+                }
+                requireToolSupport(request);
+                requireMediaSupport(request);
+            }
+            super.check(item);
+        }
+    }
+
     @Override
     public io.github.llm4j.model.StructuredOutput structuredOutput(String model) {
         return provider.structuredOutput(model);

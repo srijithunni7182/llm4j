@@ -165,6 +165,13 @@ ReActAgent agent = ReActAgent.builder()
   message naming the model: never silently free.
 - Without a cost limit, a price table still fills in `AgentResult.getUsage().getCost()` and each
   response's `llm4j.cost` metadata.
+- A provider batch is usually cheaper. Give its price with an `@batch` line next to the model's
+  ordinary one (`openai/gpt-4.1@batch = 1.00 / 4.00`); without one a batch is priced at the ordinary
+  rate. See [Batch requests](Batch-Requests.md#budgets-and-batch-prices).
+- `PriceTable.load` refuses a file with a wrong line, naming the file and the line: a line not in
+  that shape, a price that is not a number or is negative, or a model priced twice. To check a file
+  without loading it, `PriceTable.parse(text)` returns the table and every problem with its line
+  number. Fabric's price table reads the same format the same way.
 
 ---
 

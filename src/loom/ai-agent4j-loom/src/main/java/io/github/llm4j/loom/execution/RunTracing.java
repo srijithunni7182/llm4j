@@ -252,6 +252,12 @@ final class RunTracing {
                 // counts only: the queries, the addresses and the text stay out of the trace
                 if (e.searches() != null) d.put("searches", e.searches());
                 if (e.citations() > 0) d.put("citations", e.citations());
+                if (e.batched()) {
+                    // its duration is a queue wait, so readers keep it out of latency (R15)
+                    d.put("batch_mode", e.batch().mode().name().toLowerCase(java.util.Locale.ROOT));
+                    d.put("batch_provider", e.batch().provider());
+                    if (e.batch().id() != null) d.put("batch_id", e.batch().id());
+                }
                 d.put("outcome", e.outcome().name());
                 if (e.failed()) {
                     d.put("category", e.category().name());

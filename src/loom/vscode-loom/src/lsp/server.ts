@@ -93,6 +93,8 @@ const LOOM_KEYWORDS: Record<string, string> = {
         '**parallel** `{ ... }`\n\nExecutes all contained statements concurrently and waits for all branches to complete.',
     loop:
         '**loop** `until <condition> [max N] { ... } [on_exhausted { ... }]`\n\nRepeats the body until the condition evaluates to true. With `max N`, stops after N rounds and runs `on_exhausted`. `{_loopRound}` is the current round.',
+    batch:
+        '**batch for each** `<item> in <list> max N [timeout 24h] [fallback concurrent] { one step }`\n\nSends one `extract` or chat `intentclassify` per item as one provider batch, at about half the price; the answers may take hours. The body is exactly one such step storing into `results[key]`, and `max` is required. Without `fallback concurrent`, a model whose provider cannot batch is refused when the script loads. The batch is journaled, so a resumed run never pays for it twice.',
     for:
         '**for each** `<item> in <list> [max N] { ... } [on_too_many { ... }]`\n\nRuns the block once per list item; `{item.field}` and `{_index}` are visible inside. Prefix with `parallel` to run all items at once. `max N` bounds a list a model wrote: a longer list fails the run before any item starts (or runs `on_too_many`, with `_count` and `_max` in scope).',
     false_alarm_limit:

@@ -36,6 +36,7 @@ public final class EvalRun {
     private final Map<String, MetricRef> metrics = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> agents = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> judges = new LinkedHashMap<>();
+    private final List<Map<String, Object>> batches = new ArrayList<>();
     private final Map<String, Map<String, Object>> datasets = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> scenariosWritten = new ConcurrentHashMap<>();
     private final Set<String> evaluatedKeys = ConcurrentHashMap.newKeySet();
@@ -179,6 +180,7 @@ public final class EvalRun {
             r.occurrences.clear();
             r.metrics.clear();
             r.agents.clear();
+            r.batches.clear();
             r.judges.clear();
             r.datasets.clear();
             r.scenariosWritten.clear();
@@ -640,6 +642,16 @@ public final class EvalRun {
         }
     }
 
+    /**
+     * Notes one batch of judge or classifier calls (R20): its provider, mode, counts and costs, for
+     * the report's batch table. Numbers and names only.
+     */
+    public void recordBatch(Map<String, Object> batch) {
+        synchronized (lock) {
+            batches.add(Map.copyOf(batch));
+        }
+    }
+
     /** Appends an optimization line (see the optimization schema). */
     public void recordOptimization(Map<String, Object> optimization) {
         if (ensureStarted()) {
@@ -649,8 +661,8 @@ public final class EvalRun {
 
     /**
      * What one pass cost (phase 35, D17): the cost over the passes, with a 95% interval from the
-     * Wilson interval of the pass rate; {@code usd} is absent when nothing passed and {@code highUsd}
-     * when the interval reaches zero passes. Null when no case was judged.
+     * Wilson interval of the pass rate; {@code usd} is absent when nothing passed and {@code
+     * highUsd} when the interval reaches zero passes. Null when no case was judged.
      */
     static Map<String, Object> costPerPass(double costUsd, int passedCount, int judged) {
         if (judged <= 0) return null;
@@ -698,6 +710,7 @@ public final class EvalRun {
         synchronized (lock) {
             env.put("agents", new ArrayList<>(agents.values()));
             env.put("judges", judgesWithStats());
+            if (!batches.isEmpty()) env.put("batches", new ArrayList<>(batches));
             env.put("datasets", new ArrayList<>(datasets.values()));
             env.put("configHash", Hashes.hex16(config.profile()));
             List<Map<String, Object>> ms = new ArrayList<>();
@@ -723,7 +736,11 @@ public final class EvalRun {
         summary.put("bySource", src);
         if (costMicros.get() > 0) {
             summary.put("costUsd", costMicros.get() / 1_000_000.0);
-            Map<String, Object> perPass = costPerPass(costMicros.get() / 1_000_000.0, passed.get(), passed.get() + failed.get());
+            Map<String, Object> perPass =
+                    costPerPass(
+                            costMicros.get() / 1_000_000.0,
+                            passed.get(),
+                            passed.get() + failed.get());
             if (perPass != null) summary.put("costPerPass", perPass);
         }
         Map<String, Object> tests = new LinkedHashMap<>();

@@ -68,6 +68,48 @@ public class ForEachStmt extends LocatedStatement {
         return onTooMany;
     }
 
+    private boolean batch;
+
+    /**
+     * Whether this is a {@code batch for each}: its one stateless step is sent for every item as
+     * one provider batch (docs/specs/38-batch-requests, R22).
+     */
+    public boolean isBatch() {
+        return batch;
+    }
+
+    public void setBatch(boolean batch) {
+        this.batch = batch;
+    }
+
+    private long timeoutMillis;
+
+    /**
+     * How long a {@code batch for each} waits for its batch ({@code timeout 24h}), or 0 for the
+     * provider's own window.
+     */
+    public long getTimeoutMillis() {
+        return timeoutMillis;
+    }
+
+    public void setTimeoutMillis(long timeoutMillis) {
+        this.timeoutMillis = timeoutMillis;
+    }
+
+    private boolean fallbackConcurrent;
+
+    /**
+     * Whether a {@code batch for each} may run as ordinary concurrent calls where its model has no
+     * batch API ({@code fallback concurrent}). Without it, such a step is refused.
+     */
+    public boolean isFallbackConcurrent() {
+        return fallbackConcurrent;
+    }
+
+    public void setFallbackConcurrent(boolean fallbackConcurrent) {
+        this.fallbackConcurrent = fallbackConcurrent;
+    }
+
     private final List<Statement> onExhausted = new java.util.ArrayList<>();
 
     /** Runs when the for-each's budget runs out before every item was processed. */
