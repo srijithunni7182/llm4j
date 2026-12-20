@@ -323,6 +323,7 @@ class BatchesNativeTest {
         FakeBatchProvider provider =
                 new FakeBatchProvider("fake")
                         .supporting(BatchCapability.of(1, 10_000_000, Duration.ofHours(24), READ))
+                        .runningUntilCancelled()
                         .resultsForPart(1, List.of(succeeded("a")))
                         .resultsForPart(2, List.of());
         Batches batches = batchesOn(provider);

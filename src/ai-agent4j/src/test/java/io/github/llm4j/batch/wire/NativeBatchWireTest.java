@@ -407,11 +407,11 @@ class NativeBatchWireTest {
                 .route("POST /v1/batches/batch_9/requests", "null")
                 .route(
                         "GET /v1/batches?limit=100",
-                        "{\"batches\":[{\"batch_id\":\"batch_8\",\"name\":\"other\"}],\"pagination_token\":\"t 2\"}")
+                        "{\"batches\":[{\"batch_id\":\"batch_8\",\"name\":\"other\",\"state\":{\"num_requests\":1}}],\"pagination_token\":\"t 2\"}")
                 .route(
                         "GET /v1/batches?limit=100&pagination_token=t+2",
-                        "{\"batches\":[{\"batch_id\":\"batch_9\",\"name\":\"llm4j-tag1\"},"
-                                + "{\"batch_id\":\"batch_7\",\"name\":\"llm4j-tag1\"}],\"pagination_token\":null}");
+                        "{\"batches\":[{\"batch_id\":\"batch_9\",\"name\":\"llm4j-tag1\",\"state\":{\"num_requests\":2}},"
+                                + "{\"batch_id\":\"batch_7\",\"name\":\"llm4j-tag1\",\"state\":{\"num_requests\":2}}],\"pagination_token\":null}");
         BatchProvider provider = requestList();
 
         provider.submit(
@@ -471,5 +471,81 @@ class NativeBatchWireTest {
         assertThat(geminiBatch.path("batch").path("display_name").asText()).isEqualTo("llm4j-tag2");
         assertThat(openai.find("llm4j-tag2")).isEqualTo(BatchProvider.Lookup.UNKNOWN);
         assertThat(gemini.find("llm4j-tag2")).isEqualTo(BatchProvider.Lookup.UNKNOWN);
+    }
+
+    // ---- the review of phase 38: a create is paid for, so it is never sent twice
+
+    private long creates(String methodAndPath) {
+        return server.paths().stream().filter(methodAndPath::equals).count();
+    }
+
+    @Test
+    void aCreateThatFailsWithAServerErrorIsNotRetriedForAnyBatchFormat() {
+        server.fail("POST /v1/batches", 503, "{\"error\":\"busy\"}")
+                .fail("POST /v1/messages/batches", 503, "{\"error\":\"busy\"}")
+                .fail(
+                        "POST /v1beta/models/gemini-test:batchGenerateContent",
+                        503,
+                        "{\"error\":\"busy\"}");
+
+        assertThatThrownBy(
+                () ->
+                        requestList()
+                                .submit(
+                                        BatchKind.CHAT,
+                                        "fast-1",
+                                        List.of(item("a", "fast-1", "x")),
+                                        null));
+        LLMClient anthropic =
+                new DefaultLLMClient(new AnthropicProvider(config("")).withBatch(CAP));
+        assertThatThrownBy(() -> batches(anthropic).submit(List.of(item("a", "claude-test", "x"))));
+        LLMClient gemini =
+                new DefaultLLMClient(new GoogleProvider(config("/v1beta")).withBatch(CAP));
+        assertThatThrownBy(() -> batches(gemini).submit(List.of(item("a", "gemini-test", "x"))));
+
+        assertThat(creates("POST /v1/batches")).isEqualTo(1);
+        assertThat(creates("POST /v1/messages/batches")).isEqualTo(1);
+        assertThat(creates("POST /v1beta/models/gemini-test:batchGenerateContent")).isEqualTo(1);
+    }
+
+    @Test
+    void anAddThatFailsWithAServerErrorIsNotRetried() {
+        server.route("POST /v1/batches", "{\"batch_id\":\"batch_3\"}")
+                .fail("POST /v1/batches/batch_3/requests", 503, "{\"error\":\"busy\"}")
+                .route("POST /v1/batches/batch_3:cancel", "{}");
+
+        assertThatThrownBy(
+                () ->
+                        requestList()
+                                .submit(
+                                        BatchKind.CHAT,
+                                        "fast-1",
+                                        List.of(item("a", "fast-1", "x")),
+                                        null));
+
+        assertThat(creates("POST /v1/batches/batch_3/requests")).isEqualTo(1);
+    }
+
+    @Test
+    void aTaggedBatchWithNoRequestsIsNotTheBatchAndIsNotResumed() {
+        server.route(
+                "GET /v1/batches?limit=100",
+                "{\"batches\":[{\"batch_id\":\"batch_empty\",\"name\":\"llm4j-t\","
+                        + "\"state\":{\"num_requests\":0}}],\"pagination_token\":null}");
+
+        assertThat(requestList().find("llm4j-t")).isEqualTo(BatchProvider.Lookup.ABSENT);
+    }
+
+    @Test
+    void aTaggedBatchWithItsRequestsIsStillFoundBesideAnEmptyOne() {
+        server.route(
+                "GET /v1/batches?limit=100",
+                "{\"batches\":[{\"batch_id\":\"batch_empty\",\"name\":\"llm4j-t\","
+                        + "\"state\":{\"num_requests\":0}},"
+                        + "{\"batch_id\":\"batch_full\",\"name\":\"llm4j-t\","
+                        + "\"state\":{\"num_requests\":2}}],\"pagination_token\":null}");
+
+        assertThat(requestList().find("llm4j-t"))
+                .isEqualTo(new BatchProvider.Lookup.Found(List.of("batch_full")));
     }
 }

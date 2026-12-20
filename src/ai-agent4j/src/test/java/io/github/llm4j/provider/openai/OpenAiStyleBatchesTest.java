@@ -432,4 +432,17 @@ class OpenAiStyleBatchesTest {
         assertThat(results.get(1)).isInstanceOf(BatchResult.Failed.class); // one number, not two
         assertThat(requests.get(0).getBody().readUtf8()).contains("\"url\":\"/v1/embeddings\"");
     }
+
+    @Test
+    void aBatchCreatedWithAServerErrorIsNotCreatedAgain() {
+        route("POST /v1/files", "{\"id\":\"file-in\",\"object\":\"file\",\"purpose\":\"batch\"}");
+        routes.put(
+                "POST /v1/batches",
+                r -> new MockResponse().setResponseCode(500).setBody("{\"error\":\"boom\"}"));
+        route("DELETE /v1/files/file-in", "{\"deleted\":true}");
+
+        assertThatThrownBy(() -> batches(declaredClient()).submit(List.of(item("a", "x"))));
+
+        assertThat(paths().stream().filter("POST /v1/batches"::equals).count()).isEqualTo(1);
+    }
 }

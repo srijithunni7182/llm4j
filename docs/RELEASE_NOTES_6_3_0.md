@@ -69,6 +69,15 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 - Each chat item read is a `ModelCallEvent` marked batched (`batch()`: the mode and the provider), heard by `BatchListener.call`. Its duration is the queue wait, so `StatsAccumulator` counts it in `ModelStats.batched()` and leaves it out of latency.
 - `Batches.Builder.auditLogger(AuditLogger)` writes `BATCH_SUBMITTED`, `BATCH_CANCELLED` and `BATCH_ENDED` with counts and ids, never an item's text.
 
+## Batch requests: review fixes (after PR 165)
+
+- A batch create or upload is **no longer retried** by the HTTP layer: a lost reply could have created a second billed batch. `BatchSubmissionException.outcomeUnknown()` says when the reply was lost, and `submitOnce` then keeps its recorded intent so the batch is found by its tag instead of sent again. A clean refusal clears the intent, so a retry is not blocked.
+- Cancelling a batch frees its budget reservation; results read afterwards are charged as unreserved. Cancel skips parts that have already ended, and one part refusing does not stop the others.
+- xAI: a tagged batch with no requests is skipped when resuming (the add never arrived), instead of being resumed forever.
+- The fallback stops waiting and retrying at the deadline and waits at most the grace period for calls in flight.
+- A failing budget charge listener is logged, not silent.
+- `batch for each` keys its work on the whole request (schema, tools and settings), so a redeployed script never resumes another script's batch.
+
 ## Development setup works with the 5.x protobuf plugin
 
 `make setup` failed in the A2A test kit after the protobuf plugin moved to 5.x, which renamed the `protocVersion` setting to `protoc`. The test kit now uses the new name.

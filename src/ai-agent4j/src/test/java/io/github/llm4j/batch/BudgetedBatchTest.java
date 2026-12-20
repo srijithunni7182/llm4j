@@ -275,4 +275,32 @@ class BudgetedBatchTest {
         assertThat(BudgetedLLMClient.builder(new FakeClient(null)).build().batchProvider())
                 .isEmpty();
     }
+
+    @Test
+    void aCancelledBatchGivesItsReservationsBackAtOnceEvenIfItsResultsAreNeverRead() {
+        FakeBatchProvider provider = provider().neverEnding();
+        Budget budget = Budget.builder().name("run").calls(2).build();
+        Batches batches = batches(budgeted(provider, budget, null));
+        BatchHandle handle = batches.submit(items(2));
+
+        batches.cancel(handle);
+
+        // both held calls are free again, though nobody read the results
+        BudgetSet.of(budget).reserve(2, 10L, null).release();
+        assertThat(budget.spent().calls()).isZero();
+    }
+
+    @Test
+    void aBatchReadAfterItsCancelIsChargedForWhatItAnsweredAndNotRefused() {
+        FakeBatchProvider provider = provider();
+        Budget budget = Budget.builder().name("run").calls(2).build();
+        Batches batches = batches(budgeted(provider, budget, null));
+        BatchHandle handle = batches.submit(items(2));
+        batches.cancel(handle);
+
+        List<BatchResult> results = batches.await(handle);
+
+        assertThat(results).allMatch(r -> r instanceof BatchResult.Succeeded);
+        assertThat(budget.spent().calls()).isEqualTo(2);
+    }
 }

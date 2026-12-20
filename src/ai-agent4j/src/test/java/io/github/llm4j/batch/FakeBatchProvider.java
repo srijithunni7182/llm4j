@@ -30,9 +30,15 @@ final class FakeBatchProvider implements BatchProvider {
     private final Map<String, Integer> polls = new HashMap<>();
     private final Map<String, List<BatchResult>> scriptedResults = new LinkedHashMap<>();
     private int refuseSubmissionNumber = -1;
+    private RuntimeException refusalOf;
+    private final java.util.Set<String> endedParts = new java.util.HashSet<>();
+    private boolean rejectsCancellingEnded;
+    private final java.util.Set<String> rejectedCancels = new java.util.HashSet<>();
+    private Function<String, BatchProgress> progressOverride;
     private int submitCalls;
     private int endAfterPolls = 0;
     private boolean neverEnds;
+    private boolean endsOnCancel;
     private Function<BatchItem, BatchResult> answer =
             item ->
                     item instanceof EmbeddingItem
@@ -65,6 +71,44 @@ final class FakeBatchProvider implements BatchProvider {
     /** Refuses the n-th submit call (1-based). */
     FakeBatchProvider refusingSubmission(int n) {
         this.refuseSubmissionNumber = n;
+        return this;
+    }
+
+    /** Fails the n-th submit call (1-based) with this exact exception. */
+    FakeBatchProvider failingSubmission(int n, RuntimeException failure) {
+        this.refuseSubmissionNumber = n;
+        this.refusalOf = failure;
+        return this;
+    }
+
+    /** Reports this part as ended whatever else is scripted. */
+    /** Keeps running until cancelled, and ends once it has been. */
+    FakeBatchProvider runningUntilCancelled() {
+        this.neverEnds = true;
+        this.endsOnCancel = true;
+        return this;
+    }
+
+    FakeBatchProvider withEndedPart(String providerId) {
+        endedParts.add(providerId);
+        return this;
+    }
+
+    /** Refuses to cancel a part that has ended, as providers do. */
+    FakeBatchProvider rejectingCancelOfEndedParts() {
+        this.rejectsCancellingEnded = true;
+        return this;
+    }
+
+    /** Refuses to cancel this part, whatever its state. */
+    FakeBatchProvider rejectingCancelOf(String providerId) {
+        rejectedCancels.add(providerId);
+        return this;
+    }
+
+    /** Answers every progress call with this. */
+    FakeBatchProvider reportingProgress(Function<String, BatchProgress> progress) {
+        this.progressOverride = progress;
         return this;
     }
 
@@ -162,7 +206,7 @@ final class FakeBatchProvider implements BatchProvider {
     public String submit(BatchKind kind, String model, List<BatchItem> part, String tag) {
         submitCalls++;
         if (submitCalls == refuseSubmissionNumber) {
-            throw new LLMException("queue full", 429);
+            throw refusalOf != null ? refusalOf : new LLMException("queue full", 429);
         }
         String id = "part-" + (submitted.size() + 1);
         if (tag != null) byTag.computeIfAbsent(tag, t -> new ArrayList<>()).add(id);
@@ -176,11 +220,15 @@ final class FakeBatchProvider implements BatchProvider {
     @Override
     public BatchProgress progress(String providerId) {
         progressCalls.add(providerId);
+        if (progressOverride != null) return progressOverride.apply(providerId);
+        if (endedParts.contains(providerId)) {
+            int done = partItems.getOrDefault(providerId, List.of()).size();
+            return new BatchProgress(true, 0, 0, done, 0, 0, 0);
+        }
         int seen = polls.merge(providerId, 1, Integer::sum);
         boolean ended =
-                !neverEnds
-                        && (cancelled.contains(providerId)
-                                || seen > pollsUntilEnded.getOrDefault(providerId, 0));
+                (cancelled.contains(providerId) && (!neverEnds || endsOnCancel))
+                        || (!neverEnds && seen > pollsUntilEnded.getOrDefault(providerId, 0));
         int size = partItems.getOrDefault(providerId, List.of()).size();
         return ended
                 ? new BatchProgress(true, 0, 0, size, 0, 0, 0)
@@ -196,6 +244,10 @@ final class FakeBatchProvider implements BatchProvider {
 
     @Override
     public void cancel(String providerId) {
+        if (rejectedCancels.contains(providerId)
+                || (rejectsCancellingEnded && endedParts.contains(providerId))) {
+            throw new LLMException("batch already completed", 400);
+        }
         cancelled.add(providerId);
     }
 }

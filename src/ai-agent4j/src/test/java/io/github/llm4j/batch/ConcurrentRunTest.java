@@ -75,27 +75,56 @@ class ConcurrentRunTest {
     @Test
     void pastItsDeadlineTheRunCancelsWhatHasNotStartedAndWaitsForTheCallInFlight()
             throws InterruptedException {
-        Thread waiter = Thread.currentThread();
         ConcurrentRun run =
-                new ConcurrentRun(
+                ConcurrentRun.cancellable(
                         List.of(one("a"), one("b"), one("c")),
                         1,
-                        group -> {
+                        (group, cancelled) -> {
                             if (group.get(0).id().equals("a")) {
-                                // Holds the first call until the waiter has passed its deadline and
-                                // waits without one.
-                                while (waiter.getState() != Thread.State.WAITING)
-                                    Thread.onSpinWait();
+                                // Holds the first call until the deadline has passed and the run
+                                // is cancelled; it then finishes within the grace.
+                                while (!cancelled.getAsBoolean()) Thread.onSpinWait();
                             }
                             return answer(group);
                         });
 
-        run.awaitDone(Duration.ofMillis(1));
+        run.awaitDone(Duration.ofMillis(1), Duration.ofMinutes(1));
 
         assertThat(run.result("a")).isInstanceOf(BatchResult.Embedded.class);
         assertThat(run.result("b")).isInstanceOf(BatchResult.Cancelled.class);
         assertThat(run.result("c")).isInstanceOf(BatchResult.Cancelled.class);
         assertThat(run.progress()).isEqualTo(new BatchProgress(true, 0, 0, 1, 0, 0, 2));
+    }
+
+    @Test
+    void aCallThatOutlastsTheGraceDoesNotHoldTheWaiterAndHasNoResult() throws InterruptedException {
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        ConcurrentRun run =
+                ConcurrentRun.cancellable(
+                        List.of(one("a"), one("b")),
+                        1,
+                        (group, cancelled) -> {
+                            if (group.get(0).id().equals("a")) {
+                                try {
+                                    release.await();
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                }
+                            }
+                            return answer(group);
+                        });
+
+        long started = System.nanoTime();
+        run.awaitDone(Duration.ofMillis(1), Duration.ofMillis(50));
+        long waitedMillis = (System.nanoTime() - started) / 1_000_000;
+        try {
+            assertThat(waitedMillis).isLessThan(10_000);
+            // the one worker is still inside "a", so "b" has not started either: no result yet
+            assertThat(run.result("a")).isNull();
+            assertThat(run.result("b")).isNull();
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test

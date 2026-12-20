@@ -97,7 +97,7 @@ final class AnthropicBatches implements BatchProvider {
         ArrayNode requests = body.putArray("requests");
         for (BatchItem item : part) requests.add(request(item));
         return id(
-                parse(http.post(batches(), body.toString(), headers.get()))
+                parse(http.withoutRetries().post(batches(), body.toString(), headers.get()))
                         .path("id")
                         .asText(null));
     }

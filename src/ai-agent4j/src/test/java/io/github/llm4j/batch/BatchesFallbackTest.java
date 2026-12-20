@@ -342,4 +342,46 @@ class BatchesFallbackTest {
         assertThat(client.calls).hasSize(2);
         assertThat(results).hasSize(2);
     }
+
+    @Test
+    void aCancelledFallbackStopsRetryingAnItemThatWasWaitingOutARateLimit() {
+        AtomicInteger calls = new AtomicInteger();
+        FakeClient client =
+                new FakeClient(
+                        null,
+                        r -> {
+                            calls.incrementAndGet();
+                            throw new RateLimited(
+                                    RateLimitInfo.at(
+                                            time.instant().plusSeconds(10),
+                                            RateLimitInfo.Scope.REQUESTS,
+                                            "fake",
+                                            "per minute"),
+                                    RateLimited.Reason.PROVIDER_LIMIT);
+                        });
+        java.util.concurrent.atomic.AtomicReference<Batches> self =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<BatchHandle> handle =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        CountDownLatch waiting = new CountDownLatch(1);
+        io.github.llm4j.ratelimit.Sleeper cancelWhileSleeping =
+                d -> {
+                    waiting.countDown();
+                    while (handle.get() == null) Thread.onSpinWait();
+                    self.get().cancel(handle.get());
+                };
+        Batches batches =
+                Batches.builder(client)
+                        .fallback(Batches.Fallback.CONCURRENT)
+                        .clock(time)
+                        .sleeper(cancelWhileSleeping)
+                        .build();
+        self.set(batches);
+
+        handle.set(batches.submit(List.of(item("a", "m"))));
+        List<BatchResult> results = batches.await(handle.get());
+
+        assertThat(results.get(0)).isInstanceOf(BatchResult.Cancelled.class);
+        assertThat(calls).hasValue(1); // it did not call again after the cancel
+    }
 }

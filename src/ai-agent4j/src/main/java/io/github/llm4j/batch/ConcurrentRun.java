@@ -13,6 +13,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /**
@@ -31,10 +32,28 @@ final class ConcurrentRun {
     private final CompletableFuture<Void> done;
     private volatile boolean cancelled;
 
+    /** One group's work; {@code cancelled} turns true once the run is cancelled. */
+    interface Work {
+        List<BatchResult> run(List<BatchItem> group, BooleanSupplier cancelled);
+    }
+
     ConcurrentRun(
             List<List<BatchItem>> groups,
             int concurrency,
             Function<List<BatchItem>, List<BatchResult>> work) {
+        this(groups, concurrency, (group, cancelled) -> work.apply(group), 0);
+    }
+
+    /** A run whose work can see a cancel, so it stops waiting and retrying at once. */
+    static ConcurrentRun cancellable(List<List<BatchItem>> groups, int concurrency, Work work) {
+        return new ConcurrentRun(groups, concurrency, work, 0);
+    }
+
+    private ConcurrentRun(
+            List<List<BatchItem>> groups,
+            int concurrency,
+            Work work,
+            @SuppressWarnings("unused") int marker) {
         this.itemCount = groups.stream().mapToInt(List::size).sum();
         ExecutorService pool =
                 Executors.newFixedThreadPool(Math.min(concurrency, groups.size()), daemonThreads());
@@ -46,15 +65,15 @@ final class ConcurrentRun {
         this.done = CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
     }
 
-    private void runGroup(
-            List<BatchItem> group, Function<List<BatchItem>, List<BatchResult>> work) {
+    private void runGroup(List<BatchItem> group, Work work) {
         if (cancelled) {
             group.forEach(item -> results.put(item.id(), new BatchResult.Cancelled(item.id())));
             return;
         }
         running.addAndGet(group.size());
         try {
-            for (BatchResult result : work.apply(group)) results.put(result.id(), result);
+            for (BatchResult result : work.run(group, () -> cancelled))
+                results.put(result.id(), result);
         } finally {
             running.addAndGet(-group.size());
         }
@@ -84,9 +103,10 @@ final class ConcurrentRun {
 
     /**
      * Waits for every task, at most {@code max} (null: no limit); past it, cancels what has not
-     * started and waits for the calls in flight, which have their own timeouts.
+     * started and waits at most {@code grace} for the calls in flight. An item still running after
+     * that has no result: {@link #result} gives null, and the caller reports it cancelled.
      */
-    void awaitDone(Duration max) throws InterruptedException {
+    void awaitDone(Duration max, Duration grace) throws InterruptedException {
         try {
             if (max == null) {
                 done.get();
@@ -95,7 +115,11 @@ final class ConcurrentRun {
                     done.get(max.toMillis(), TimeUnit.MILLISECONDS);
                 } catch (TimeoutException late) {
                     cancel();
-                    done.get();
+                    try {
+                        done.get(grace.toMillis(), TimeUnit.MILLISECONDS);
+                    } catch (TimeoutException stillRunning) {
+                        // reported cancelled by the caller; the call finishes in its own time
+                    }
                 }
             }
         } catch (ExecutionException e) {
@@ -104,7 +128,12 @@ final class ConcurrentRun {
         }
     }
 
-    /** The result of one item, once the run has ended. */
+    /** {@link #awaitDone(Duration, Duration)} with a quarter of an hour for the calls in flight. */
+    void awaitDone(Duration max) throws InterruptedException {
+        awaitDone(max, Duration.ofMinutes(15));
+    }
+
+    /** The result of one item, once the run has ended; null for one that never finished. */
     BatchResult result(String id) {
         return results.get(id);
     }

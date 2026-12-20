@@ -53,6 +53,22 @@ public class HttpClientWrapper {
                         .build();
     }
 
+    private HttpClientWrapper(HttpClientWrapper shared, RetryPolicy retryPolicy) {
+        this.client = shared.client;
+        this.retryPolicy = retryPolicy;
+        this.enableLogging = shared.enableLogging;
+        this.rateLimits = shared.rateLimits;
+    }
+
+    /**
+     * This client, sharing its connections, that never sends a request twice. For a request that
+     * creates something and is paid for, such as a provider batch: a retry after a lost reply would
+     * create (and bill) a second one. A failure is then reported as it happened.
+     */
+    public HttpClientWrapper withoutRetries() {
+        return new HttpClientWrapper(this, RetryPolicy.noRetry());
+    }
+
     public HttpClientWrapper(io.github.llm4j.config.LLMConfig config) {
         this(
                 config.getTimeout(),

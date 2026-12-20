@@ -115,7 +115,9 @@ final class GeminiBatches implements BatchProvider {
         for (BatchItem item : part) requests.add(entry(item));
         String url = baseUrl + "/models/" + model(model) + ":batchGenerateContent";
         return name(
-                parse(http.post(url, body.toString(), headers.get())).path("name").asText(null));
+                parse(http.withoutRetries().post(url, body.toString(), headers.get()))
+                        .path("name")
+                        .asText(null));
     }
 
     private ObjectNode entry(BatchItem item) {

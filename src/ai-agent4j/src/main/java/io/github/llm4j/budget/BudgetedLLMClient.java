@@ -42,6 +42,9 @@ import java.util.stream.StreamSupport;
  */
 public final class BudgetedLLMClient implements LLMClient {
 
+    private static final org.slf4j.Logger logger =
+            org.slf4j.LoggerFactory.getLogger(BudgetedLLMClient.class);
+
     public static final String ESTIMATED = "llm4j.usage.estimated";
     public static final String COST = "llm4j.cost";
 
@@ -435,6 +438,18 @@ public final class BudgetedLLMClient implements LLMClient {
             return id;
         }
 
+        /**
+         * A cancelled batch gives its reservations back at once: its results may never be read (the
+         * batch was given up on), and a batch read later is charged for what it answered, as after
+         * a restart.
+         */
+        @Override
+        public void cancel(String providerId) {
+            delegate().cancel(providerId);
+            Map<String, Call> calls = submitted.remove(providerId);
+            if (calls != null) calls.values().forEach(Call::release);
+        }
+
         @Override
         public Stream<io.github.llm4j.batch.BatchResult> results(String providerId) {
             List<io.github.llm4j.batch.BatchResult> results;
@@ -505,8 +520,9 @@ public final class BudgetedLLMClient implements LLMClient {
             for (ChargeListener l : chargeListeners) {
                 try {
                     l.onCharge(modelId, charge);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException failed) {
                     // reporting must never break reading results
+                    logger.warn("a charge listener failed: {}", failed.toString());
                 }
             }
         }

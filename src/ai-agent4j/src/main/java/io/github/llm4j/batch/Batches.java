@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -280,7 +281,17 @@ public final class Batches {
             Plan plan,
             BatchCheckpoint.Entry intent,
             BatchCheckpoint checkpoint) {
-        BatchHandle handle = submit(items, plan, intent.tag());
+        BatchHandle handle;
+        try {
+            handle = submit(items, plan, intent.tag());
+        } catch (BatchSubmissionException failure) {
+            // a part that may exist keeps the intent, so the next call asks the provider for it
+            if (!failure.outcomeUnknown()) checkpoint.clear();
+            throw failure;
+        } catch (RuntimeException refused) {
+            checkpoint.clear(); // refused before anything was sent (a budget, a check)
+            throw refused;
+        }
         checkpoint.save(intent.withToken(handle.token()));
         return handle;
     }
@@ -314,7 +325,7 @@ public final class Batches {
     public List<BatchResult> await(BatchHandle handle) {
         if (handle.mode() == BatchMode.CONCURRENT) {
             try {
-                concurrentRun(handle).awaitDone(deadline);
+                concurrentRun(handle).awaitDone(deadline, CANCEL_GRACE);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new LLMException("interrupted while waiting for a fallback batch", e);
@@ -363,13 +374,30 @@ public final class Batches {
         if (handle.mode() == BatchMode.CONCURRENT) {
             concurrentRun(handle).cancel();
         } else {
-            BatchProvider own = nativeProviderFor(handle);
-            for (String id : handle.providerIds()) {
-                own.cancel(id);
-                cancelledParts.add(id);
-            }
+            cancelNative(handle);
         }
         audit(handle, CANCELLED, Map.of());
+    }
+
+    /**
+     * Cancels each part that has not ended, one at a time: a provider may refuse to cancel a part
+     * that is done, and one part's refusal must not leave the others running or lose answers.
+     */
+    private void cancelNative(BatchHandle handle) {
+        BatchProvider own = nativeProviderFor(handle);
+        for (String id : handle.providerIds()) {
+            try {
+                if (own.progress(id).ended()) continue;
+                own.cancel(id);
+                cancelledParts.add(id);
+            } catch (RuntimeException refused) {
+                log.warn(
+                        "could not cancel part {} of batch at {}: {}",
+                        id,
+                        handle.provider(),
+                        refused.getMessage());
+            }
+        }
     }
 
     // ---- planning
@@ -525,6 +553,12 @@ public final class Batches {
         }
     }
 
+    /** Whether a failed submit may still have created the batch: no answer, or a server error. */
+    private static boolean unclear(RuntimeException failure) {
+        return failure instanceof io.github.llm4j.exception.ServiceUnavailableException
+                || failure.getCause() instanceof java.io.IOException;
+    }
+
     private BatchSubmissionException undo(
             List<String> accepted, int part, int total, RuntimeException refused) {
         BatchSubmissionException failure =
@@ -537,8 +571,14 @@ public final class Batches {
                                 + total
                                 + "; cancelled the "
                                 + accepted.size()
-                                + " accepted part(s), so nothing of this batch is left running",
-                        refused);
+                                + " accepted part(s), so nothing of this batch is left running"
+                                + (unclear(refused)
+                                        ? ", except that part "
+                                                + part
+                                                + " may have been created: its reply was lost"
+                                        : ""),
+                        refused,
+                        unclear(refused));
         for (String id : accepted) {
             try {
                 provider.cancel(id);
@@ -652,7 +692,9 @@ public final class Batches {
                 part.forEach(result -> accept(own, expected, answered, result));
             }
         }
-        boolean cancelled = handle.providerIds().stream().anyMatch(cancelledParts::contains);
+        boolean cancelled =
+                handle.providerIds().stream().anyMatch(cancelledParts::contains)
+                        || progressOf(handle).cancelled() > 0;
         List<BatchResult> results = new ArrayList<>();
         for (String id : handle.itemIds()) {
             BatchResult result = answered.get(id);
@@ -697,10 +739,12 @@ public final class Batches {
             groups.add(List.copyOf(items.subList(i, Math.min(items.size(), i + size))));
         }
         ConcurrentRun run =
-                new ConcurrentRun(
+                ConcurrentRun.cancellable(
                         groups,
                         concurrency,
-                        kind == BatchKind.CHAT ? this::callEach : this::embedChunk);
+                        kind == BatchKind.CHAT
+                                ? this::callEach
+                                : (group, cancelled) -> embedChunk(group));
         String id = "local-" + UUID.randomUUID();
         runs.put(id, run);
         return new BatchHandle(
@@ -729,16 +773,23 @@ public final class Batches {
             throw new IllegalStateException(
                     "this fallback batch has not ended; wait with await(handle) first");
         }
-        return handle.itemIds().stream().map(run::result).toList();
+        return handle.itemIds().stream()
+                .map(
+                        id ->
+                                run.result(id) != null
+                                        ? run.result(id)
+                                        : (BatchResult) new BatchResult.Cancelled(id))
+                .toList();
     }
 
-    private List<BatchResult> callEach(List<BatchItem> group) {
-        return group.stream().map(item -> call((ChatItem) item)).toList();
+    private List<BatchResult> callEach(List<BatchItem> group, BooleanSupplier cancelled) {
+        return group.stream().map(item -> call((ChatItem) item, cancelled)).toList();
     }
 
-    private BatchResult call(ChatItem item) {
+    private BatchResult call(ChatItem item, BooleanSupplier cancelled) {
         int waits = 0;
         while (true) {
+            if (cancelled.getAsBoolean()) return new BatchResult.Cancelled(item.id());
             try {
                 return new BatchResult.Succeeded(item.id(), client.chat(item.request()));
             } catch (RateLimited limited) {

@@ -128,14 +128,20 @@ final class RequestListBatches implements BatchProvider {
         ObjectNode create = JSON.createObjectNode().put("name", tag != null ? tag : "llm4j");
         String id =
                 safeId(
-                        parse(http.post(baseUrl + "/batches", create.toString(), headers.get()))
+                        parse(
+                                        http.withoutRetries()
+                                                .post(
+                                                        baseUrl + "/batches",
+                                                        create.toString(),
+                                                        headers.get()))
                                 .path("batch_id")
                                 .asText(null));
         ObjectNode add = JSON.createObjectNode();
         ArrayNode requests = add.putArray("batch_requests");
         for (BatchItem item : part) requests.add(entry(item));
         try {
-            http.post(baseUrl + "/batches/" + id + "/requests", add.toString(), headers.get());
+            http.withoutRetries()
+                    .post(baseUrl + "/batches/" + id + "/requests", add.toString(), headers.get());
         } catch (RuntimeException refused) {
             try {
                 cancel(id);
@@ -271,7 +277,10 @@ final class RequestListBatches implements BatchProvider {
                                                     : "&pagination_token=" + encode(token)),
                                     headers.get()));
             for (JsonNode batch : reply.path("batches")) {
-                if (tag.equals(batch.path("name").asText(null)))
+                // a tagged batch with no requests is one whose add never arrived (the process
+                // stopped between the two calls): nothing runs in it, so it is not the batch
+                if (tag.equals(batch.path("name").asText(null))
+                        && batch.path("state").path("num_requests").asInt(0) > 0)
                     found.add(safeId(batch.path("batch_id").asText(null)));
             }
             JsonNode next = reply.path("pagination_token");

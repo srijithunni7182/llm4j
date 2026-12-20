@@ -338,6 +338,21 @@ class BatchForEachTest {
     }
 
     @Test
+    void aChangedExtractorSchemaIsNeverResumedAsTheOldBatch() {
+        RunJournal journal = RunJournal.inMemory();
+        FakeBatches batches = new FakeBatches();
+        batches.failResults = true;
+        run(fixed(NATIVE), new Models(batches, false), journal);
+        batches.failResults = false;
+
+        String changed = fixed(NATIVE).replace("fields { vendor: string }", "fields { vendor: string, total: number }");
+        Run redeployed = run(changed, new Models(batches, false), journal);
+
+        assertThat(redeployed.error()).hasMessageContaining("batch_state_unknown");
+        assertThat(batches.submitted).hasSize(1);
+    }
+
+    @Test
     void aProviderThatFindsTheTaggedBatchResumesItWithoutSendingAgain() {
         RunJournal journal = RunJournal.inMemory();
         FakeBatches batches = new FakeBatches();

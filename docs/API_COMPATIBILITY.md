@@ -477,6 +477,15 @@ All additive. No provider's batch API is on unless declared, so no request a pro
 - Loom: `io.github.llm4j.loom.execution.BatchReadiness` (`of(script)`, `batches(script)`, the `Model` record and the `Support` enum) and `Doctor.batch(models, scriptBatches, prices)`. **Behaviour change:** `weave doctor` prints a `Batch` line for a script that has an extract or intentclassify step; it warns only when the script has a `batch for each` and its `prices.properties` lacks the `model@batch` line of a model that batches natively, which can turn an exit code of 0 into 1. `Doctor.run(Context)` and `Doctor.Context` are unchanged: the command adds the line.
 - VS Code: the Evaluate command has a third mode, "Evaluate at batch price" (`weave eval --batch` with the `loom.observe.maxTokens` cap), asked for after a confirmation.
 
+### Batch requests: review fixes (after PR 165, after 6.2.0)
+
+Additive, plus one behaviour change:
+
+- `HttpClientWrapper.withoutRetries()`: a wrapper that shares the HTTP client and sends each request once.
+- `BatchSubmissionException.outcomeUnknown()` and the constructor `(String, Throwable, boolean)`; the two-argument constructor keeps its meaning (`false`).
+- **Behaviour change:** the four native batch providers send a batch create (and a file upload or request add) once, with no retry on a 429 or 5xx, because a retry after a lost reply could create and bill a second batch. Reads, polls and result downloads still retry.
+- `BudgetedLLMClient`'s batch provider releases a batch's reservation on `cancel`.
+
 ### Batch requests: the trace, prices, inspect and Fabric (phase 38i, after 6.2.0)
 
 - **Changed before release:** `ModelCallEvent.Batched` gains a third component, `id` (the provider's batch id); the two-argument shape is kept as a constructor and gives `id == null`. `ModelCallEvent.Builder.batch(mode, provider, id)` is new. `Batched` came in 38f, which has not been released.

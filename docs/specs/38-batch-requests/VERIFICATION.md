@@ -222,3 +222,21 @@ Updated: `Batch-Requests.md` (status; watching, Spring, the editor and doctor), 
 - **Not built:** a batch-rate estimate for `weave eval --batch` (the estimate uses the standard rate, too high, never too low); resubmitting a retried batched item as a batch; `cancel` and `supervise` reaching a running `batch for each`; `keepProviderFiles` and the `fileDeleteFailed` listener event; batching whole-workflow eval cases. A classifier is batched only with `samples: 1`. PII traces of a masked batch may be written twice. The offline client factories are not refused by the capability check.
 - **Defects found by the end-of-session checks, fixed in 38k:** `OpenAiStyleBatchesTest` still expected xAI off after 38e switched it on, so the core module's fast tier had been red since 38e (only `test-core` and `docs-check` had run between); and 38j's `Llm4jBatchProperties` was registered in every context, which the starter's `ZeroMagicTest` caught. It is now registered only with `llm4j.batch.enabled=true`.
 - **Tiers at the end:** `make test-fast` on ai-agent4j, eval4j, eval4j-report, Loom, loom-inspect-core, loom-inspect, loom-fabric and the Spring starter, with the coverage gates: green. `ServerLinkTest.finishDeliversWhatIsLeftQuickly_andDoesNotWaitForADownServer` in loom-inspect failed once and passed on three reruns; it is a timing test in code this phase did not touch. `make format-check`, `make docs-check`, `make test-core` and `make test-oracle`: green. The other `slow` tests and the full tier are left to CI.
+
+### Review fixes after PR 165 (2026-12-20)
+
+Nine findings from the owner's review, all checked against the code; all real.
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| A retried create billed twice | creates are sent once; a lost reply keeps the intent | `NativeBatchWireTest`, `OpenAiStyleBatchesTest`, `BatchReviewFixesTest` |
+| Work key ignored schema and tools | key hashes the whole request | `BatchLoopFingerprintTest` (fails with the fix removed) |
+| A clean refusal left an intent that blocked a retry | cleared unless the outcome is unknown | `BatchReviewFixesTest` |
+| An empty xAI batch resumed forever | `find` skips a tagged batch with no requests | `NativeBatchWireTest` |
+| Budget reservation leaked on cancel | `cancel` releases it | `BudgetedBatchTest` |
+| Deadline cancel threw on ended parts | skip ended parts, isolate failures | `BatchReviewFixesTest` |
+| Swallowed charge listener error | logged | code |
+| Fallback waited past the deadline | cancel flag and bounded grace | `ConcurrentRunTest`, `BatchesFallbackTest` |
+| A resumed handle lost cancel state and window | cancelled state is read from progress; **the window is still not carried in the token** (all providers use 24 h today) | `BatchReviewFixesTest` |
+
+Still open: a reservation is released only if the caller cancels; an `await` that throws, or results never read, keep it until the budget resets.

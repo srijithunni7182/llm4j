@@ -284,12 +284,35 @@ final class BatchLoop {
             digest.update(each.getCollectionPath().getBytes(StandardCharsets.UTF_8));
             for (LLMRequest r : requests) {
                 digest.update((byte) 0);
-                digest.update(r.toString().getBytes(StandardCharsets.UTF_8));
+                digest.update(fingerprint(r).getBytes(StandardCharsets.UTF_8));
             }
             return HexFormat.of().formatHex(digest.digest()).substring(0, 32);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available", e);
         }
+    }
+
+    /**
+     * Every field of the request that {@code equals} compares, so a changed schema, tool list or
+     * setting between a crash and the redeploy is another batch, never the old one's answers.
+     * ({@code LLMRequest.toString} leaves several of them out.)
+     */
+    static String fingerprint(LLMRequest r) {
+        return r
+                + "|tools="
+                + r.getTools()
+                + "|toolChoice="
+                + r.getToolChoice()
+                + "|reasoning="
+                + r.isReasoning()
+                + "|grounding="
+                + r.getGrounding()
+                + "|format="
+                + r.getResponseFormat()
+                + "|cache="
+                + r.getPromptCache()
+                + "|media="
+                + r.getMediaPolicy();
     }
 
     /** Whether a failure message is a batch whose state is unknown. */

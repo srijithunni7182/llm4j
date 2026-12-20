@@ -158,14 +158,15 @@ public final class OpenAiStyleBatches implements BatchProvider {
         for (BatchItem item : part) file.append(line(item, model)).append('\n');
         String fileId =
                 id(
-                        http.postFile(
-                                baseUrl + "/files",
-                                Map.of("purpose", "batch"),
-                                "file",
-                                "llm4j-batch.jsonl",
-                                file.toString().getBytes(StandardCharsets.UTF_8),
-                                "application/jsonl",
-                                headers.get()),
+                        http.withoutRetries()
+                                .postFile(
+                                        baseUrl + "/files",
+                                        Map.of("purpose", "batch"),
+                                        "file",
+                                        "llm4j-batch.jsonl",
+                                        file.toString().getBytes(StandardCharsets.UTF_8),
+                                        "application/jsonl",
+                                        headers.get()),
                         "file upload");
         ObjectNode create = JSON.createObjectNode();
         create.put("input_file_id", fileId);
@@ -173,7 +174,10 @@ public final class OpenAiStyleBatches implements BatchProvider {
         create.put("completion_window", "24h");
         if (tag != null) create.putObject("metadata").put(TAG_KEY, tag);
         try {
-            return id(http.post(baseUrl + "/batches", create.toString(), headers.get()), "batch");
+            return id(
+                    http.withoutRetries()
+                            .post(baseUrl + "/batches", create.toString(), headers.get()),
+                    "batch");
         } catch (RuntimeException refused) {
             deleteFile(fileId);
             throw refused;
