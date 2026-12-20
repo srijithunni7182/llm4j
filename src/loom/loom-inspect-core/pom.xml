@@ -20,7 +20,7 @@
     <properties>
         <junit.version>6.1.3</junit.version>
         <!-- the same Jackson as the Loom module, so a project that uses both gets one version -->
-        <jackson.version>2.21.3</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
     </properties>
 
     <dependencyManagement>
