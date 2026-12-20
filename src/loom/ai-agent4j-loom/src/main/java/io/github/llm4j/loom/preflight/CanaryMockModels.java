@@ -16,6 +16,11 @@ public final class CanaryMockModels implements LLMClientFactory {
     private static final Pattern CANARY = Pattern.compile("CANARY-[0-9a-f]+");
 
     @Override
+    public boolean offline() {
+        return true;
+    }
+
+    @Override
     public LLMClient createClient(String model) {
         return new LLMClient() {
             @Override

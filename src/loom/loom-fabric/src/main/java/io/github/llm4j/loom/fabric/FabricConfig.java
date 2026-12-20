@@ -121,15 +121,16 @@ final class FabricConfig implements ServerConfig {
                         : prices.book().size() + " model(s) priced");
         p.put("warnings", List.of());
         List<Map<String, Object>> entries = new ArrayList<>();
-        for (PriceBook.Entry e : prices.book().entries())
-            entries.add(
-                    Map.of(
-                            "model",
-                            e.model(),
-                            "input",
-                            e.input().stripTrailingZeros().toPlainString(),
-                            "output",
-                            e.output().stripTrailingZeros().toPlainString()));
+        for (PriceBook.Entry e : prices.book().entries()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("model", e.model());
+            entry.put("input", plain(e.input()));
+            entry.put("output", plain(e.output()));
+            entry.put("search", plain(e.search()));
+            if (e.cacheRead() != null) entry.put("cacheRead", plain(e.cacheRead()));
+            if (e.cacheWrite() != null) entry.put("cacheWrite", plain(e.cacheWrite()));
+            entries.add(entry);
+        }
         p.put("structured", entries);
         out.put(PRICES, p);
         Map<String, Object> w = new LinkedHashMap<>();
@@ -371,6 +372,16 @@ final class FabricConfig implements ServerConfig {
         return out;
     }
 
+    /** An optional price of a structured entry (searches, cache rates): null when absent or empty. */
+    private static BigDecimal optionalPrice(JsonNode entry, String field) {
+        String text = entry.path(field).asText("").strip();
+        return text.isEmpty() ? null : new BigDecimal(text);
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
     private static List<PriceBook.Entry> pricesOf(JsonNode n) {
         if (!n.isArray()) throw new IllegalArgumentException("prices are a list of models");
         List<PriceBook.Entry> out = new ArrayList<>();
@@ -378,11 +389,16 @@ final class FabricConfig implements ServerConfig {
             String model = e.path("model").asText("").strip();
             if (model.isEmpty()) throw new IllegalArgumentException("a price needs a model");
             try {
-                out.add(
-                        new PriceBook.Entry(
-                                model,
-                                new BigDecimal(e.path("input").asText().strip()),
-                                new BigDecimal(e.path("output").asText().strip())));
+                BigDecimal input = new BigDecimal(e.path("input").asText().strip());
+                BigDecimal output = new BigDecimal(e.path("output").asText().strip());
+                BigDecimal search = optionalPrice(e, "search");
+                BigDecimal cacheRead = optionalPrice(e, "cacheRead");
+                BigDecimal cacheWrite = optionalPrice(e, "cacheWrite");
+                for (BigDecimal p : java.util.Arrays.asList(input, output, search, cacheRead, cacheWrite))
+                    if (p != null && p.signum() < 0)
+                        throw new IllegalArgumentException(
+                                "the prices for " + model + " cannot be negative");
+                out.add(new PriceBook.Entry(model, input, output, search, cacheRead, cacheWrite));
             } catch (NumberFormatException bad) {
                 throw new IllegalArgumentException("the prices for " + model + " must be numbers");
             }

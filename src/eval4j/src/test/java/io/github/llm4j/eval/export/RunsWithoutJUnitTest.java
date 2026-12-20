@@ -44,7 +44,8 @@ class RunsWithoutJUnitTest {
 
     @Test
     void theExporterLoadsAndRunsWhereJUnitsAssumptionClassIsNotOnTheClassPath() throws Exception {
-        Class<?> run = Class.forName("io.github.llm4j.eval.export.EvalRun", true, new WithoutJUnit());
+        Class<?> run =
+                Class.forName("io.github.llm4j.eval.export.EvalRun", true, new WithoutJUnit());
 
         Method get = run.getMethod("get");
         assertThat(get.invoke(null)).isNotNull();

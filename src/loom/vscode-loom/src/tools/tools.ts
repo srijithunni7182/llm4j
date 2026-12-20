@@ -1,6 +1,6 @@
 /** The rest of the journey in the editor: test, evaluate, run with the live page, write deployment files, what next, the command reference. Each is one `weave` command typed into an integrated terminal. */
 
-export type EvalMode = 'init' | 'check' | 'mock';
+export type EvalMode = 'init' | 'check' | 'mock' | 'batch';
 export type DeployTarget = 'docker' | 'compose' | 'k8s';
 
 /** What to type into the terminal, and a sentence to confirm first when the command is a real run. */
@@ -14,6 +14,7 @@ export const EVAL_MODES: { mode: EvalMode; label: string; detail: string }[] = [
     { mode: 'mock', label: 'Run it with mock models', detail: 'Free: runs the wiring, content checks stay unjudged' },
     { mode: 'check', label: 'Check the dataset', detail: 'Free: validates eval/golden, calls no model' },
     { mode: 'init', label: 'Create a starter dataset', detail: 'Free: a starter case for each agent that has none; never overwrites' },
+    { mode: 'batch', label: 'Evaluate at batch price', detail: 'May take hours; falls back to ordinary calls where a provider has no batch API' },
 ];
 
 export const DEPLOY_TARGETS: { target: DeployTarget; label: string; detail: string }[] = [
@@ -26,7 +27,19 @@ export function testPlan(script: string): Plan {
     return { name: 'Loom tests', args: ['test', script, '--coverage'] };
 }
 
-export function evalPlan(script: string, mode: EvalMode): Plan {
+/**
+ * The free modes type one flag. The batch mode is a real run at the provider's batch price, the same
+ * `weave eval --batch` a person would type, capped by tokens; it asks first.
+ */
+export function evalPlan(script: string, mode: EvalMode, maxTokens = 50000): Plan {
+    if (mode === 'batch') {
+        const cap = Math.max(1000, Math.floor(maxTokens));
+        return {
+            name: 'Loom evaluation',
+            args: ['eval', script, '--batch', '--max-tokens', String(cap)],
+            confirm: `This is a real evaluation of ${script.split(/[\\/]/).pop()} at the batch price: it uses the model keys you have set and spends tokens (capped at ${cap}). It may take hours; where a provider has no batch API the cases run as ordinary calls at the standard price. A stopped run resumes its batch. Run it?`,
+        };
+    }
     const flag = mode === 'mock' ? '--mock' : mode === 'check' ? '--check' : '--init';
     return { name: 'Loom evaluation', args: ['eval', script, flag] };
 }

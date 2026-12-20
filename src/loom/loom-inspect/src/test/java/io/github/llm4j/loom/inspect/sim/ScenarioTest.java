@@ -72,7 +72,8 @@ class ScenarioTest {
                         "trifecta",
                         "trifecta-accepted",
                         "injected-page",
-                        "access-refused");
+                        "access-refused",
+                        "batch-expired");
         for (String n : Scenarios.names())
             assertThat(Scenarios.get(n).description()).as(n).isNotBlank();
     }
@@ -231,6 +232,18 @@ class ScenarioTest {
         Map<String, Object> access =
                 (Map<String, Object>) ((Map<String, Object>) v.get("security")).get("access");
         assertThat(((Number) access.get("refused")).intValue()).isGreaterThanOrEqualTo(3);
+    }
+
+    @Test
+    void aBatchOfCallsSomeExpired_getsItsOwnRowAndNoLatencySpike() {
+        Map<String, Object> v = run("batch-expired");
+
+        assertThat(v.get("status")).isEqualTo("finished");
+        Map<String, Object> batched = row(v, "models", Scenarios.BATCH_MODEL + " (batch)");
+        assertThat(batched).containsEntry("batch", "native");
+        assertThat(((Number) batched.get("calls")).intValue()).isEqualTo(4); // six sent, two expired
+        assertThat(list(v, "models")).extracting(m -> m.get("name")).doesNotContain(Scenarios.BATCH_MODEL);
+        assertThat(incidents(v, "SPIKE")).isEmpty();
     }
 
     @Test

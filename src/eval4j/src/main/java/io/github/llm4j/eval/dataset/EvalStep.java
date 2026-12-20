@@ -27,7 +27,9 @@ public record EvalStep(
         @JsonAlias("expected_output_contains") String expectedOutputContains,
         @JsonAlias("expected_output_not_contains")
                 @com.fasterxml.jackson.annotation.JsonFormat(
-                        with = com.fasterxml.jackson.annotation.JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+                        with =
+                                com.fasterxml.jackson.annotation.JsonFormat.Feature
+                                        .ACCEPT_SINGLE_VALUE_AS_ARRAY)
                 List<String> expectedOutputNotContains,
         @JsonDeserialize(using = RubricDeserializer.class) List<String> rubric) {
 
@@ -36,10 +38,27 @@ public record EvalStep(
      * the checks that read a scenario. It has no steps.
      */
     public EvalScenario asScenario(EvalScenario parent, int number) {
-        String label = (parent.name() == null ? "scenario" : parent.name()) + " · step " + number + (name == null ? "" : " (" + name + ")");
+        String label =
+                (parent.name() == null ? "scenario" : parent.name())
+                        + " · step "
+                        + number
+                        + (name == null ? "" : " (" + name + ")");
         return new EvalScenario(
-                label, input, expectedOutputContains, null, null, null, null,
+                label,
+                input,
+                expectedOutputContains,
+                null,
+                null,
+                null,
+                null,
                 parent.id() == null ? null : parent.id() + "#" + number,
-                null, null, rubric, null, inputs, expectedOutputNotContains, null, null);
+                null,
+                null,
+                rubric,
+                null,
+                inputs,
+                expectedOutputNotContains,
+                null,
+                null);
     }
 }

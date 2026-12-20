@@ -81,6 +81,26 @@
       "description": "Shorthand for llm4j.clients.default.api-key (a literal; prefer api-key-secret on a named client)."
     },
     {
+      "name": "llm4j.batch.enabled",
+      "description": "Register a Batches bean over the LLMClient bean's chain (masking, budget, customizers). Off unless true."
+    },
+    {
+      "name": "llm4j.batch.fallback",
+      "description": "When the client cannot batch natively: refuse (nothing is sent) or concurrent (ordinary calls at the standard price)."
+    },
+    {
+      "name": "llm4j.batch.concurrency",
+      "description": "Calls the concurrent fallback runs at once, 1 to 64; 4 when unset."
+    },
+    {
+      "name": "llm4j.batch.poll-first",
+      "description": "The first wait between progress checks; 30 seconds when unset."
+    },
+    {
+      "name": "llm4j.batch.poll-max",
+      "description": "The longest wait between progress checks; 5 minutes when unset."
+    },
+    {
       "name": "llm4j.audit.file",
       "description": "Where to write it."
     },
@@ -434,6 +454,19 @@
     }
   ],
   "hints": [
+    {
+      "name": "llm4j.batch.fallback",
+      "values": [
+        {
+          "value": "refuse",
+          "description": "Nothing is sent when the client cannot batch natively (the default)."
+        },
+        {
+          "value": "concurrent",
+          "description": "Ordinary calls at the standard price."
+        }
+      ]
+    },
     {
       "name": "llm4j.secrets.store",
       "values": [

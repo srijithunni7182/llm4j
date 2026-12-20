@@ -512,6 +512,52 @@ class FabricServerTest {
     }
 
     @Test
+    void thePriceTableAcceptsTheWholeCoreFormat_batchLinesCacheAndSearches() throws Exception {
+        String cookie = login();
+        String csrf = csrf(cookie);
+        HttpResponse<String> text =
+                put(
+                        "/api/config/prices",
+                        "{\"text\":\"m = 3 / 15 / 10 / 0.3 / 3.75\\nm@batch = 1.5 / 7.5\\n\"}",
+                        cookie,
+                        csrf);
+        assertThat(text.statusCode()).isEqualTo(200);
+        JsonNode view = JSON.readTree(api("/api/config", cookie).body());
+        assertThat(view.at("/sections/prices/structured/0/model").asText()).isEqualTo("m");
+        assertThat(view.at("/sections/prices/structured/0/search").asText()).isEqualTo("10");
+        assertThat(view.at("/sections/prices/structured/0/cacheRead").asText()).isEqualTo("0.3");
+        assertThat(view.at("/sections/prices/structured/0/cacheWrite").asText()).isEqualTo("3.75");
+        assertThat(view.at("/sections/prices/structured/1/model").asText()).isEqualTo("m@batch");
+
+        HttpResponse<String> structured =
+                put(
+                        "/api/config/prices",
+                        "{\"structured\":[{\"model\":\"n\",\"input\":\"2\",\"output\":\"8\",\"cacheRead\":\"0.2\"},"
+                                + "{\"model\":\"n@batch\",\"input\":\"1\",\"output\":\"4\",\"search\":\"\"}]}",
+                        cookie,
+                        csrf);
+        assertThat(structured.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(api("/api/config", cookie).body()).at("/sections/prices/text").asText())
+                .contains("n = 2 / 8 / 0 / 0.2\n")
+                .contains("n@batch = 1 / 4\n");
+
+        // a bad line is refused with its number, and a negative structured price too
+        HttpResponse<String> bad =
+                put("/api/config/prices", "{\"text\":\"a = 1 / 2\\na@batch = 1 / -2\\n\"}", cookie, csrf);
+        assertThat(bad.statusCode()).isEqualTo(422);
+        assertThat(JSON.readTree(bad.body()).get("problems").toString())
+                .contains("line 2: a price cannot be negative");
+        assertThat(
+                        put(
+                                        "/api/config/prices",
+                                        "{\"structured\":[{\"model\":\"x\",\"input\":\"1\",\"output\":\"1\",\"cacheWrite\":\"-1\"}]}",
+                                        cookie,
+                                        csrf)
+                                .statusCode())
+                .isEqualTo(400);
+    }
+
+    @Test
     void savedRulesAndPricesAreInForceAtOnce_surviveARestart_andAreAudited() throws Exception {
         String cookie = login();
         String csrf = csrf(cookie);

@@ -424,6 +424,79 @@ All additive. Nothing existing changes. The default transcript behaviour is unch
 
 ## Agents, models and providers
 
+### Batch requests (phase 38a, after 6.2.0)
+
+All additive. A client, provider or embedding provider that does not override the new default behaves as before, and no request it sends changes.
+
+- The new package `io.github.llm4j.batch`: `Batches` (and `Batches.Builder`, `Batches.Fallback`), `BatchItem` (sealed: `ChatItem`, `EmbeddingItem`), `BatchResult` (sealed: `Succeeded`, `Embedded`, `Failed`, `Expired`, `Cancelled`), `BatchError`, `BatchHandle` (its token format `llm4j-batch.1.` is versioned), `BatchProgress`, `BatchCapability`, `BatchKind`, `BatchMode`, `BatchProvider` (for provider authors), `BatchListener`, and the exceptions `BatchNotSupportedException`, `BatchSubmissionException`, `BatchProtocolException` (all `LLMException`s).
+- The defaults `LLMClient.batchProvider()`, `LLMProvider.batchProvider()` and `EmbeddingProvider.batchProvider()`, all empty. A wrapper that keeps the default hides the batch API of what it wraps: that is deliberate, so a batch cannot go around a budget or masking that does not know batches.
+- `DefaultLLMClient.batchProvider()` exposes its provider's batch API, with the checks it applies to a call (tools, media, and a refusal of grounded requests).
+
+### Batch requests through wrappers (phase 38b, after 6.2.0)
+
+All additive.
+
+- `BatchProvider.prepare(BatchKind, List<BatchItem>)` and its result `BatchProvider.Prepared` (`NOTHING`, `abandon()`); the default does nothing, so a provider written against 38a still compiles and behaves the same.
+- The abstract class `ForwardingBatchProvider`, which passes every method of a `BatchProvider` through.
+- `PriceTable.batchPrice(String)` and `PriceTable.BATCH_SUFFIX` (`@batch`). A price file whose model ids already contained `@batch` would now read them as batch prices.
+- `BudgetSet.charge(Charge)`, which records spend that was never held back.
+- `batchProvider()` overridden by `MaskingLLMClient`, `BudgetedLLMClient`, eval4j's `LlmCallCounter` and Loom's `JudgeMeter` and `ServedModelRecorder`: a batch through them, which 38a refused, now reaches the provider's batch API.
+
+### Batch requests: providers, telemetry and audit (phases 38c to 38f, after 6.2.0)
+
+All additive. No provider's batch API is on unless declared, so no request a provider sends changes.
+
+- `BatchLimits` (the documented limits of OpenAI, Anthropic, Gemini and xAI). `OpenAiStyleBatches` and its `LineCodec`, for a provider that speaks OpenAI's batch format.
+- `Dialect.withBatch`, `Dialect.Builder.batch(...)` (two overloads), `Dialect.batchCapability()`, `Dialect.batchCapability(String)`, `Dialect.batchFormat()` and the enum `Dialect.BatchFormat`; `ResponsesDialect.withBatch`; `AnthropicProvider.withBatch` and `GoogleProvider.withBatch`, each returning a copy. `batchProvider()` on `OpenAiCompatibleProvider`, `OpenAiResponsesProvider`, `AnthropicProvider` and `GoogleProvider`.
+- The new `OpenAiEmbeddingProvider` (`io.github.llm4j.agent.rag.embedding`).
+- `HttpClientWrapper.getStream`, `delete` and `postFile`; `StreamingBody.lines(int)`.
+- `ModelCallEvent` gains the component `batch` (the record `ModelCallEvent.Batched`), `batched()` and `Builder.batch(mode, provider)`. The two earlier canonical shapes are kept as constructors and give `batch == null`. Code that deconstructs the record by position, or calls the canonical constructor with 20 arguments, is unaffected; a record pattern written against the 20 components no longer matches.
+- `ModelStats` gains the component `batched`; the 14-argument shape is kept as a constructor. **Behaviour change:** batched calls are no longer in `ModelStats.latency()` (they never were reported before, as batches had no events).
+- `BatchListener.call(ModelCallEvent)` (a default that does nothing) and `Batches.Builder.auditLogger(AuditLogger)`.
+
+### Batch requests: evaluations and checkpoints (phase 38g, after 6.2.0)
+
+- **Changed before release:** `BatchProvider.submit` takes a fourth argument, the caller's tag (`submit(kind, model, part, tag)`). The three-argument form was in 38a, which has not been released; a provider written against it adds the parameter and may ignore it.
+- `BatchProvider.find(String)` (a default answering `Lookup.UNKNOWN`) and the sealed `BatchProvider.Lookup` (`Found`, `Absent`, `Unknown`); `ForwardingBatchProvider` forwards it.
+- `Batches.submitOnce(items, checkpoint, key)` and `Batches.restart(checkpoint)`; `BatchCheckpoint` (with `Entry` and `file(Path)`) and `BatchStateUnknownException`.
+- `LlmClassifier.requests(ClassifyRequest)` and `LlmClassifier.result(request, responses, millis)`; `classify` now runs through them and behaves as before.
+- eval4j: `io.github.llm4j.eval.batch.JudgeBatch` (and its `Summary`), `LlmJudgeCondition.evaluateAll` and `LlmJudgeCondition.Judgment`, `ClassifierComparison.Builder.batched`, `EvalRun.recordBatch`. `ClassifierComparison.Report` gains the component `batches`; its six-argument shape is kept as a constructor.
+- Loom: `weave eval --batch` and `--batch-restart`. The eval4j run bundle may hold `env.batches`; a reader that does not know it ignores it.
+
+### Batch requests: `batch for each` in Loom (phase 38h, after 6.2.0)
+
+- Loom language: `batch for each <item> in <list> max N [timeout D] [fallback concurrent] { one step }`. `batch` is a word only before `for`, so no script that loaded before changes meaning.
+- Loom: `RunJournal.restartBatch(stepId)` (a default method) and the constants `RunJournal.RESTART_BATCH` and `RESTART_BATCH_KIND`; `LLMClientFactory.offline()` (a default answering false); `ForEachStmt.isBatch()`, `getTimeoutMillis()`, `isFallbackConcurrent()` and their setters; the trace events `batch_submitted`, `batch_progress` and `batch_ended`. A run journal may hold entries of kind `batch` (under `<step>/batch`) and `batch_restart`; a reader that does not know them ignores them.
+- A failed step's category may be `batch_state_unknown`.
+- Core: `io.github.llm4j.provider.BatchCapabilities.of(kind, model)`, what a kind of provider batches by default, read offline.
+- Core, a behaviour that changes: `Dialect.XAI` now declares batches (`BatchFormat.REQUESTS`, `BatchLimits.XAI`) for the Grok 4 family, after a recorded batch. A `Batches` over an xAI client on `grok-4…` therefore goes to xAI's batch API where it was refused before (or ran as ordinary calls with the fallback).
+
+### Batch requests: Spring, the editor and weave doctor (phase 38j, after 6.2.0)
+
+- Spring Boot starter: `Llm4jBatchProperties` (`llm4j.batch.enabled`, `fallback`, `concurrency`, `poll-first`, `poll-max`) and `Llm4jBatchAutoConfiguration`, which adds one `Batches` bean over the primary `LLMClient` chain (budgets and masking included) when `llm4j.batch.enabled=true`. Off by default, so an application that does not set it sees no new bean. The properties are a record of their own; `Llm4jProperties` is unchanged.
+- Loom: `io.github.llm4j.loom.execution.BatchReadiness` (`of(script)`, `batches(script)`, the `Model` record and the `Support` enum) and `Doctor.batch(models, scriptBatches, prices)`. **Behaviour change:** `weave doctor` prints a `Batch` line for a script that has an extract or intentclassify step; it warns only when the script has a `batch for each` and its `prices.properties` lacks the `model@batch` line of a model that batches natively, which can turn an exit code of 0 into 1. `Doctor.run(Context)` and `Doctor.Context` are unchanged: the command adds the line.
+- VS Code: the Evaluate command has a third mode, "Evaluate at batch price" (`weave eval --batch` with the `loom.observe.maxTokens` cap), asked for after a confirmation.
+
+### Batch requests: review fixes (after PR 165, after 6.2.0)
+
+Additive, plus one behaviour change:
+
+- `HttpClientWrapper.withoutRetries()`: a wrapper that shares the HTTP client and sends each request once.
+- `BatchSubmissionException.outcomeUnknown()` and the constructor `(String, Throwable, boolean)`; the two-argument constructor keeps its meaning (`false`).
+- **Behaviour change:** the four native batch providers send a batch create (and a file upload or request add) once, with no retry on a 429 or 5xx, because a retry after a lost reply could create and bill a second batch. Reads, polls and result downloads still retry.
+- `BudgetedLLMClient`'s batch provider releases a batch's reservation on `cancel`.
+
+### Batch requests: the trace, prices, inspect and Fabric (phase 38i, after 6.2.0)
+
+- **Changed before release:** `ModelCallEvent.Batched` gains a third component, `id` (the provider's batch id); the two-argument shape is kept as a constructor and gives `id == null`. `ModelCallEvent.Builder.batch(mode, provider, id)` is new. `Batched` came in 38f, which has not been released.
+- Core: `PriceTable.parse(String)`, returning `PriceTable.Parsed` (the table and a list of `PriceTable.Problem`s, each with its line number); `PriceTable.prices()`; `PriceTable.LINE_FORMAT`. `PriceTable.load(Path)` now reads through `parse`.
+- **Behaviour change:** `PriceTable.load` refuses a negative price and a model priced twice, naming the file and the line. Before, a negative price was read and the second line of a model silently replaced the first. No price file in this repository has either.
+- loom-inspect-core: `PriceBook` reads the core's whole format (search, cache read, cache write and `model@batch` lines) where it refused any line with more than two prices. `PriceBook.Entry` gains the components `search`, `cacheRead` and `cacheWrite` and the method `batch()`; its three-argument shape is kept as a constructor. New: `PriceBook.batchCost`, `hasBatchPrice`, `BATCH_SUFFIX`, `LINE_FORMAT` and `STANDARD_RATE_NOTE`. Its problem messages are now the core's words. The module itself still has no dependency on the core; a test in it reads the same lines with both and requires the same result.
+- loom-inspect-core: `Semconv.LLM4J_BATCH_MODE` (`llm4j.batch.mode`), `LLM4J_BATCH_ID` (`llm4j.batch.id`) and `BATCH_NATIVE`. A batched call's span carries them. **Behaviour change:** the run view puts such calls in their own model row, named `<model> (batch)` with `batch` set to the mode, keeps them out of the latency percentiles and the latency-spike incident, and prices a native one at its batch line; a row priced at the standard rate for want of one has `priceNote`.
+- Loom trace: `model_call`, `extract_end` and `classify` data may hold `batch_mode`, `batch_provider` and `batch_id`; a reader that does not know them ignores them.
+- Fabric: the Configuration page's structured price entries may hold `search`, `cacheRead` and `cacheWrite`, and a batch price is an entry for `model@batch`. Entries without them are read as before.
+- The simulator has a `batch-expired` scenario.
+
 ### Speech, playback and the policed HTTP layer for your own code
 
 **New**

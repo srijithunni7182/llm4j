@@ -93,6 +93,12 @@ function frame(name: string, text: string): string {
         return PRELUDE + 'extractor Invoice { model: "ollama/llama3" fields { vendor: string, total: number } optional: [total] }\nworkflow Main(topic_text) {\n' +
             text.split('\n').map((l) => '    ' + l).join('\n') + '\n    note "{fields.vendor}"\n}\n';
     }
+    if (name === 'batch-for-each') {
+        // needs an extractor, and a model-written list of documents to loop over
+        return PRELUDE + 'agent Lister { model: "ollama/llama3" output_schema: { documents: list<{ id: string, text: string }> } }\n' +
+            'extractor Invoice { model: "ollama/llama3" fields { vendor: string } }\nworkflow Main(topic_text) {\n    delegate "List {topic_text}" to Lister -> inbox\n' +
+            text.split('\n').map((l) => '    ' + l).join('\n') + '\n    note "{results}"\n}\n';
+    }
     if (name === 'intentclassify') {
         // a statement that needs a classifier declared above it
         return PRELUDE + 'intentclassifier Intent { model: "Jev/jev-latest" choose kind: a | b }\nworkflow Main(topic_text) {\n' +

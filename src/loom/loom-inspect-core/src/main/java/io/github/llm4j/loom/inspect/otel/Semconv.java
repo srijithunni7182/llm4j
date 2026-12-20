@@ -128,6 +128,19 @@ public final class Semconv {
     public static final String LOOM_MODEL_CITATIONS = "loom.model.citations";
 
     public static final String LOOM_MODEL_DURATION_MS = "loom.model.duration_ms";
+
+    /**
+     * How a call was batched: {@code native} (the provider's batch API, at its batch price) or
+     * {@code concurrent} (ordinary calls made for a batch, its fallback). Absent on an ordinary call. A batched
+     * call's duration is a queue wait of up to a day, so it is kept out of latency (phase 38, R15).
+     */
+    public static final String LLM4J_BATCH_MODE = "llm4j.batch.mode";
+
+    /** The provider's id of the batch a call belongs to (comma-separated for a split batch). */
+    public static final String LLM4J_BATCH_ID = "llm4j.batch.id";
+
+    /** The value of {@link #LLM4J_BATCH_MODE} for a call run on the provider's batch API. */
+    public static final String BATCH_NATIVE = "native";
     public static final String LOOM_TOOL_OUTCOME = "loom.tool.outcome";
 
     /**

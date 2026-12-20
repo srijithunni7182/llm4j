@@ -56,6 +56,8 @@ public class GoogleProvider implements DescribableProvider {
     private final HttpClientWrapper httpClient;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
+    private io.github.llm4j.batch.BatchCapability batchCapability =
+            io.github.llm4j.batch.BatchCapability.NONE;
 
     public GoogleProvider(LLMConfig config) {
         this(config, new HttpClientWrapper(config), new ObjectMapper());
@@ -300,6 +302,42 @@ public class GoogleProvider implements DescribableProvider {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * This provider, sharing its HTTP layer, with batch mode switched on at these limits ({@link
+     * #BATCH_DOCUMENTED} holds the documented ones).
+     */
+    public GoogleProvider withBatch(io.github.llm4j.batch.BatchCapability capability) {
+        GoogleProvider copy = new GoogleProvider(config, httpClient, objectMapper);
+        copy.batchCapability =
+                capability == null ? io.github.llm4j.batch.BatchCapability.NONE : capability;
+        return copy;
+    }
+
+    /**
+     * Gemini batch mode with inline requests, when switched on with {@link #withBatch}; empty
+     * otherwise (decision B6). Each item is written and read exactly as a call; grounded requests
+     * are refused.
+     */
+    @Override
+    public java.util.Optional<io.github.llm4j.batch.BatchProvider> batchProvider() {
+        if (!batchCapability.supported()) return java.util.Optional.empty();
+        GeminiBatches.Codec codec =
+                new GeminiBatches.Codec() {
+                    @Override
+                    public String body(LLMRequest request) throws IOException {
+                        requireMedia(request);
+                        return buildRequestJson(request, false);
+                    }
+
+                    @Override
+                    public LLMResponse read(String responseJson, String model) throws IOException {
+                        return parseResponse(responseJson, model, false);
+                    }
+                };
+        return java.util.Optional.of(
+                new GeminiBatches(baseUrl, batchCapability, codec, httpClient, this::buildHeaders));
     }
 
     @Override

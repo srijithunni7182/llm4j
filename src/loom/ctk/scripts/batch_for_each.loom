@@ -1,0 +1,25 @@
+// Canonical CTK test: batch_for_each
+// Tests a batched fan-out (batch for each ... max N): the one stateless step of every item is sent as one batch, each
+// answer is stored under its key, an item the batch did not answer goes to its on_failure, and a list over the bound
+// fails before any batch is sent. mocks/batch_for_each.json defines the plan and the batch's answers.
+
+agent Planner {
+    model: "m"
+    system: "You plan."
+    output_schema: { docs: list<{ id: string, text: string }> }
+}
+
+extractor Invoice {
+    model: "m"
+    instructions: "Read the invoice."
+    fields { vendor: string }
+}
+
+workflow main(goal) {
+    delegate "List {goal}" to Planner -> inbox
+    batch for each doc in inbox.docs max 3 fallback concurrent {
+        extract Invoice from doc.text -> invoices[doc.id] on_failure {
+            note "unread:{doc.id}:{_error}"
+        }
+    }
+}

@@ -76,6 +76,7 @@ Read it this way: for choosing a label the small models were as accurate as the 
    - Loom only lays the prompt out that way. The saving is real when the shared text is long and the agents use the same model.
 5. **Do not sample what does not need it.** `samples: 3` triples a chat-model classifier's cost. It is for making a chat model's confidence mean something; it does nothing for Jev.
 6. **Cache in tests.** Judge verdicts and agent runs are cached by eval4j so a re-run pays only for what changed. Run free first (mocks, scripted classifiers, recorded fixtures), then live under a cap (chapter 5).
+   - **Batch what nobody waits for.** `weave eval --batch` sends the node cases' calls as one batch per model, at the provider's batch price (often about half) where it has a batch API, and as ordinary calls where not. It can take hours. A crashed run resumes its batch rather than paying again. See [Batch requests](https://github.com/srijithunni7182/llm4j/blob/main/src/ai-agent4j/wiki/Batch-Requests.md#evaluations).
 7. **Fall back, do not over-provision.** A routing policy can try a cheap model and fall back to a stronger one only on failure, instead of always paying for the stronger.
 8. **Do not run what nobody reads.** Rate limits and schedules: a workflow on a timer that finds nothing should find it cheaply (a classifier or task first, an agent only when there is something to do).
 

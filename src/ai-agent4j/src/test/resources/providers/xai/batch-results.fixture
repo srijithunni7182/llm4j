@@ -1,0 +1,109 @@
+# source: recorded
+# vendor: xai
+# date: 2026-12-19
+# model: grok-4.20-0309-non-reasoning
+# endpoint: GET /v1/batches/{id}/results?limit=100
+# step: batch-results
+# note: the answers of that batch, one refused per item and in no particular order; nothing scrubbed beyond the API key id
+---
+{
+ "results": [
+  {
+   "batch_request_id": "odd-3",
+   "batch_result": {
+    "error": "Temperature must be less than 2 but temperature = 7"
+   }
+  },
+  {
+   "batch_request_id": "ok-1",
+   "batch_result": {
+    "response": {
+     "chat_get_completion": {
+      "id": "a047ec4f-f5bd-9c67-81c9-de708c3ded99",
+      "object": "chat.completion",
+      "created": 1797692008,
+      "model": "grok-4.20-0309-non-reasoning",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "one",
+         "refusal": null
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 187,
+       "completion_tokens": 1,
+       "total_tokens": 188,
+       "prompt_tokens_details": {
+        "text_tokens": 187,
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "cached_tokens": 128
+       },
+       "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+       },
+       "num_sources_used": 0,
+       "cost_in_usd_ticks": 814800
+      },
+      "system_fingerprint": "fp_f44b1f5251",
+      "service_tier": "default"
+     }
+    }
+   }
+  },
+  {
+   "batch_request_id": "ok-2",
+   "batch_result": {
+    "response": {
+     "chat_get_completion": {
+      "id": "de8c4247-64f4-9cb1-a7ce-c31886232e3c",
+      "object": "chat.completion",
+      "created": 1797692009,
+      "model": "grok-4.20-0309-non-reasoning",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "two",
+         "refusal": null
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 187,
+       "completion_tokens": 1,
+       "total_tokens": 188,
+       "prompt_tokens_details": {
+        "text_tokens": 187,
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "cached_tokens": 128
+       },
+       "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+       },
+       "num_sources_used": 0,
+       "cost_in_usd_ticks": 814800
+      },
+      "system_fingerprint": "fp_f44b1f5251",
+      "service_tier": "default"
+     }
+    }
+   }
+  }
+ ],
+ "pagination_token": null
+}

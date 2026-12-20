@@ -566,6 +566,12 @@ public class LoomParser {
         } else if (check(TokenType.IDENTIFIER) && "for".equals(peek().getValue())) {
             advance();
             return parseForEach(false);
+        } else if (isWord("batch")
+                && peekAt(1).getType() == TokenType.IDENTIFIER
+                && "for".equals(peekAt(1).getValue())) {
+            Token keyword = advance();
+            advance();
+            return parseBatchForEach(keyword);
         } else if (match(TokenType.OBSERVE)) {
             return parseObserveStatement();
         } else if (match(TokenType.CALL)) {
@@ -2699,8 +2705,26 @@ public class LoomParser {
                 };
     }
 
+    /**
+     * {@code batch for each item in list max N [timeout 24h] [fallback concurrent] { one step }}
+     * (docs/specs/38-batch-requests, R22). The bound is required: a batch is money committed at
+     * once.
+     */
+    private ForEachStmt parseBatchForEach(Token keyword) {
+        ForEachStmt loop = parseForEach(false, true);
+        if (loop.getMax() == 0)
+            throw error(
+                    keyword,
+                    "batch for each needs a bound, because a batch is paid for at once: add max N after the list, as in batch for each doc in inbox.documents max 500 { … }");
+        return loop;
+    }
+
     /** for each item in list.path { ... } */
     private ForEachStmt parseForEach(boolean parallel) {
+        return parseForEach(parallel, false);
+    }
+
+    private ForEachStmt parseForEach(boolean parallel, boolean batch) {
         Token each = consume(TokenType.IDENTIFIER, "Expect 'each' after 'for'.");
         if (!"each".equals(each.getValue()))
             throw error(each, "Expect 'for each <item> in <list>'.");
@@ -2720,6 +2744,24 @@ public class LoomParser {
                         "for each max must be at least 1 and a whole number, got " + n.getValue());
             max = (int) v;
         }
+        long timeout = 0;
+        boolean fallbackConcurrent = false;
+        while (batch
+                && (check(TokenType.FALLBACK)
+                        || (check(TokenType.IDENTIFIER) && "timeout".equals(peek().getValue())))) {
+            Token word = advance();
+            if (word.getType() == TokenType.IDENTIFIER) {
+                timeout = durationMillis();
+                if (timeout <= 0) throw error(word, "batch for each timeout must be positive");
+            } else {
+                Token how = consume(TokenType.IDENTIFIER, "Expect 'fallback concurrent'.");
+                if (!"concurrent".equals(how.getValue()))
+                    throw error(
+                            how,
+                            "the only fallback is 'fallback concurrent' (ordinary calls where the model has no batch API)");
+                fallbackConcurrent = true;
+            }
+        }
         io.github.llm4j.loom.ast.BudgetDef budget = null;
         while (isBudgetModifier()) budget = parseBudgetModifier(budget);
         consume(TokenType.LBRACE, "Expect '{' before for each body.");
@@ -2731,6 +2773,9 @@ public class LoomParser {
         ForEachStmt loop = new ForEachStmt(item.getValue(), list.getValue(), body, parallel);
         loop.setBudget(budget);
         loop.setMax(max);
+        loop.setBatch(batch);
+        loop.setTimeoutMillis(timeout);
+        loop.setFallbackConcurrent(fallbackConcurrent);
         if (check(TokenType.IDENTIFIER) && "on_too_many".equals(peek().getValue())) {
             Token keyword = advance();
             if (max == 0)

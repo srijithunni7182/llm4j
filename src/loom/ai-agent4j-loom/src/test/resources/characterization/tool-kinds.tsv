@@ -364,6 +364,7 @@ src/loom/ctk/scripts/a2a_call.loom	bf863cf913fd867c	fe29126f5de6b120	763ca8a682e
 src/loom/ctk/scripts/a2a_expose.loom	72412aadece64816	78cb3501d7bbc9be	91c52807f2308881
 src/loom/ctk/scripts/approve_step.loom	4dbe5da1c806dee0	1e4296c8bf5234e6	480d0ba6c44a0bdf
 src/loom/ctk/scripts/attach_basic.loom	dd4eb1a950c304d2	2268971a9275266f	0d4a84bdebab29fc
+src/loom/ctk/scripts/batch_for_each.loom	c57cde07ee02f9e9	c1c4df0eabb4c228	dbe4a8dca03a26d5
 src/loom/ctk/scripts/child_cancel.loom	16892e9a04ed3aee	9cd6dbea572b8a62	e3b0c44298fc1c14
 src/loom/ctk/scripts/child_progress.loom	04d4b6b17703a631	6b752b03721033e5	e3b0c44298fc1c14
 src/loom/ctk/scripts/child_restart.loom	1837515b75561c83	8b5e22d18c908894	e3b0c44298fc1c14

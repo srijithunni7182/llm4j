@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
  */
 class RubricLineDimensionTest {
     private static EvalScenario read(String yaml) {
-        return EvalScenarios.fromYaml(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+        return EvalScenarios.fromYaml(
+                        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
                 .get(0);
     }
 
@@ -52,7 +53,19 @@ class RubricLineDimensionTest {
     @Test
     void aScenarioBuiltInJavaWithAPlainListHasNoLineDimensions() {
         EvalScenario s =
-                new EvalScenario("n", "q", null, null, null, null, null, "id", null, null, List.of("A"), null);
+                new EvalScenario(
+                        "n",
+                        "q",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "id",
+                        null,
+                        null,
+                        List.of("A"),
+                        null);
 
         assertThat(s.rubricDimension(0)).isNull();
         assertThat(s.rubricDimension(5)).isNull();
@@ -76,14 +89,17 @@ class RubricLineDimensionTest {
     @Test
     void anUnknownKeyInALineIsAClearErrorForThePersonReadingTheDataset(
             @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        assertThat(problemWith(dir, "- id: a\n  input: q\n  rubric:\n    - { text: x, dimention: tone }\n"))
+        assertThat(
+                        problemWith(
+                                dir,
+                                "- id: a\n  input: q\n  rubric:\n    - { text: x, dimention: tone }\n"))
                 .contains("dimention")
                 .contains("takes text and dimension");
     }
 
     @Test
-    void theDimensionsSurviveReadingADatasetFolder(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
+    void theDimensionsSurviveReadingADatasetFolder(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         java.nio.file.Files.writeString(
                 dir.resolve("helper.yaml"),
                 "- id: h-1\n  input: q\n  dimensions: [tone]\n  context: [\"RUBRIC: from context\"]\n  rubric:\n    - { text: Plain, dimension: tone }\n");

@@ -407,6 +407,73 @@ class TelemetryIncidentsTest {
     }
 
     @Test
+    void aBatchedCallsQueueWaitIsNeverASpikeAndNeverInTheLatency() {
+        for (int i = 1; i <= 12; i++) chat(i, "Editor", 1000);
+        // a native batch item read a day after it was submitted
+        chat(100_000, "Editor", 86_400_000L, Semconv.LLM4J_BATCH_MODE, "native");
+        chat(100_001, "Editor", 3_600_000L, Semconv.LLM4J_BATCH_MODE, "concurrent");
+
+        assertThat(incidents("SPIKE")).isEmpty();
+        Map<String, Object> plain = modelRow("m1");
+        assertThat(plain).containsEntry("calls", 12L).containsEntry("p95Ms", 1000L);
+        Map<String, Object> batched = modelRow("m1" + RunState.BATCH_ROW);
+        assertThat(batched).containsEntry("calls", 2L).containsEntry("batch", "concurrent");
+        assertThat(batched.get("p95Ms")).isIn(0L, null);
+    }
+
+    @Test
+    void aNativeBatchedExtractIsPricedAtTheBatchLine_orSaysTheStandardRateWasUsed() {
+        state.setPrices(PriceBook.parse("m1 = 2 / 8\nm1@batch = 1 / 4\nm2 = 2 / 8\n").book());
+        chat(
+                1,
+                "Pull",
+                10,
+                Semconv.GEN_AI_OPERATION_NAME,
+                Semconv.OP_EXTRACT,
+                Semconv.GEN_AI_USAGE_INPUT_TOKENS,
+                1_000_000L,
+                Semconv.LLM4J_BATCH_MODE,
+                "native",
+                Semconv.LLM4J_BATCH_ID,
+                "batch_1");
+        assertThat(cost())
+                .isEqualByComparingTo("1");
+        assertThat(modelRow("m1" + RunState.BATCH_ROW)).doesNotContainKey("priceNote");
+
+        chat(
+                2,
+                "Pull",
+                10,
+                Semconv.GEN_AI_RESPONSE_MODEL,
+                "m2",
+                Semconv.GEN_AI_OPERATION_NAME,
+                Semconv.OP_EXTRACT,
+                Semconv.GEN_AI_USAGE_INPUT_TOKENS,
+                1_000_000L,
+                Semconv.LLM4J_BATCH_MODE,
+                "native");
+        assertThat(cost())
+                .isEqualByComparingTo("3");
+        assertThat(modelRow("m2" + RunState.BATCH_ROW))
+                .containsEntry("priceNote", PriceBook.STANDARD_RATE_NOTE);
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.math.BigDecimal cost() {
+        return new java.math.BigDecimal(
+                String.valueOf(((Map<String, Object>) state.view().get("totals")).get("cost")));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> modelRow(String name) {
+        return ((List<Map<String, Object>>) state.view().get("models"))
+                .stream()
+                        .filter(m -> name.equals(m.get("name")))
+                        .findFirst()
+                        .orElseThrow(() -> new AssertionError("no model row " + name));
+    }
+
+    @Test
     void aSecondSpikeInARowIsAWarning() {
         for (int i = 1; i <= 12; i++) chat(i, "Editor", 1000);
         chat(13, "Editor", 6000);

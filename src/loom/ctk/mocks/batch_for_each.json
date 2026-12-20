@@ -1,0 +1,12 @@
+{
+  "within": {
+    "goal": "small",
+    "plan": { "docs": [ { "id": "a", "text": "from Acme" }, { "id": "b", "text": "from Bolt" }, { "id": "c", "text": "from Core" } ] },
+    "answers": { "from Acme": { "vendor": "Acme" }, "from Bolt": "expired", "from Core": { "vendor": "Core" } }
+  },
+  "over": {
+    "goal": "big",
+    "plan": { "docs": [ { "id": "a", "text": "1" }, { "id": "b", "text": "2" }, { "id": "c", "text": "3" }, { "id": "d", "text": "4" } ] },
+    "answers": {}
+  }
+}

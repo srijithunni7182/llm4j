@@ -48,8 +48,8 @@ import org.junit.jupiter.api.Test;
  * <p>Opt-in: {@code mvn -pl src/eval4j -Plive test -Dtest=ProviderSmokeIntegrationTest}. A {@link
  * SpendGuard} caps each vendor (default US$0.25, {@code SMOKE_CAP_USD}); prompts are tiny and
  * outputs are short. Keys come from {@code OPENAI_API_KEY}, {@code XAI_API_KEY}, {@code
- * PERPLEXITY_API_KEY}, {@code MOONSHOT_API_KEY}, {@code DASHSCOPE_API_KEY}, {@code SARVAM_API_KEY}, {@code
- * ANTHROPIC_API_KEY} (or {@code SPIKE_ANTHROPIC_KEY}) and {@code GEMINI_API_KEY} (or {@code
+ * PERPLEXITY_API_KEY}, {@code MOONSHOT_API_KEY}, {@code DASHSCOPE_API_KEY}, {@code SARVAM_API_KEY},
+ * {@code ANTHROPIC_API_KEY} (or {@code SPIKE_ANTHROPIC_KEY}) and {@code GEMINI_API_KEY} (or {@code
  * SMOKE_GEMINI_API_KEY}); a vendor without a key is skipped. {@code SMOKE_ONLY=openai,xai} limits
  * the run. Raw responses go to {@code target/smoke/<vendor>/}, with a summary in {@code
  * target/smoke/SUMMARY.md}; with {@code SMOKE_RECORD=true} the scrubbed responses are also written

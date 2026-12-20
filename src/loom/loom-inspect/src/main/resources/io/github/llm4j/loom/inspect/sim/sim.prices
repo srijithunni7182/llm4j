@@ -14,3 +14,6 @@ sim-designer    = 0.30 / 2.50
 sim-captioner   = 0.10 / 0.40
 sim-auditor     = 3.00 / 15.00
 sim-publisher   = 0.30 / 2.50
+# the batch scenario: a batched call is priced at the model@batch line (the same format as the core)
+sim-batch       = 0.30 / 2.50
+sim-batch@batch = 0.15 / 1.25

@@ -180,6 +180,21 @@ workflow Main(text) {
 - A field the text does not state is `missing` (optional) or fails the step (required). The runtime never invents a value.
 - Test an extractor on its own with `weave test` (script its answer in `models:`), and with golden cases once `weave eval` has them.
 
+### Many items that can wait: `batch for each`
+
+When the same extraction (or a classification) runs over many items and nobody waits for the answer, such as a folder of invoices at night, send it as one batch: most providers charge about half for calls that may take hours.
+
+```loom
+batch for each doc in inbox.documents max 500 timeout 24h fallback concurrent {
+    extract Invoice from doc.text -> invoices[doc.id] on_failure { note "Could not read {doc.id}: {_error}" }
+}
+```
+
+- The body is exactly **one** `extract` or `intentclassify`, stored by key (`-> invoices[doc.id]`), and `max` is required: a batch is money committed at once.
+- Without `fallback concurrent`, a model whose provider cannot batch it is refused when the script loads. With it, such a model runs the items as ordinary calls at the standard price.
+- The batch is recorded in the run journal, so a crashed run resumes it and never pays for it twice. An item that expired goes to its `on_failure`.
+- Do not use it on a path where a person waits for the answer.
+
 ## Classifying: route and judge with a classifier, not an agent
 
 When a step only has to choose (which team gets this message? did the reply meet the criterion? how angry is the customer?), do not ask an agent to write an answer and then parse it. Declare an `intentclassifier` and use `intentclassify`: one call, a label out, no prose to misread, a confidence you can act on.

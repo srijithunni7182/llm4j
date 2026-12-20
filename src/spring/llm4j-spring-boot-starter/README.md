@@ -105,6 +105,38 @@ Budget budget = Budget.builder().tokens(2_000_000).build();
 LLMClient guarded = new MaskingLLMClient(BudgetedLLMClient.builder(inner).budget(budget).perCallCap(8000).build());
 ```
 
+## Batches
+
+```yaml
+llm4j:
+  batch:
+    enabled: true          # off by default: no bean unless asked
+    fallback: refuse       # refuse (default) or concurrent: ordinary calls at the standard price
+    concurrency: 4         # calls the concurrent fallback runs at once, 1 to 64
+    poll-first: 30s        # first wait between progress checks
+    poll-max: 5m           # longest wait between progress checks
+```
+
+**Bean:** `io.github.llm4j.batch.Batches`, built on the `LLMClient` bean, so a batch goes through the same masking,
+budget and customizers as a call. It sends many independent requests as one provider batch at the provider's batch
+price (usually half). A wrapper that does not know batches, such as a router, hides the provider's batch API, and the
+batch then takes the fallback or is refused. With `llm4j.audit.file` set, submit, cancel and end are audited, with
+counts and ids and never an item's text. See [Batch requests](../../ai-agent4j/wiki/Batch-Requests.md).
+
+Without Spring:
+
+```java
+import io.github.llm4j.LLMClient;
+import io.github.llm4j.batch.Batches;
+import java.time.Duration;
+
+LLMClient guarded = null; // the masked, budgeted client from above
+Batches batches = Batches.builder(guarded)
+        .fallback(Batches.Fallback.REFUSE)
+        .pollEvery(Duration.ofSeconds(30), Duration.ofMinutes(5))
+        .build();
+```
+
 ## Decision models
 
 ```yaml

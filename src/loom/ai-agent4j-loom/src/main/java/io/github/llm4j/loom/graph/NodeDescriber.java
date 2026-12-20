@@ -123,12 +123,16 @@ final class NodeDescriber {
             Described d =
                     new Described(
                                     Kinds.FOREACH,
-                                    "for each " + f.getItemName() + " in " + f.getCollectionPath())
+                                    (f.isBatch() ? "batch for each " : "for each ")
+                                            + f.getItemName()
+                                            + " in "
+                                            + f.getCollectionPath())
                             .attrs(
                                     Attrs.create()
                                             .text("item", f.getItemName())
                                             .text("collection", f.getCollectionPath())
                                             .flag("parallel", f.isParallel())
+                                            .flag("batch", f.isBatch())
                                             .budget(f.getBudget()));
             d.bound = f.getMax() > 0 ? f.getMax() : null;
             return d;

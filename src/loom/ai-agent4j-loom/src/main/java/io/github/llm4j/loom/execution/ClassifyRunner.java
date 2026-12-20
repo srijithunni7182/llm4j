@@ -166,6 +166,29 @@ final class ClassifyRunner {
         fail(stmt, def, stepId, message, last, true, tried);
     }
 
+    /**
+     * The model calls this step's first attempt makes for the item now in scope, so a {@code batch
+     * for each} can send them in a batch (R22). Empty when the step is already journaled, when its
+     * classifier is not a chat model, when a person may answer it, or when its request cannot be
+     * built: the step then runs as it would unbatched.
+     */
+    List<io.github.llm4j.model.LLMRequest> firstRequests(IntentClassifyStmt stmt) {
+        IntentClassifierDef def = executor.script().findIntentClassifier(stmt.getClassifier());
+        if (def == null
+                || !executor.chatClassifier(def)
+                || executor.decisions().asking()
+                || ExtractRunner.answered(executor.journal(), executor.currentStep()))
+            return List.of();
+        try {
+            return io.github.llm4j.classify.LlmClassifier.builder(executor.batchClientFor(def))
+                    .samples(def.getSamples())
+                    .build()
+                    .requests(request(stmt, def));
+        } catch (StepFailure bad) {
+            return List.of();
+        }
+    }
+
     // ---- the state
 
     private ClassifyRequest request(IntentClassifyStmt stmt, IntentClassifierDef def) {
@@ -340,6 +363,7 @@ final class ClassifyRunner {
         data.put("labels", labels);
         if (lowest.isPresent()) data.put("confidence", lowest.getAsDouble());
         if (!escalated.isEmpty()) data.put("escalated", escalated);
+        executor.batchAnswers().describeLastCall(data);
         executor.trace(TraceEvent.CLASSIFY, null, summary(def, labels, lowest), data);
         executor.audit("classify", data);
     }

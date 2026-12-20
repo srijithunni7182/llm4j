@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
 class EvalScenarioAnswerSetTest {
 
     private static EvalScenario load(String yaml) {
-        return EvalScenarios.fromYaml(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))).get(0);
+        return EvalScenarios.fromYaml(
+                        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .get(0);
     }
 
     @Test
@@ -35,7 +37,8 @@ class EvalScenarioAnswerSetTest {
 
     @Test
     void aSingleValueIsAListOfOne() {
-        EvalScenario s = load("- id: a\n  input: q\n  rejected: wrong\n  required_citations: policy\n");
+        EvalScenario s =
+                load("- id: a\n  input: q\n  rejected: wrong\n  required_citations: policy\n");
 
         assertThat(s.rejectedAnswers()).containsExactly("wrong");
         assertThat(s.citations()).containsExactly("policy");
@@ -56,7 +59,23 @@ class EvalScenarioAnswerSetTest {
     @Test
     void theSixteenFieldConstructorIsKept() {
         EvalScenario s =
-                new EvalScenario("n", "i", null, null, null, null, null, "id", null, List.of("t"), null, null, null, null, 5, 9);
+                new EvalScenario(
+                        "n",
+                        "i",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "id",
+                        null,
+                        List.of("t"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        5,
+                        9);
 
         assertThat(s.expectedMinWords()).isEqualTo(5);
         assertThat(s.hasAnswerSet()).isFalse();

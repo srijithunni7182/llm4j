@@ -222,7 +222,8 @@ public class WorkflowTraceAssert extends AbstractObjectAssert<WorkflowTraceAsser
                 () -> {
                     isNotNull();
                     if (actual.checks(policy) == 0)
-                        failWithMessage("Expected a check against policy %s but there was none", policy);
+                        failWithMessage(
+                                "Expected a check against policy %s but there was none", policy);
                 });
         return this;
     }
@@ -234,7 +235,8 @@ public class WorkflowTraceAssert extends AbstractObjectAssert<WorkflowTraceAsser
                 () -> {
                     isNotNull();
                     if (!actual.ruleViolated(ruleId))
-                        failWithMessage("Expected rule %s to be found broken but no check did", ruleId);
+                        failWithMessage(
+                                "Expected rule %s to be found broken but no check did", ruleId);
                 });
         return this;
     }

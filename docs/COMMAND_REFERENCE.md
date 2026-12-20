@@ -7,7 +7,7 @@ Written by `weave man --all --format markdown` from the commands themselves; do 
 ### Start here
 
 - [`weave try`](#weave-try) — Runs a bundled workflow on demo models (pre-written replies; no key, no network, nothing written) and explains each step.
-- [`weave doctor`](#weave-doctor) — Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, Fabric) and says the one thing to do for each problem.
+- [`weave doctor`](#weave-doctor) — Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, what batching each model can do, Fabric) and says the one thing to do for each problem.
 - [`weave keys`](#weave-keys) — Says which API key each model needs, whether it is set (in the environment, a .env file or the secret store; never its value), and prints how to set a missing one: a .env line for running weave yourself, or the secret store commands for a program or a server.
 - [`weave init`](#weave-init) — Creates a starter project: a Maven project with the script and its prompts in src/main/resources, the golden dataset and eval4j JUnit tests under src/test, and a README.
 - [`weave next`](#weave-next) — Looks at this project and says what to do next, in order, with the command for each step.
@@ -1119,7 +1119,7 @@ weave man doctor, weave man init, weave man next
 
 ### `weave doctor`
 
-Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, Fabric) and says the one thing to do for each problem.
+Checks the setup (Java, the script, the keys it needs by name, models, the run store, prices, what batching each model can do, Fabric) and says the one thing to do for each problem.
 
 --network also tests the connection to each provider. Exit 0 ready, 1 ready with warnings, 2 not ready.
 
@@ -1894,6 +1894,8 @@ weave eval [OPTIONS] <script>
 - `--approve` — With --requirements: record that the requirements as they stand were read and accepted. Needs --why; --approver defaults to git user.email. A later change to any case or policy makes the page say so.
 - `--approver=<name>` — With --save-baseline or --approve: who approves.
 - `--baseline` — Compare this run with the saved baselines (the current one and the one before it) and list the cases that regressed. Refused when the dataset differs, unless --allow-version-change is given.
+- `--batch` — Send the node cases' model calls as one batch per model, at the provider's batch price where it has a batch API and as ordinary calls where not. May take hours; a crashed run resumes its batch.
+- `--batch-restart` — With --batch: cancel and forget a batch recorded by an earlier run, then send a new one. Use it only once you know no batch is running, or paying again is acceptable.
 - `--changed` — Run, for real, only the cases of the agents and nodes whose prompt, model, schema, tools, policies or cases changed since the reference, plus every workflow that reaches one. Needs a cap (--max-tokens, --max-calls or --max-cost). Without a reference everything counts as changed, and it says so.
 - `--check` — Only validate the dataset: names, fields, dimensions, fixtures. No model is called.
 - `--classes=<dir|jar>` — Folder or jar with the classes of your own tasks and tools, repeatable (weave only sees what is on its class path). Default: target/classes of the project, when it has been built (mvn compile).

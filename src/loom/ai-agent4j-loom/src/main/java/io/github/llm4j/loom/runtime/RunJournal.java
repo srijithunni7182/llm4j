@@ -28,6 +28,25 @@ public interface RunJournal {
         put(stepId, new Entry("human", value));
     }
 
+    /** Where under a step's id {@link #restartBatch} is recorded. */
+    String RESTART_BATCH = "/batch-restart";
+
+    /** The journal kind of a {@link #restartBatch} record. */
+    String RESTART_BATCH_KIND = "batch_restart";
+
+    /**
+     * Settles a {@code batch for each} step that failed with {@code BATCH_STATE_UNKNOWN}
+     * (docs/specs/38-batch-requests, R13): when the run continues, the step cancels the batch it
+     * recorded, if its id was saved, and submits a new one. Use it only once the provider's console
+     * shows no batch is running, or paying for a second one is acceptable; run the workflow again
+     * to continue.
+     *
+     * @param stepId the id of the {@code batch for each} step, as the failure names it
+     */
+    default void restartBatch(String stepId) {
+        put(stepId + RESTART_BATCH, new Entry(RESTART_BATCH_KIND, Boolean.TRUE));
+    }
+
     /** Every recorded step, for inspection. */
     Map<String, Entry> all();
 

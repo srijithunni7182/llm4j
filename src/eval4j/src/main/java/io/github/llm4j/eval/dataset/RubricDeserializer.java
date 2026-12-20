@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A rubric as a list whose entries are either a line of text or {@code {text, dimension}}. Both give
- * the same list of texts; the dimensions, where written, are kept beside them.
+ * A rubric as a list whose entries are either a line of text or {@code {text, dimension}}. Both
+ * give the same list of texts; the dimensions, where written, are kept beside them.
  */
 final class RubricDeserializer extends JsonDeserializer<List<String>> {
 
@@ -45,7 +45,8 @@ final class RubricDeserializer extends JsonDeserializer<List<String>> {
                     if (text.isBlank())
                         throw JsonMappingException.from(
                                 p, "a rubric line written as an object needs its text");
-                    String dim = line.hasNonNull("dimension") ? line.get("dimension").asText() : null;
+                    String dim =
+                            line.hasNonNull("dimension") ? line.get("dimension").asText() : null;
                     texts.add(text);
                     dimensions.add(dim == null || dim.isBlank() ? null : dim.strip());
                 } else {

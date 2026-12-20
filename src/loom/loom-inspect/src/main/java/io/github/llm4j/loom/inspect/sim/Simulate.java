@@ -58,14 +58,15 @@ public final class Simulate {
               --gap SECONDS       wait between runs (default 10)
               --speed F           1.0 is a run of about four minutes; 0.2 is five times faster, 3 is slower
               --topic TEXT        the video topic (default: cold plunges and recovery)
-              --prices FILE       the price table (model = input / output per million tokens); default: the simulated models' own
+              --prices FILE       the price table (model = input / output per million tokens, model@batch for a batch); default: the simulated models' own
               --no-prices         report no cost from this process (so a price table kept on the server does the costing)
               --detail LEVEL      full, truncated (default) or metadata
               --outbox DIR        where unsent events wait (default ./loom-sim-outbox)
               --admin-password-env VAR   with --embedded, the page's admin password (from this variable) so its controls are on
               --scenario NAMES    instead of the studio workflow, run these small scenarios (comma separated), each once per run:
                                   context-fills, compaction-thrash, no-window, flaky-tool, task-diverted, task-broken, delegate-broken,
-                                  latency-spike, truncated-answers, trifecta, trifecta-accepted, injected-page, access-refused
+                                  latency-spike, truncated-answers, trifecta, trifecta-accepted, injected-page, access-refused,
+                                  batch-expired
             """;
 
     /** The command line's help text. */

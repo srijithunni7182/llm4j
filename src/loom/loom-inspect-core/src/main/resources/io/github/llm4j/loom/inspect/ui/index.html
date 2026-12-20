@@ -171,9 +171,9 @@
       <section class="cfgcard" aria-labelledby="h-prices">
         <h3 id="h-prices">Price table</h3>
         <p class="muted" id="prices-summary"></p>
-        <p class="muted small">The models your runs use. Select one and set its input and output price, in dollars per million tokens. Costs a step whose process reported tokens but no cost; costs already counted do not change.</p>
+        <p class="muted small">The models your runs use. Select one and set its input and output price, in dollars per million tokens; searches, the prompt cache and the batch price are optional. Costs a step whose process reported tokens but no cost; costs already counted do not change. A call run on a provider's batch API is priced at the batch price, or, without one, at the standard rate.</p>
         <div class="tbl-wrap"><table>
-          <thead><tr><th>Model</th><th>Used by</th><th class="r">Input $/M</th><th class="r">Output $/M</th><th></th></tr></thead>
+          <thead><tr><th>Model</th><th>Used by</th><th class="r">Input $/M</th><th class="r">Output $/M</th><th class="r">Search $/1k</th><th class="r">Cache read / write $/M</th><th class="r">Batch in / out $/M</th><th></th></tr></thead>
           <tbody id="prices-table"></tbody>
         </table></div>
         <p class="muted pad small" id="prices-none" hidden>No model has been seen yet. Add one below, or start a run.</p>
@@ -181,6 +181,11 @@
           <strong id="pb-model" class="mono"></strong>
           <label>Input <input id="pb-in" type="number" min="0" step="any" inputmode="decimal"> <span class="muted">$ per 1M tokens</span></label>
           <label>Output <input id="pb-out" type="number" min="0" step="any" inputmode="decimal"> <span class="muted">$ per 1M tokens</span></label>
+          <label>Search <input id="pb-search" type="number" min="0" step="any" inputmode="decimal" placeholder="none"> <span class="muted">$ per 1000</span></label>
+          <label>Cache read <input id="pb-cread" type="number" min="0" step="any" inputmode="decimal" placeholder="as input"> <span class="muted">$ per 1M</span></label>
+          <label>Cache write <input id="pb-cwrite" type="number" min="0" step="any" inputmode="decimal" placeholder="as input"> <span class="muted">$ per 1M</span></label>
+          <label>Batch input <input id="pb-bin" type="number" min="0" step="any" inputmode="decimal" placeholder="none"> <span class="muted">$ per 1M</span></label>
+          <label>Batch output <input id="pb-bout" type="number" min="0" step="any" inputmode="decimal" placeholder="none"> <span class="muted">$ per 1M</span></label>
           <button class="btn" id="pb-set" type="button">Set price</button>
           <button class="btn" id="pb-remove" type="button">Remove price</button>
           <button class="btn" id="pb-cancel" type="button">Cancel</button>

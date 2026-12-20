@@ -67,6 +67,11 @@ final class ScriptedModels implements LLMClientFactory {
     }
 
     @Override
+    public boolean offline() {
+        return true;
+    }
+
+    @Override
     public LLMClient createClient(String model) {
         String agent = model.startsWith(PREFIX) ? model.substring(PREFIX.length()) : model;
         // a streaming agent speaks the model's own tool protocol, because that is the loop that

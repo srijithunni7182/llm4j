@@ -9,7 +9,7 @@ It is a canonical suite of `.loom` scripts, the execution traces each must produ
 - [What is in the kit](#what-is-in-the-kit)
 - [Scenarios at a glance](#scenarios-at-a-glance)
 - [How a scenario is built](#how-a-scenario-is-built)
-- [The scenarios](#the-scenarios): [tasks](#task-steps-run) · [classification](#classification-steps-intentclassify) · [extraction](#extraction-steps-extract) · [fan-out](#bounded-fan-out-for-each--max-n) · [tools](#tools-that-compute-check-edit-and-run-phase-35) · [remote agents](#remote-agents-a2a) · [providers](#provider-declarations) · [grounding](#web-grounding) · [interventions](#interventions-steering-stopping-wrapping-up) · [attached media](#attached-media-attach) · [started workflows](#started-workflows-start-wait-cancel)
+- [The scenarios](#the-scenarios): [tasks](#task-steps-run) · [classification](#classification-steps-intentclassify) · [extraction](#extraction-steps-extract) · [fan-out](#bounded-fan-out-for-each--max-n) · [batched fan-out](#batched-fan-out-batch-for-each) · [tools](#tools-that-compute-check-edit-and-run-phase-35) · [remote agents](#remote-agents-a2a) · [providers](#provider-declarations) · [grounding](#web-grounding) · [interventions](#interventions-steering-stopping-wrapping-up) · [attached media](#attached-media-attach) · [started workflows](#started-workflows-start-wait-cancel)
 - [Running the kit](#running-the-kit)
 
 ## What is in the kit
@@ -34,6 +34,7 @@ The kit's own runner is still a stub, so the Java runtime runs each scenario in 
 | [Classification](#classification-steps-intentclassify) | `intentclassify` | `classify_basic`, `classify_unsure` | `ClassifyCtkConformanceTest` |
 | [Extraction](#extraction-steps-extract) | `extract` | `extract_fields` | `ExtractCtkConformanceTest` |
 | [Bounded fan-out](#bounded-fan-out-for-each--max-n) | `for each … max N` | `for_each_max` | `ForEachMaxCtkConformanceTest` |
+| [Batched fan-out](#batched-fan-out-batch-for-each) | `batch for each … max N` | `batch_for_each` | `BatchForEachCtkConformanceTest` |
 | [Tool kinds](#tools-that-compute-check-edit-and-run-phase-35) | `compute`, `verify`, `scan`, `workspace`, `sandbox` | `tool_compute`, `tool_verify`, `tool_scan`, `tool_workspace`, `tool_sandbox` | `ToolKindsCtkConformanceTest` |
 | [Integrations](#integrations-phase-36) | `command`, a rejected credential, declarations of `openapi`, `http`, `command` and `mcp` | `integration_command`, `integration_credential_rejected`, `integration_declarations` | `IntegrationCtkConformanceTest` |
 | [Remote agents](#remote-agents-a2a) | `delegate … to Remote`, `ask Channel` | `a2a_call` | `A2ACtkConformanceTest` |
@@ -113,6 +114,23 @@ Anything that varies from run to run (model text, timing) is kept out of the tra
 | **Mock** | `mocks/for_each_max.json` holds a plan within the bound and one over it |
 | **Trace** | `traces/for_each_max.json` holds the expected outcome of each |
 | **Java test** | `ForEachMaxCtkConformanceTest` |
+
+### Batched fan-out (`batch for each`)
+
+`batch for each item in list.path max N { one step }` sends the one `extract` or `intentclassify` of every item as one provider batch (docs/specs/38-batch-requests, R22).
+
+- Every item's request goes in **one** batch, and no ordinary call is made for an item the batch answered.
+- Each answer is stored under its key (`-> invoices[doc.id]`).
+- An item the batch did not answer (expired, failed, cancelled) goes to its own `on_failure`, with `_error` saying why.
+- A list over the bound fails before any batch is sent, as for `for each … max N`.
+- A runtime emits `batch_submitted` and `batch_ended`, with counts and never an item.
+
+| | |
+|---|---|
+| **Scenario** | `scripts/batch_for_each.loom` |
+| **Mock** | `mocks/batch_for_each.json` holds a plan within the bound, with what the batch answers for each item (one expires), and one over it |
+| **Trace** | `traces/batch_for_each.json` holds the expected outcome of each |
+| **Java test** | `BatchForEachCtkConformanceTest` |
 
 ### Tools that compute, check, edit and run (phase 35)
 
