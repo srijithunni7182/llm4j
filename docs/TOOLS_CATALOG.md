@@ -339,7 +339,7 @@ tool Pet_get { use: openapi  spec: "specs/petstore.json"  operation: "getPetById
 tool Pet_add { use: openapi  spec: "specs/petstore.json"  operation: "addPet"  effect: changes }
 ```
 
-📖 [Module README](../src/tools/extras/ai-agent4j-tools-openapi/README.md) · [Loom guide: openapi](../src/loom/ai-agent4j-loom/LOOM_GUIDE.md#openapi) · [Securing integrations](security/integrations.md) (the core `OpenAPITool` is deprecated: [OpenAPI Tool](../src/ai-agent4j/wiki/OpenAPI-Tool.md))
+📖 [Module README](../src/tools/extras/ai-agent4j-tools-openapi/README.md) · [Loom guide: openapi](../src/loom/ai-agent4j-loom/LOOM_GUIDE.md#openapi) · [Securing integrations](security/integrations.md) (the core `OpenAPITool` was removed in 6.3.0; how to move: [OpenAPI Tool](../src/ai-agent4j/wiki/OpenAPI-Tool.md#moving-from-the-old-core-classes))
 
 ### 🧩 `mcp`
 

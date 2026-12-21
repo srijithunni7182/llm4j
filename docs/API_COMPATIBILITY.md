@@ -72,6 +72,7 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | What you do | Entry |
 |---|---|---|---|
+| after 6.2.0 | The core `ai-agent4j` no longer contains `io.github.llm4j.agent.tools.openapi` (`OpenAPITool`, `OpenAPIParser`, `OpenAPISpec`, `OpenAPIEndpoint`, `OpenAPIParameter`, `RequestAuth`) and no longer depends on `swagger-parser`. Code that uses those classes stops compiling; code that used Guava, Swagger or Apache Commons classes that only arrived through `swagger-parser` stops compiling too | Add `ai-agent4j-tools-openapi` and build each tool with `new OpenApiKind().create(...)`; declare any library you used directly. Loom scripts are unaffected | [The OpenAPI tool left the core](#the-openapi-tool-left-the-core-after-620) |
 | after 6.2.0 | A retried or resumed `run` of a task that changes things, or `use` of a tool that changes things, sends the arguments recorded before its first try, not arguments worked out again | Nothing, unless a workflow relied on a resumed send picking up a new value; to send a new value, rewind to before the step | [A step that changes things records what it sends](#a-step-that-changes-things-records-what-it-sends-after-620) |
 | 6.2.0 | `weave audit` counts an agent given the result of a `run` step as reading untrusted content, unless the task is pure or returns `false` from `Task.returnsOutsideContent()`; a script can gain LA01 findings | Keep that agent away from private data or a way out, or say in the task that its result is the program's own | [Tasks: the result an agent is given](#tasks-the-result-an-agent-is-given) |
 | 6.2.0 | A condition that is not one test is a load error where it used to be read as a glued name (always false): words left over, arithmetic, an unknown function, an unclosed bracket. A bare word on the right that is also a variable of the workflow fails `weave check` | Write the test the grammar has (`and`, `or`, `not`, `contains`, `in`, `size`), `{name}` for a variable, `"word"` for a word | [Conditions](#conditions-alt-loop-until-rewind-when) |
@@ -420,6 +421,17 @@ All additive. Nothing existing changes. The default transcript behaviour is unch
 - **Behaviour change:** a retried or resumed step, and one an operator retries, sends those recorded arguments, not arguments worked out again. Before, arguments that came out different on resume made a new effect record and a new idempotency key, so an unknown outcome did not stop the step and a finished call could be made again. The audit log gains `task_args_replayed` and `use_args_replayed`.
 - A journal written by an earlier version has no such entry. A `run` step then finds its effect record by the step and the task (in the same attempt of the step), so an unknown outcome still stops it and a finished call is reused. Keys and kinds that were there before are unchanged, and an older reader ignores the new key.
 
+### The OpenAPI tool left the core (after 6.2.0)
+
+**Incompatible for Java code that used the old classes; Loom scripts are unaffected.**
+
+- Removed from `ai-agent4j`: `OpenAPITool`, `OpenAPIParser`, `OpenAPISpec`, `OpenAPIEndpoint`, `OpenAPIParameter` and `RequestAuth` in `io.github.llm4j.agent.tools.openapi`, deprecated for removal since 6.2.0, and the `swagger-parser` dependency that only they used.
+- **Why:** `swagger-parser` brought 44 of the core's 54 runtime jars (about 19 MB in all), among them Guava, two generations of the Swagger libraries and a Jackson YAML module older than the core's Jackson. The core is now a 1.2 MB jar plus 13 dependency jars (about 9 MB). `CoreWeightTest` pins the core's direct dependencies, so a new one fails the build until it is named.
+- **Added to the core's declared dependencies:** `jackson-dataformat-yaml` and `jackson-datatype-jsr310`, at the repository's Jackson version. The core already used them (YAML prompt files, dates in stored JSON) but got them through `swagger-parser`, at 2.15.
+- **Migration:** add `io.github.srijithunni7182:ai-agent4j-tools-openapi` and make one tool per operation with `new OpenApiKind().create(name, Map.of("spec", ..., "operation", ...), baseDir)`. Credentials are the `auth_header`, `auth_query` and `auth_value` options; a `CredentialSource` goes in the `lateBound` map. The table is in [OpenAPI Tool](../src/ai-agent4j/wiki/OpenAPI-Tool.md#moving-from-the-old-core-classes). An application that used Guava, Commons IO or Commons Lang without declaring them must declare them now.
+- `weave` bundles the module, so `use: openapi` keeps working with no change.
+- **Policy note:** the deprecation policy keeps a removal for a major release. This removal lands in the first release after 6.2.0, together with the first Maven Central release of `ai-agent4j-tools-openapi`, so that release should be numbered as a major one or the removal held until after it.
+
 ---
 
 ## Agents, models and providers
@@ -719,7 +731,7 @@ Newest first. The tools module moved, tool kinds say what they reach, and new ki
 - A `switch` over `Outcome.Status` or `ErrorCategory` without a default needs a case for the new value.
 - The Loom-side kind class `io.github.llm4j.loom.tools.OpenApiKind` is gone (it was package-private).
 
-**Deprecated:** `OpenAPITool`, `OpenAPIParser`, `OpenAPISpec`, `OpenAPIEndpoint` and `OpenAPIParameter` in `io.github.llm4j.agent.tools.openapi` (since 6.2.0, `forRemoval = true`; removed with `swagger-parser` from the core at the next major version). *Migration for Java users:* add `ai-agent4j-tools-openapi` and build the tool with `new OpenApiKind().create(name, options, baseDir)` (see that module's README); the options are the script's (`spec`, `operation`, `base_url`, `auth_header` and `auth_value`, ...). The old classes keep working until then and are unguarded: they use a bare `HttpClient`, and the parser fetches remote references on its own.
+**Deprecated, then removed:** `OpenAPITool`, `OpenAPIParser`, `OpenAPISpec`, `OpenAPIEndpoint` and `OpenAPIParameter` in `io.github.llm4j.agent.tools.openapi` (deprecated since 6.2.0, `forRemoval = true`; removed with `swagger-parser` from the core after 6.2.0, see [The OpenAPI tool left the core](#the-openapi-tool-left-the-core-after-620)). *Migration for Java users:* add `ai-agent4j-tools-openapi` and build the tool with `new OpenApiKind().create(name, options, baseDir)` (see that module's README); the options are the script's (`spec`, `operation`, `base_url`, `auth_header` and `auth_value`, ...). The old classes keep working until then and are unguarded: they use a bare `HttpClient`, and the parser fetches remote references on its own.
 
 **Unchanged:** every script that loads today still loads. `use: openapi spec: "x.json"` with no other option is the older all-operations tool; an `mcp` block with only `transport`, `cmd` and `effects` runs as before.
 

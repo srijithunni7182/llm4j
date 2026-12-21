@@ -59,7 +59,7 @@ Every place that took an API key as a string now also takes a `SecretRef`; the s
   host binding is checked against the request's host before it is sent. A refused or missing secret fails with an `AuthenticationException`
   without sending anything.
 * `GeminiEmbeddingProvider` (key in the `x-goog-api-key` header, never in the URL), `SerpApiSearchTool.withSecret(ref)`,
-  `WebSearchTool.withSecret(ref, cx)`, `OpenAPITool` (`apiKeyAuth(name, ref)`, `headerAuth(name, ref)`), `RestSkillRegistry.apiKey(ref)`,
+  `WebSearchTool.withSecret(ref, cx)`, `RestSkillRegistry.apiKey(ref)`,
   `SemanticMemoryConfig.geminiApiKey(ref)` / `pgPassword(ref)`, `PGVectorStore.withSecret(...)` (fetched per connection) and
   `PineconeVectorStore.withSecret(...)` (**fetched once**, when the store is created).
 

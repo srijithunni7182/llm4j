@@ -6,7 +6,7 @@ In a world full of heavy AI frameworks, **AI Agent4J** is built on a different p
 
 Most AI frameworks try to hide the LLM behind complex abstractions. **AI Agent4J** gives you full control.
 
-1. **Lightweight (about 440 KB)**: No massive dependency trees. We don't pull in Spring Boot, Netty, or Hibernate unless you explicitly ask for the Addons.
+1. **Lightweight**: the core jar is about 1.2 MB, and everything it pulls in is 13 jars (about 9 MB: Jackson, OkHttp, SLF4J, Commons Math and jsoup). A test fails the build if the core gains a dependency nobody named. No massive dependency trees. We don't pull in Spring Boot, Netty, or Hibernate unless you explicitly ask for the Addons.
 2. **Pure, Typed Java**: No complex XML or annotation-driven magic. It's just clean, object-oriented Java code that your IDE (and an LLM) can understand instantly.
 3. **Multi-Provider by Design**: Gemini, Claude, Sarvam and Ollama sit behind one tested contract. Switching from a hosted model to a local Llama model is a one-liner, and `RoutingLLMClient` can route between them.
 
@@ -17,7 +17,7 @@ Most AI frameworks try to hide the LLM behind complex abstractions. **AI Agent4J
 | Feature | **AI Agent4J** | LangChain4j | Spring AI |
 | :--- | :--- | :--- | :--- |
 | **Startup Time** | Near-instant | Moderate | Slower (Spring Overhead) |
-| **Binary Size** | Small (about 440 KB) | Large | Large |
+| **Binary Size** | Small (1.2 MB jar, 13 dependency jars) | Large | Large |
 | **Learning Curve** | 15 minutes | Days | Moderate (if you know Spring) |
 | **Transparency** | High (Pure ReAct loop) | Lower (Complex Chains) | Moderate |
 | **Deterministic Planning** | Optional (ToolRegistry) | Low | Low |

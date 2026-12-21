@@ -1,111 +1,115 @@
 # OpenAPI Tool
 
-> **Deprecated since 6.2.0.** The `OpenAPITool` below has none of the address rules, size caps or retry rules of the `http` tool, and it exposes a whole API under one effect. Use the `openapi` tool kind of [`ai-agent4j-tools-openapi`](../../tools/extras/ai-agent4j-tools-openapi/README.md): one tool per operation, each with its own declared effect and a pin, called through the guarded HTTP layer. In Loom, `weave connect openapi` writes the declarations. The core classes go away at the next major version; the migration is in [the 6.2 release notes](../../../docs/RELEASE_NOTES_6_2_0.md).
+Give an agent the operations of a REST API you chose, straight from its OpenAPI 3 description, without writing a `Tool`
+class for each one.
 
-The `OpenAPITool` is a powerful, dynamic tool that allows your ReAct agents to automatically discover and interact with any REST API described by an OpenAPI (Swagger) specification.
+> **This lives in its own module now.** Since 6.3.0 the OpenAPI tool is not part of the core `ai-agent4j` library. Add
+> [`ai-agent4j-tools-openapi`](../../tools/extras/ai-agent4j-tools-openapi/README.md) when you want it. The OpenAPI
+> parser it needs brings about forty jars of its own, and keeping it out of the core keeps every other application
+> small. The old core classes in `io.github.llm4j.agent.tools.openapi` (`OpenAPITool`, `OpenAPIParser`, ...) were
+> removed; how to move is under [Moving from the old core classes](#moving-from-the-old-core-classes).
 
-Instead of manually creating a `Tool` class for every API endpoint, you simply provide the OpenAPI spec, and the agent figures out the rest!
-
-## Features
-
-- **Automatic Discovery**: Parses OpenAPI 3.0+ and Swagger 2.0 specs to find all available endpoints.
-- **Dynamic Tooling**: Automatically generates tool descriptions and parameter requirements for the LLM.
-- **Authentication**: Supports API Key (Query/Header) and Bearer Token authentication.
-- **Smart Execution**: Handles parameter substitution (path, query) and executes HTTP requests automatically.
-- **Response Handling**: Automatically truncates large responses to prevent context overflow.
-
-## Usage
-
-### 1. Add Dependency
-
-Ensure you have the `swagger-parser` dependency (included in `ai-agent4j`):
+## 1. Add the module
 
 ```xml
 <dependency>
-    <groupId>io.swagger.parser.v3</groupId>
-    <artifactId>swagger-parser</artifactId>
-    <version>2.1.19</version>
+    <groupId>io.github.srijithunni7182</groupId>
+    <artifactId>ai-agent4j-tools-openapi</artifactId>
+    <version>${llm4j.version}</version>
 </dependency>
 ```
 
-### 2. Create the Tool
+In Loom you need nothing: `weave` bundles the module, so `use: openapi` works out of the box.
 
-You can create an `OpenAPITool` from a URL, a local file, or a raw string.
+## 2. One tool per operation
 
-```java
-import io.github.llm4j.agent.tools.openapi.OpenAPITool;
-
-// Example: AviationStack API
-OpenAPITool aviationTool = OpenAPITool.builder()
-    .name("AviationStack")
-    .specLocation("https://api.aviationstack.com/openapi.json") // URL or File Path
-    .apiKeyAuth("access_key", System.getenv("AVIATION_STACK_API_KEY")) // Auth
-    .build();
-```
-
-### 3. Add to Agent
-
-Add the tool to your `ReActAgent` just like any other tool.
+One description usually holds both reads (`GET /pet/{petId}`) and changes (`POST /pet`). They do different things, so
+each operation you want becomes its own tool, with its own effect and, in Loom, its own approval:
 
 ```java
+import io.github.llm4j.tools.openapi.OpenApiKind;
+
+Tool getPet = new OpenApiKind().create("Pet_get", Map.of(
+        "spec", "specs/petstore.json",          // a path or an https address; JSON or YAML
+        "operation", "getPetById",              // the operationId
+        "base_url", "https://petstore3.swagger.io/api/v3"), Path.of("."));
+
 ReActAgent agent = ReActAgent.builder()
-    .llmClient(client)
-    .addTool(aviationTool)
-    .addTool(new CurrentTimeTool())
-    .build();
+        .llmClient(client)
+        .addTool(getPet)
+        .build();
+
+AgentResult result = agent.run("Is pet 1 still available?");
 ```
 
-### 4. Run the Agent
+The tool's arguments are that operation's own parameters, typed from the description (`petId` is a whole number), plus
+`body` for an operation that takes one. An argument the operation does not have is refused before any request is made.
 
-The agent can now use any endpoint defined in the spec!
+In a Loom script, `weave connect openapi` reads the description and writes the declarations for you:
+
+```text
+tool Pet_get { use: openapi  spec: "specs/petstore.json"  operation: "getPetById"  effect: reads }
+tool Pet_add { use: openapi  spec: "specs/petstore.json"  operation: "addPet"  effect: changes }
+agent Shop { tools: [Pet_get, Pet_add]  approve: [Pet_add] }
+```
+
+## 3. Credentials
+
+Put the credential in a header or a query parameter:
 
 ```java
-// The agent will discover the /flights endpoint and use it
-AgentResult result = agent.run("What is the status of flight AA100?");
-System.out.println(result.getFinalAnswer());
+Map.of("spec", "specs/flights.json", "operation", "getFlights",
+       "auth_query", "access_key", "auth_value", System.getenv("AVIATION_STACK_API_KEY"))
+
+Map.of("spec", "specs/crm.json", "operation", "listContacts",
+       "auth_header", "Authorization", "auth_value", "Bearer " + token)
 ```
 
-## Authentication Options
-
-The `OpenAPITool` builder supports common authentication methods:
-
-### API Key in Query Parameter
-```java
-.apiKeyAuth("access_key", "YOUR_KEY")
-```
-
-### API Key/Token in Header
-```java
-.headerAuth("Authorization", "Bearer YOUR_TOKEN")
-.headerAuth("X-API-Key", "YOUR_KEY")
-```
-
-### A credential asked for on every request
-
-When the API must be called **as the person the agent works for** (an OAuth access token that expires), give the tool a `CredentialSource`
-instead of a string. It is asked for on every request, so a token refreshed since the last one is used at once:
+When the API must be called **as the person the agent works for** (an OAuth token that expires), hand the tool a
+`CredentialSource` instead. It is asked for on every request, so a refreshed token is used at once; a `401` asks it once
+more, and a second refusal fails as `credential_rejected` with the server's challenge (secrets removed):
 
 ```java
-.headerAuth("Authorization", new CredentialSource() {
-    public String get() { return "Bearer " + tokens.accessTokenFor(userId); }   // refresh with the refresh token when expired
-    public void rejected() { tokens.dropAccessToken(userId); }                  // the server said 401
-})
+CredentialSource token = new CredentialSource() {
+    public String get() { return "Bearer " + tokens.accessTokenFor(userId); }
+    public void rejected() { tokens.dropAccessToken(userId); }
+};
+Tool contacts = new OpenApiKind().create("Contacts",
+        Map.of("spec", "specs/crm.json", "operation", "listContacts", "auth_header", "Authorization"),
+        Map.of("auth_value", token), Path.of("."), EffectContext.noop());
 ```
 
-- On a 401 the tool calls `rejected()`, asks for the credential again and repeats the request **once**.
-- A credential from a source is only sent over `https://` (or to this machine). The agent chooses the path, never the host.
-- A value the source cannot give becomes the observation `Error: credential unavailable: …`; a token is never in the error or the log, and is masked if the API echoes it.
-- In a Loom script this is `auth_value: invoker.token`; see "Running as the person who runs the workflow" in the Loom guide.
+- `rejected()` is called when the server answers `401`; the source can drop the old token before it is asked again.
+- A credential from a source is only sent over `https://` (or to this machine).
+- A token is never in an error or a log, and is masked if the API echoes it.
 
-## How It Works
+In Loom this is `auth_value: invoker.token`; see "Running as the person who runs the workflow" in the Loom guide.
 
-1. **Parsing**: The tool parses the OpenAPI spec and extracts all `GET`, `POST`, `PUT`, `DELETE` operations.
-2. **Description**: It generates a comprehensive description for the LLM, listing all endpoints and their parameters.
-3. **Planning**: The LLM uses this description to decide which endpoint to call and what parameters to provide.
-4. **Execution**: The tool constructs the HTTP request, substituting path variables and adding query parameters/headers, then executes it using Java's `HttpClient`.
-5. **Observation**: The API response is returned to the LLM as an observation.
+## What the module guards
 
-## Best Practices
+- Every call goes through the same HTTP layer as the `http` tool: address rules (no private or cloud-metadata address
+  unless you name it in `base_url`), timeouts, size caps, and retries that know "never sent" from "may have been
+  delivered".
+- The description is untrusted text. The parser never fetches anything itself; the module reads the description and each
+  external `$ref` through the guarded layer.
+- A long or binary answer can be kept whole on disk with `save_dir`, instead of filling the model's context.
 
-- **Filter Specs**: If an API has hundreds of endpoints, consider creating a smaller, focused OpenAPI spec with only the endpoints you need to avoid overwhelming the LLM.
-- **Descriptions**: Ensure your OpenAPI spec has good `summary` and `description` fields for each endpoint/parameter, as the LLM relies on these to understand how to use the API.
+Every option is listed in the [module README](../../tools/extras/ai-agent4j-tools-openapi/README.md#options-and-arguments).
+
+## Moving from the old core classes
+
+| Before (core, up to 6.2.0) | Now (`ai-agent4j-tools-openapi`) |
+|---|---|
+| `OpenAPITool.builder().name(n).specLocation(s).build()`, one tool for every endpoint | `new OpenApiKind().create(n, Map.of("spec", s, "operation", id), baseDir)`, one tool per operation |
+| The model passed `endpoint`, `method`, `parameters`, `body` | The operation's own typed parameters, plus `body` |
+| `.apiKeyAuth(name, key)` | `"auth_query", name, "auth_value", key` |
+| `.headerAuth(name, value)` | `"auth_header", name, "auth_value", value` |
+| `.headerAuth(name, credentialSource)` | the `lateBound` map: `Map.of("auth_value", credentialSource)` |
+| `.apiKeyAuth(name, SecretRef)` | resolve the secret yourself, or use `secret.NAME` in a Loom script |
+
+If you need the old all-endpoints shape for a while, leave out `operation`: the tool then exposes every operation with
+the old arguments. `weave audit` reports it (LA34), because it gives the model the whole API under one effect.
+
+---
+
+*Related: [MCP Integration](MCP-Integration.md) · [Tools catalog](../../../docs/TOOLS_CATALOG.md)*

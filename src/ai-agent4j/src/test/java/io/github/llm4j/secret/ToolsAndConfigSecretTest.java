@@ -6,12 +6,8 @@ import io.github.llm4j.agent.memory.SemanticMemoryConfig;
 import io.github.llm4j.agent.skill.RestSkillRegistry;
 import io.github.llm4j.agent.tools.SerpApiSearchTool;
 import io.github.llm4j.agent.tools.WebSearchTool;
-import io.github.llm4j.agent.tools.openapi.OpenAPIEndpoint;
-import io.github.llm4j.agent.tools.openapi.OpenAPISpec;
-import io.github.llm4j.agent.tools.openapi.OpenAPITool;
 import io.github.llm4j.config.LLMConfig;
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
@@ -212,77 +208,8 @@ class ToolsAndConfigSecretTest {
         assertEquals(2, server.getRequestCount(), "the refused search sent nothing");
     }
 
-    // ---- OpenAPI tool and REST skills
+    // ---- REST skills (the OpenAPI tool's credential tests moved to ai-agent4j-tools-openapi)
     // ---------------------------------------------------------------------------
-
-    private OpenAPITool openApi(OpenAPITool.Builder b) {
-        OpenAPISpec spec =
-                OpenAPISpec.builder()
-                        .title("t")
-                        .version("1")
-                        .servers(List.of(base()))
-                        .endpoints(
-                                List.of(
-                                        OpenAPIEndpoint.builder()
-                                                .path("/ping")
-                                                .method("GET")
-                                                .summary("ping")
-                                                .parameters(List.of())
-                                                .build()))
-                        .build();
-        return b.name("api").spec(spec).build();
-    }
-
-    private static final Map<String, Object> PING = Map.of("endpoint", "/ping", "method", "GET");
-
-    @Test
-    void openApiToolFetchesQueryAndHeaderCredentialsPerRequest() throws Exception {
-        store.put("q", FakeKeys.ONE);
-        store.put("h", "Bearer " + FakeKeys.TWO);
-        OpenAPITool tool =
-                openApi(
-                        OpenAPITool.builder()
-                                .apiKeyAuth("api_key", SecretRef.of(store, "q"))
-                                .headerAuth("Authorization", SecretRef.of(store, "h")));
-        server.enqueue(new MockResponse().setBody("{}"));
-        tool.execute(PING);
-        RecordedRequest r = server.takeRequest();
-        assertTrue(r.getPath().contains("api_key=" + FakeKeys.ONE), r.getPath());
-        assertEquals("Bearer " + FakeKeys.TWO, r.getHeader("Authorization"));
-        store.put("q", "rotated-0003");
-        server.enqueue(new MockResponse().setBody("{}"));
-        tool.execute(PING);
-        assertTrue(server.takeRequest().getPath().contains("api_key=rotated-0003"));
-    }
-
-    @Test
-    void openApiToolDoesNotReturnOrLogACredentialTheServerEchoes() throws Exception {
-        store.put("q", FakeKeys.ONE);
-        OpenAPITool tool =
-                openApi(
-                        OpenAPITool.builder()
-                                .apiKeyAuth("api_key", SecretRef.of(store, "q"))
-                                .headerAuth("X-Literal", "literal-credential-0009"));
-        server.enqueue(
-                new MockResponse()
-                        .setResponseCode(401)
-                        .setBody("rejected " + FakeKeys.ONE + " and literal-credential-0009"));
-        String result = tool.execute(PING);
-        assertFalse(result.contains(FakeKeys.ONE), result);
-        assertFalse(result.contains("literal-credential-0009"), result);
-        assertTrue(result.contains("***"), result);
-    }
-
-    @Test
-    void openApiToolRefusesAHostTheSecretIsNotBoundTo() throws Exception {
-        store.put("q", FakeKeys.ONE, SecretMetadata.allowing("api.example.com"));
-        OpenAPITool tool =
-                openApi(OpenAPITool.builder().apiKeyAuth("api_key", SecretRef.of(store, "q")));
-        String result = tool.execute(PING);
-        assertTrue(result.contains("credential unavailable"), result);
-        assertFalse(result.contains(FakeKeys.ONE));
-        assertEquals(0, server.getRequestCount());
-    }
 
     @Test
     void restSkillRegistryFetchesItsKeyPerRequestAndScrubsErrors() throws Exception {

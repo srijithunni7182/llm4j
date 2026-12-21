@@ -176,22 +176,22 @@ for (var tool : mcpClient.listTools()) {
 
 ## 8. Dynamic Tools (OpenAPI)
 
-The library supports generating tools dynamically from OpenAPI specifications.
+Tools can be made from an OpenAPI description, one tool per operation. This is the `ai-agent4j-tools-openapi` module,
+not the core (the core has no OpenAPI classes since 6.3.0).
 
 ```java
-import io.github.llm4j.agent.tools.openapi.OpenAPITool;
+import io.github.llm4j.tools.openapi.OpenApiKind;
 
-// Create tool from URL or file
-OpenAPITool aviationTool = OpenAPITool.builder()
-    .name("AviationStack")
-    .specLocation("https://api.aviationstack.com/openapi.json")
-    .apiKeyAuth("access_key", "YOUR_KEY")
-    .build();
+// One operation of the description as one tool
+Tool getPet = new OpenApiKind().create("Pet_get", Map.of(
+        "spec", "specs/petstore.json",       // path or https address
+        "operation", "getPetById",
+        "base_url", "https://petstore3.swagger.io/api/v3"), Path.of("."));
 
 // Add to agent
 agent = ReActAgent.builder()
     .llmClient(client)
-    .addTool(aviationTool)
+    .addTool(getPet)
     .build();
 ```
 
@@ -231,5 +231,5 @@ LLMClient client = new DefaultLLMClient(new MyCustomProvider());
 | **Philosophy** | **Provider-neutral & Lightweight**. One contract over Gemini, Claude, Sarvam and Ollama, with no vendor SDKs. | **Model-Agnostic & Heavy**. Generic abstractions. |
 | **Agentic Loop** | **Transparent ReAct**. Full visibility via `AgentEventListener`. | Hidden behind complex `AgentExecutor` abstractions. |
 | **Tooling Standard** | **MCP First**. Native Model Context Protocol support. | Experimental or via adapters. |
-| **Dependency Footprint** | **Small (about 440 KB)**. No vendor SDKs; OkHttp + Jackson. | **Large**. Pulls in heavy frameworks. |
+| **Dependency Footprint** | **Small**: a 1.2 MB jar plus 13 dependency jars (about 9 MB). No vendor SDKs; OkHttp + Jackson. | **Large**. Pulls in heavy frameworks. |
 | **Streaming** | **Granular Thought Streaming**. Stream reasoning steps, not just tokens. | Usually just token streaming. |

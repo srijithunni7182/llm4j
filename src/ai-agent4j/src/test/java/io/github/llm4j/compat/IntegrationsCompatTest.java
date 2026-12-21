@@ -1,6 +1,7 @@
 package io.github.llm4j.compat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.llm4j.agent.tool.Outcome;
 import io.github.llm4j.telemetry.ErrorCategory;
@@ -9,26 +10,26 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Phase 36, D2 and D16 (G92): what stays for existing code. The core OpenAPI classes are deprecated
- * for removal, not removed; {@code credential_rejected} is added to the end of the public enums, so
- * no existing value moves.
+ * Phase 36, D2 and D16 (G92): what stays for existing code. The core OpenAPI classes, deprecated
+ * for removal since 6.2.0, left the core in 6.3.0 with {@code swagger-parser}; the {@code
+ * ai-agent4j-tools-openapi} module replaces them. {@code credential_rejected} is added to the end
+ * of the public enums, so no existing value moves.
  */
 class IntegrationsCompatTest {
 
     @Test
-    void theCoreOpenapiClassesAreDeprecatedForRemovalAndStillThere() throws Exception {
+    void theCoreOpenapiClassesAreGoneAndTheExtrasModuleReplacesThem() {
         for (String name :
                 List.of(
                         "OpenAPITool",
                         "OpenAPIParser",
                         "OpenAPISpec",
                         "OpenAPIEndpoint",
-                        "OpenAPIParameter")) {
-            Class<?> type = Class.forName("io.github.llm4j.agent.tools.openapi." + name);
-            Deprecated deprecated = type.getAnnotation(Deprecated.class);
-            assertThat(deprecated).as(name).isNotNull();
-            assertThat(deprecated.forRemoval()).as(name).isTrue();
-            assertThat(deprecated.since()).as(name).isEqualTo("6.2.0");
+                        "OpenAPIParameter",
+                        "RequestAuth")) {
+            assertThatThrownBy(() -> Class.forName("io.github.llm4j.agent.tools.openapi." + name))
+                    .as(name)
+                    .isInstanceOf(ClassNotFoundException.class);
         }
     }
 

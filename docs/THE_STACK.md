@@ -25,13 +25,13 @@ flowchart LR
 
 ### 🏗️ [ai-agent4j](../src/ai-agent4j/): *"How do I build an agent?"*
 
-The core library, about 440 KB with no vendor SDKs.
+The core library: a 1.2 MB jar, 13 dependency jars (about 9 MB) and no vendor SDKs.
 
 - **Reasoning and acting.** ReAct agents reason, call tools, and correct themselves.
 - **Where tools come from.**
   - your own classes;
   - built-ins such as a calculator and web search;
-  - any REST API, via its [OpenAPI spec](../src/ai-agent4j/wiki/OpenAPI-Tool.md);
+  - any REST API, via its [OpenAPI spec](../src/ai-agent4j/wiki/OpenAPI-Tool.md) (the `ai-agent4j-tools-openapi` module);
   - any [MCP server](../src/ai-agent4j/wiki/MCP-Integration.md).
 - **Building blocks.**
   - Memory: [short-term and semantic](../src/ai-agent4j/wiki/Memory-and-Persistence.md).

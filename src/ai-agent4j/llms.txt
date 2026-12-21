@@ -1,6 +1,6 @@
 # ai-agent4j
 
-> The core of llm4j: a lightweight ReAct agent library for Java 17, with no vendor SDKs (about 440 KB). It supports Gemini, Anthropic Claude, Sarvam, local Ollama models, OpenAI, xAI, Kimi, Qwen, Perplexity and any OpenAI-style server behind one contract. Agents are ordinary objects built with a builder: a client, tools, skills, memory, an approval callback and a budget.
+> The core of llm4j: a lightweight ReAct agent library for Java 17, with no vendor SDKs (a 1.2 MB jar plus 13 dependency jars, about 9 MB). It supports Gemini, Anthropic Claude, Sarvam, local Ollama models, OpenAI, xAI, Kimi, Qwen, Perplexity and any OpenAI-style server behind one contract. Agents are ordinary objects built with a builder: a client, tools, skills, memory, an approval callback and a budget.
 
 Maven: `io.github.srijithunni7182:ai-agent4j:5.0`. This file covers the core library. For the whole stack (tools, Loom workflows, Engram, eval4j, security), see the [repository llms.txt](https://github.com/srijithunni7182/llm4j/blob/main/llms.txt).
 
@@ -28,7 +28,7 @@ Maven: `io.github.srijithunni7182:ai-agent4j:5.0`. This file covers the core lib
 - Tool calling: `ReActAgent` uses native tool calling on Gemini and Claude by default (`toolCalling(AUTO | NATIVE | TEXT)`); declare arguments with `Tool.getParametersSchema()` and `ToolSchema`. `LLMClient.supportsToolCalling()`; `LLMRequest.tools`, `LLMResponse.getToolCalls()`, `Message.toolResult(...)`. See [Native Tool Calling](wiki/Native-Tool-Calling.md).
 - `SecretStore` / `SecretRef` (`io.github.llm4j.secret`): keys live in `InMemorySecretStore`, `EncryptedFileSecretStore` (consumer chooses path and `MasterKey`) or `EnvSecretStore`; pass `LLMConfig.builder().apiKey(SecretRef.of(store, "NAME"))` and the component fetches the key per request, honouring `SecretMetadata.allowedHosts`. See [Secret Store](wiki/Secret-Store.md).
 - `Task` (`io.github.llm4j.agent.task`): a deterministic step with no model. `run(TaskContext)` returns a `TaskResult`; `effect()` is `NONE | READS | CHANGES` (default `CHANGES`) and `policy()` is an `EffectPolicy`. A task is never offered to a model; Loom runs it with `run Name(arg = value) -> result`. Register with `TaskRegistry` or `META-INF/services`. See [Creating Tasks](wiki/Creating-Tasks.md).
-- Built-ins: calculator, date and time, web search. `McpClient` and `McpToolAdapter` bring in tools from MCP servers; the OpenAPI tool turns a REST spec into tools, and can take its credential from a `CredentialSource` asked for on every request (a user's refreshed OAuth token).
+- Built-ins: calculator, date and time, web search. `McpClient` and `McpToolAdapter` bring in tools from MCP servers; the OpenAPI tool, which turns each operation of a REST spec into a tool, is in the separate `ai-agent4j-tools-openapi` module (not the core since 6.3.0) and can take its credential from a `CredentialSource` asked for on every request (a user's refreshed OAuth token).
 - Effect contracts for tools that change the world:
   - `Effectful`: is this call a read or an effect?
   - `EffectJournal`: record effects so they are never repeated;
