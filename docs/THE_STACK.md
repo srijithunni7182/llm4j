@@ -25,7 +25,7 @@ flowchart LR
 
 ### 🏗️ [ai-agent4j](../src/ai-agent4j/): *"How do I build an agent?"*
 
-The core library: a 1.2 MB jar, 13 dependency jars (about 8.5 MB) and no vendor SDKs.
+The core library: a 1.2 MB jar, 13 dependency jars (about 9 MB) and no vendor SDKs.
 
 - **Reasoning and acting.** ReAct agents reason, call tools, and correct themselves.
 - **Where tools come from.**

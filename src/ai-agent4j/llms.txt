@@ -1,6 +1,6 @@
 # ai-agent4j
 
-> The core of llm4j: a lightweight ReAct agent library for Java 17, with no vendor SDKs (a 1.2 MB jar plus 13 dependency jars, about 8.5 MB). It supports Gemini, Anthropic Claude, Sarvam, local Ollama models, OpenAI, xAI, Kimi, Qwen, Perplexity and any OpenAI-style server behind one contract. Agents are ordinary objects built with a builder: a client, tools, skills, memory, an approval callback and a budget.
+> The core of llm4j: a lightweight ReAct agent library for Java 17, with no vendor SDKs (a 1.2 MB jar plus 13 dependency jars, about 9 MB). It supports Gemini, Anthropic Claude, Sarvam, local Ollama models, OpenAI, xAI, Kimi, Qwen, Perplexity and any OpenAI-style server behind one contract. Agents are ordinary objects built with a builder: a client, tools, skills, memory, an approval callback and a budget.
 
 Maven: `io.github.srijithunni7182:ai-agent4j:5.0`. This file covers the core library. For the whole stack (tools, Loom workflows, Engram, eval4j, security), see the [repository llms.txt](https://github.com/srijithunni7182/llm4j/blob/main/llms.txt).
 

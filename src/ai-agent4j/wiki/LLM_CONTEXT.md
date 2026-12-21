@@ -231,5 +231,5 @@ LLMClient client = new DefaultLLMClient(new MyCustomProvider());
 | **Philosophy** | **Provider-neutral & Lightweight**. One contract over Gemini, Claude, Sarvam and Ollama, with no vendor SDKs. | **Model-Agnostic & Heavy**. Generic abstractions. |
 | **Agentic Loop** | **Transparent ReAct**. Full visibility via `AgentEventListener`. | Hidden behind complex `AgentExecutor` abstractions. |
 | **Tooling Standard** | **MCP First**. Native Model Context Protocol support. | Experimental or via adapters. |
-| **Dependency Footprint** | **Small**: a 1.2 MB jar plus 13 dependency jars (about 8.5 MB). No vendor SDKs; OkHttp + Jackson. | **Large**. Pulls in heavy frameworks. |
+| **Dependency Footprint** | **Small**: a 1.2 MB jar plus 13 dependency jars (about 9 MB). No vendor SDKs; OkHttp + Jackson. | **Large**. Pulls in heavy frameworks. |
 | **Streaming** | **Granular Thought Streaming**. Stream reasoning steps, not just tokens. | Usually just token streaming. |
