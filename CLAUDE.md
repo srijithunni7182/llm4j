@@ -121,7 +121,7 @@ A test is tagged `@Tag("slow")` when it is correct but takes more than about fiv
   - **Never lower a limit, add an exclusion or `@Disabled` a test to get green.** Write the missing test.
 - **Mutation testing (PIT):**
   - Coverage shows a line ran. PIT shows a test would notice if the line were wrong.
-  - Existing profiles: `mutation-invoker` and `mutation-classify` in `ai-agent4j` (credentials and OpenAPI auth at an 85% threshold; classification at 75%), and `mutation` in `ai-agent4j-loom` (the ladder language and engine).
+  - Existing profiles: `mutation-invoker` and `mutation-classify` in `ai-agent4j` (invoker credentials at an 85% threshold; classification at 75%), and `mutation` in `ai-agent4j-loom` (the ladder language and engine).
   - When you change code in those areas, run the profile and don't let the score drop. Kill surviving mutants with better assertions; don't exclude them.
   - For new security-critical or decision-making logic, add its classes to a mutation profile.
 - **Test the guards themselves:** security controls are tested like features. A test should fail if the guard is removed, so check it once by breaking the guard on purpose.

@@ -124,16 +124,15 @@ EchoTool echo = new EchoTool();
 String result = echo.execute(Map.of("text", "Hello")); // Returns "Hello"
 ```
 
-### OpenAPITool
+### OpenAPI operations
 
-Dynamic tool that discovers endpoints from an OpenAPI specification:
+One operation of a REST API's OpenAPI description as one tool. It lives in the `ai-agent4j-tools-openapi` module, not in
+the core:
 
 ```java
-OpenAPITool tool = OpenAPITool.builder()
-    .name("AviationStack")
-    .specLocation("https://api.aviationstack.com/openapi.json")
-    .apiKeyAuth("access_key", "YOUR_KEY")
-    .build();
+Tool getPet = new OpenApiKind().create("Pet_get", Map.of(
+        "spec", "specs/petstore.json", "operation", "getPetById",
+        "base_url", "https://petstore3.swagger.io/api/v3"), Path.of("."));
 ```
 
 See [OpenAPI Tool](OpenAPI-Tool.md) for details.

@@ -52,11 +52,20 @@
             <version>${slf4j.version}</version>
         </dependency>
 
-        <!-- OpenAPI/Swagger Parser -->
+        <!--
+            YAML prompt files (FileSystemPromptRegistry) and java.time in stored JSON (FileAuditLogger,
+            FileConversationStore). These used to arrive through swagger-parser, at an older version than
+            jackson-databind; they are declared here at the repository's one Jackson version.
+        -->
         <dependency>
-            <groupId>io.swagger.parser.v3</groupId>
-            <artifactId>swagger-parser</artifactId>
-            <version>2.1.19</version>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>${jackson.version}</version>
         </dependency>
 
         <!-- Vector similarity calculations for RAG -->
@@ -140,6 +149,29 @@
 
     <build>
         <plugins>
+            <!--
+                The weight rule for the core (principle 8): the resolved direct dependencies are written to
+                target/weight/dependencies.txt before the tests run, and CoreWeightTest pins that list. A new
+                dependency of the core fails the build until the test names it.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>weight-rule</id>
+                        <phase>process-test-resources</phase>
+                        <goals><goal>list</goal></goals>
+                        <configuration>
+                            <excludeTransitive>true</excludeTransitive>
+                            <outputFile>${project.build.directory}/weight/dependencies.txt</outputFile>
+                            <outputScope>true</outputScope>
+                            <sort>true</sort>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- The whole module keeps at least 80% of its lines covered by the default tests (83.9% when this was set) -->
             <plugin>
                 <groupId>org.jacoco</groupId>
@@ -158,7 +190,6 @@
                                         <include>io.github.llm4j.secret.InvokerCredentials*</include>
                                         <include>io.github.llm4j.secret.CredentialSource</include>
                                         <include>io.github.llm4j.secret.MissingInvokerCredentialException</include>
-                                        <include>io.github.llm4j.agent.tools.openapi.RequestAuth*</include>
                                     </includes>
                                     <limits>
                                         <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.90</minimum></limit>
@@ -261,12 +292,9 @@
                                 <param>io.github.llm4j.secret.InvokerCredentials*</param>
                                 <param>io.github.llm4j.secret.CredentialSource</param>
                                 <param>io.github.llm4j.secret.MissingInvokerCredentialException</param>
-                                <param>io.github.llm4j.agent.tools.openapi.RequestAuth*</param>
-                                <param>io.github.llm4j.agent.tools.openapi.OpenAPITool*</param>
                             </targetClasses>
                             <targetTests>
                                 <param>io.github.llm4j.secret.InvokerCredentialsTest</param>
-                                <param>io.github.llm4j.agent.tools.openapi.*Test</param>
                             </targetTests>
                             <threads>4</threads>
                             <timeoutFactor>3</timeoutFactor>

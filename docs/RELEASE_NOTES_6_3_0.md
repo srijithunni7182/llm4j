@@ -88,3 +88,13 @@ A test that checks each call against a limit misses a limit that is split up: tw
 
 - `AgentResultAssert.hasToolArgumentTotalPerGroupAtMost(tool, amountKey, groupKey, max)` adds up the amount argument of the tool's executed calls for each value of the grouping argument (such as an order id) and fails when any group goes over `max`. Calls that were blocked, rejected or failed are not counted. A call with no numeric amount or no group value fails the check instead of being skipped.
 - For one total across the whole run, `extractingToolArgument` already gives you every value to add up. See [Assertions](../src/eval4j/docs/ASSERTIONS.md).
+
+## A lighter core: the OpenAPI tool left it
+
+The core library pulled in 54 jars, about 19 MB, and 44 of them came from the OpenAPI parser that one deprecated class used. They included Guava, two generations of the Swagger libraries, and a Jackson YAML module older than the rest of Jackson.
+
+- **Incompatible for Java users of the old classes.** `OpenAPITool`, `OpenAPIParser`, `OpenAPISpec`, `OpenAPIEndpoint`, `OpenAPIParameter` and `RequestAuth` (`io.github.llm4j.agent.tools.openapi`, deprecated since 6.2.0) are gone, and so is `swagger-parser`. Add `ai-agent4j-tools-openapi` and make one tool per operation with `new OpenApiKind().create(...)`; the before-and-after table is in [OpenAPI Tool](../src/ai-agent4j/wiki/OpenAPI-Tool.md#moving-from-the-old-core-classes). If your application used Guava, Commons IO or Commons Lang without declaring them, declare them now.
+- **Loom scripts are unaffected:** `weave` bundles the module, so `use: openapi` works as before.
+- **The core is now a 1.2 MB jar plus 13 dependency jars, about 8.5 MB.** It declares `jackson-dataformat-yaml` and `jackson-datatype-jsr310` itself, at the same version as the rest of Jackson; it used them before but got them, older, through the parser.
+- **A test keeps it that way.** `CoreWeightTest` pins the core's direct dependencies, so a new one fails the build until it is named and justified.
+- The wiki and the docs no longer show the old core class, and the size they gave (about 440 KB) is corrected.

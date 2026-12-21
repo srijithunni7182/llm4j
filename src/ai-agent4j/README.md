@@ -20,7 +20,7 @@
 
 | 📏 **Lines of Code** | 🧪 **Test Cases** | ⏱️ **Development Time** | 📦 **Commits** | 🧠 **Supported LLMs** | 🪶 **Library Size** |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **17,000+** | **650+** | **1.5+ Months** | **100+** | **Gemini, Claude, Sarvam, Ollama** | **~440 KB** |
+| **17,000+** | **650+** | **1.5+ Months** | **100+** | **Gemini, Claude, Sarvam, Ollama** | **~1.2 MB jar** |
 
 ---
 

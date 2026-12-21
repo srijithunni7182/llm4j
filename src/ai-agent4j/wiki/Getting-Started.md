@@ -234,20 +234,19 @@ System.out.println("Answer: " + result.getFinalAnswer());
 
 ### Use OpenAPI Tools
 
-Automatically discover and use REST APIs:
+Turn the operations of a REST API's OpenAPI description into tools. Add the `ai-agent4j-tools-openapi` module (it is
+not in the core, because its parser brings about forty jars), then make one tool per operation you want:
 
 ```java
-import io.github.llm4j.agent.tools.openapi.OpenAPITool;
+import io.github.llm4j.tools.openapi.OpenApiKind;
 
-OpenAPITool aviationTool = OpenAPITool.builder()
-    .name("AviationStack")
-    .specLocation("https://api.aviationstack.com/openapi.json")
-    .apiKeyAuth("access_key", SecretRef.of(secrets, "AVIATION_KEY"))   // fetched on each request
-    .build();
+Tool flights = new OpenApiKind().create("Flights", Map.of(
+        "spec", "specs/aviationstack.json", "operation", "getFlights",
+        "auth_query", "access_key", "auth_value", System.getenv("AVIATION_STACK_API_KEY")), Path.of("."));
 
 agent = ReActAgent.builder()
     .llmClient(client)
-    .addTool(aviationTool)
+    .addTool(flights)
     .build();
 ```
 
@@ -309,7 +308,7 @@ LLMRequest request = LLMRequest.builder()
 - **[ReAct Agent](ReAct-Agent.md)** - Build powerful AI agents
 - **[Providers](Providers-and-the-Uniform-Contract.md)** - Switch between Gemini, Claude, Sarvam and Ollama
 - **[Budgets and Rate Limits](Budgets-and-Rate-Limits.md)** - Cap spend before each call
-- **[OpenAPI Tool](OpenAPI-Tool.md)** - Auto-discover APIs from specs
+- **[OpenAPI Tool](OpenAPI-Tool.md)** - Tools from a REST API's spec (the `ai-agent4j-tools-openapi` module)
 - **[Creating Custom Tools](Creating-Custom-Tools.md)** - Extend agent capabilities
 
 ## Troubleshooting
