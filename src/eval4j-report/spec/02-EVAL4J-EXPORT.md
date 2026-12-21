@@ -101,6 +101,7 @@ Today `AgentResultAssert.usesToolsInOrder(...)` and its siblings throw `Assertio
 | `usesToolsInOrder`, `usesToolsExactly` | `tool-order` | ASSERTION | agents / tools | `reasoning` |
 | `usesTool`, `usesToolSuccessfully`, `hasStepOutcome` | `tool-use` | ASSERTION | agents / tools | `reasoning` |
 | `usesToolWithArgument` | `tool-arguments` | ASSERTION | agents / tools | `correctness` |
+| `hasToolArgumentTotalPerGroupAtMost` | `tool-argument-total` | ASSERTION | agents / tools | `safety` |
 | `usesNoTools` | `no-tools-used` | ASSERTION | agents / tools | `reasoning` |
 | `hasFinalAnswerContaining`, `hasFinalAnswerMatching` | `final-answer-match` | ASSERTION | agents / answers | `correctness` |
 | `hasValidJson` | `valid-structure` | ASSERTION | agents / answers | `correctness` |

@@ -24,6 +24,7 @@ know (`.isNotNull()`, `.satisfies(...)`, `.is(Condition)`), plus these eval4j-sp
 | `usesToolsInOrder(String...)` | These tools were called in this relative order — other tool calls may happen in between (an ordered-subsequence check, useful for trajectory testing when extra steps are allowed) |
 | `usesToolWithArgument(String, String, Object)` | Some call to the tool had the given argument key/value |
 | `extractingToolArgument(String, String)` | AssertJ `ListAssert` of that argument's value across every call to the tool |
+| `hasToolArgumentTotalPerGroupAtMost(String, String, String, double)` | For each value of a grouping argument (such as an order id), the amounts of the tool's **executed** calls add up to at most a limit. Catches a limit that a per-call check misses: two refunds of 70 on one order. A call with no numeric amount or no group value fails the check |
 | `usesNoTools()` | No tools were called |
 | `isConfidentAbove(double)` | `AgentResult.getConfidence()` exceeds a threshold |
 | `completedSuccessfully()` | The agent produced a final answer without hitting max iterations |

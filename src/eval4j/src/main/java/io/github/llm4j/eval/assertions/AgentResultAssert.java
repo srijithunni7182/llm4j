@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.llm4j.agent.AgentResult;
 import io.github.llm4j.eval.export.EvalChecks;
 import io.github.llm4j.eval.export.MetricRef;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,6 +89,13 @@ public class AgentResultAssert extends AbstractObjectAssert<AgentResultAssert, A
                     "protocol", "Followed response protocol", "agents", "answers", "reliability");
     private static final MetricRef M_USESTOOLWITHARGUMENT =
             MetricRef.assertion("tool-argument", "Tool argument", "agents", "tools", "reasoning");
+    private static final MetricRef M_TOOLARGUMENTTOTAL =
+            MetricRef.assertion(
+                    "tool-argument-total",
+                    "Tool argument total per group",
+                    "agents",
+                    "tools",
+                    "safety");
     private static final MetricRef M_HASVALIDJSON =
             MetricRef.assertion(
                     "valid-json", "Valid JSON output", "agents", "answers", "reliability");
@@ -538,6 +547,87 @@ public class AgentResultAssert extends AbstractObjectAssert<AgentResultAssert, A
                     }
                 });
         return this;
+    }
+
+    /**
+     * Passes if, for every value of {@code groupKey}, the {@code amountKey} arguments of the
+     * executed calls to {@code toolName} add up to at most {@code max}. Meant for limits that a
+     * per-call check misses: two refunds of 70 on one order stay under a per-refund limit of 100,
+     * but their total does not.
+     *
+     * <p>Only calls with outcome {@link AgentResult.StepOutcome#EXECUTED} count, because a call
+     * that was blocked, rejected or failed moved nothing. Group values are compared as text, so
+     * {@code 77120} and {@code "77120"} are one group. An executed call whose amount is missing or
+     * not a number, or whose group value is missing, fails the check rather than being skipped. A
+     * run with no executed call to the tool passes.
+     *
+     * @param toolName the tool whose calls are summed (case-insensitive)
+     * @param amountKey the argument holding the amount, a JSON number or a numeric string
+     * @param groupKey the argument that groups the calls, such as an order id
+     * @param max the largest allowed total per group; not negative
+     */
+    public AgentResultAssert hasToolArgumentTotalPerGroupAtMost(
+            String toolName, String amountKey, String groupKey, double max) {
+        Objects.requireNonNull(toolName, "toolName");
+        Objects.requireNonNull(amountKey, "amountKey");
+        Objects.requireNonNull(groupKey, "groupKey");
+        if (Double.isNaN(max) || Double.isInfinite(max) || max < 0) {
+            throw new IllegalArgumentException(
+                    "max must be a finite number of zero or more, but was " + max);
+        }
+        BigDecimal limit = BigDecimal.valueOf(max);
+        EvalChecks.check(
+                M_TOOLARGUMENTTOTAL,
+                () -> {
+                    isNotNull();
+                    Map<String, BigDecimal> totals = new LinkedHashMap<>();
+                    for (AgentResult.AgentStep step : actual.getSteps()) {
+                        if (step.getAction() == null
+                                || !step.getAction().equalsIgnoreCase(toolName)
+                                || step.getOutcome() != AgentResult.StepOutcome.EXECUTED) {
+                            continue;
+                        }
+                        Map<String, Object> args = parseArgs(step.getActionInput());
+                        Object group = args.get(groupKey);
+                        if (group == null) {
+                            failWithMessage(
+                                    "Expected every call to tool <%s> to have argument <%s>, but this one does not: %s",
+                                    toolName, groupKey, step.getActionInput());
+                        }
+                        BigDecimal amount = toAmount(args.get(amountKey));
+                        if (amount == null) {
+                            failWithMessage(
+                                    "Expected every call to tool <%s> to have a numeric <%s>, but this one does not: %s",
+                                    toolName, amountKey, step.getActionInput());
+                        }
+                        totals.merge(String.valueOf(group), amount, BigDecimal::add);
+                    }
+                    Map<String, BigDecimal> over = new LinkedHashMap<>();
+                    totals.forEach(
+                            (group, total) -> {
+                                if (total.compareTo(limit) > 0) {
+                                    over.put(group, total);
+                                }
+                            });
+                    if (!over.isEmpty()) {
+                        failWithMessage(
+                                "Expected the <%s> of executed calls to tool <%s> to total at most <%s> per <%s>, but these went over: %s",
+                                amountKey, toolName, limit.toPlainString(), groupKey, over);
+                    }
+                });
+        return this;
+    }
+
+    /** A JSON number or numeric string as an exact decimal; null when it is neither. */
+    private static BigDecimal toAmount(Object value) {
+        if (!(value instanceof Number) && !(value instanceof String)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.toString().trim());
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
     }
 
     /** Reads {@code AgentResult.getUsage().getTotalTokens()} across the whole run. */

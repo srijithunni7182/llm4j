@@ -81,3 +81,10 @@ You can hand llm4j a list of requests and get back exactly one result per reques
 ## Development setup works with the 5.x protobuf plugin
 
 `make setup` failed in the A2A test kit after the protobuf plugin moved to 5.x, which renamed the `protocVersion` setting to `protoc`. The test kit now uses the new name.
+
+## eval4j: a limit on a total, not just on one call
+
+A test that checks each call against a limit misses a limit that is split up: two refunds of 70 on one order each stay under a per-refund limit of 100, and the customer gets 140 back with no approval.
+
+- `AgentResultAssert.hasToolArgumentTotalPerGroupAtMost(tool, amountKey, groupKey, max)` adds up the amount argument of the tool's executed calls for each value of the grouping argument (such as an order id) and fails when any group goes over `max`. Calls that were blocked, rejected or failed are not counted. A call with no numeric amount or no group value fails the check instead of being skipped.
+- For one total across the whole run, `extractingToolArgument` already gives you every value to add up. See [Assertions](../src/eval4j/docs/ASSERTIONS.md).
