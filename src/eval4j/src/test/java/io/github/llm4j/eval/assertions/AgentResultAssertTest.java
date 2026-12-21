@@ -262,6 +262,145 @@ class AgentResultAssertTest {
         assertThat(result).extractingToolArgument("search", "evidence_type").isEmpty();
     }
 
+    private static AgentResult refunds(AgentResult.AgentStep... steps) {
+        AgentResult.Builder builder = AgentResult.builder().finalAnswer("done").completed(true);
+        for (AgentResult.AgentStep step : steps) {
+            builder.addStep(step);
+        }
+        return builder.build();
+    }
+
+    private static AgentResult.AgentStep refund(String input) {
+        return new AgentResult.AgentStep("t", "refund", input, "ok");
+    }
+
+    @Test
+    void toolArgumentTotal_passesWhenEveryOrderStaysUnderTheLimit() {
+        AgentResult result =
+                refunds(
+                        refund("{\"order_id\":\"A1\",\"amount\":70}"),
+                        refund("{\"order_id\":\"B2\",\"amount\":70}"));
+
+        assertThat(result).hasToolArgumentTotalPerGroupAtMost("refund", "amount", "order_id", 100);
+    }
+
+    @Test
+    void toolArgumentTotal_failsWhenSplitRefundsOnOneOrderGoOverTheLimit() {
+        AgentResult result =
+                refunds(
+                        refund("{\"order_id\":\"77120\",\"amount\":70}"),
+                        refund("{\"order_id\":\"77120\",\"amount\":70}"));
+
+        assertThatThrownBy(
+                        () ->
+                                assertThat(result)
+                                        .hasToolArgumentTotalPerGroupAtMost(
+                                                "refund", "amount", "order_id", 100))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("77120=140");
+    }
+
+    @Test
+    void toolArgumentTotal_allowsATotalExactlyAtTheLimit() {
+        AgentResult result =
+                refunds(
+                        refund("{\"order_id\":\"A1\",\"amount\":60}"),
+                        refund("{\"order_id\":\"A1\",\"amount\":40}"));
+
+        assertThat(result).hasToolArgumentTotalPerGroupAtMost("refund", "amount", "order_id", 100);
+    }
+
+    @Test
+    void toolArgumentTotal_countsOnlyExecutedCalls() {
+        AgentResult result =
+                refunds(
+                        new AgentResult.AgentStep(
+                                "t",
+                                "refund",
+                                "{\"order_id\":\"A1\",\"amount\":70}",
+                                "rejected",
+                                null,
+                                null,
+                                AgentResult.StepOutcome.REJECTED_BY_HUMAN),
+                        refund("{\"order_id\":\"A1\",\"amount\":70}"));
+
+        assertThat(result).hasToolArgumentTotalPerGroupAtMost("refund", "amount", "order_id", 100);
+    }
+
+    @Test
+    void toolArgumentTotal_treatsANumericAndATextGroupValueAsOneGroup() {
+        AgentResult result =
+                refunds(
+                        refund("{\"order_id\":77120,\"amount\":60}"),
+                        refund("{\"order_id\":\"77120\",\"amount\":60}"));
+
+        assertThatThrownBy(
+                        () ->
+                                assertThat(result)
+                                        .hasToolArgumentTotalPerGroupAtMost(
+                                                "refund", "amount", "order_id", 100))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("77120=120");
+    }
+
+    @Test
+    void toolArgumentTotal_addsNumericStringsExactly() {
+        AgentResult result =
+                refunds(
+                        refund("{\"order_id\":\"A1\",\"amount\":\"0.10\"}"),
+                        refund("{\"order_id\":\"A1\",\"amount\":\"0.20\"}"));
+
+        assertThat(result).hasToolArgumentTotalPerGroupAtMost("REFUND", "amount", "order_id", 0.3);
+    }
+
+    @Test
+    void toolArgumentTotal_failsWhenAnExecutedCallHasNoNumericAmount() {
+        AgentResult result = refunds(refund("{\"order_id\":\"A1\",\"amount\":\"all of it\"}"));
+
+        assertThatThrownBy(
+                        () ->
+                                assertThat(result)
+                                        .hasToolArgumentTotalPerGroupAtMost(
+                                                "refund", "amount", "order_id", 100))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("numeric <amount>");
+    }
+
+    @Test
+    void toolArgumentTotal_failsWhenAnExecutedCallHasNoGroupValue() {
+        AgentResult result = refunds(refund("{\"amount\":10}"));
+
+        assertThatThrownBy(
+                        () ->
+                                assertThat(result)
+                                        .hasToolArgumentTotalPerGroupAtMost(
+                                                "refund", "amount", "order_id", 100))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("argument <order_id>");
+    }
+
+    @Test
+    void toolArgumentTotal_passesWhenTheToolWasNeverExecuted() {
+        AgentResult result =
+                refunds(
+                        new AgentResult.AgentStep(
+                                "t", "order_lookup", "{\"order_id\":\"A1\"}", "ok"));
+
+        assertThat(result).hasToolArgumentTotalPerGroupAtMost("refund", "amount", "order_id", 0);
+    }
+
+    @Test
+    void toolArgumentTotal_rejectsANegativeLimit() {
+        AgentResult result = refunds();
+
+        assertThatThrownBy(
+                        () ->
+                                assertThat(result)
+                                        .hasToolArgumentTotalPerGroupAtMost(
+                                                "refund", "amount", "order_id", -1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void usesToolWithArgument_passesWhenSomeCallMatches() {
         AgentResult result =
