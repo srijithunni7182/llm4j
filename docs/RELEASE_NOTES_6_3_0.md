@@ -98,3 +98,12 @@ The core library pulled in 54 jars, about 19 MB, and 44 of them came from the Op
 - **The core is now a 1.2 MB jar plus 13 dependency jars, about 9 MB.** It declares `jackson-dataformat-yaml` and `jackson-datatype-jsr310` itself, at the same version as the rest of Jackson; it used them before but got them, older, through the parser.
 - **A test keeps it that way.** `CoreWeightTest` pins the core's direct dependencies, so a new one fails the build until it is named and justified.
 - The wiki and the docs no longer show the old core class, and the size they gave (about 440 KB) is corrected.
+
+## A call to a model OpenAI shut down says what to use instead
+
+OpenAI shut down `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3` and `o3-pro` on 2026-12-11, and a call to one of them got a bare `404 model_not_found`. The docs, the provider-switching example and the live media test still used `gpt-5-mini`.
+
+- **Retired models fail with a clear message.** `InvalidRequestException: OpenAI shut down gpt-5-mini on 2026-12-11; use gpt-6.1-terra instead (see https://developers.openai.com/api/docs/deprecations)`. On OpenAI's own server the call is refused before anything is sent; behind a gateway at another base URL, the gateway's 404 is explained the same way. The list (`RetiredModels.OPENAI`) holds every chat, reasoning and Codex model OpenAI shut down in 2026, with the replacement OpenAI names, and is updated by hand.
+- **New API:** `Vendor.retirement(model)`, `Dialect.retirement(model)` and `ResponsesDialect.retirement(model)` return the `RetiredModel` (shutdown date, replacement, message), and `retiredModels(...)` on both dialect builders declares a list. Nothing existing changed.
+- **Loom:** a retired model is a load error that names its replacement, so `weave check` finds it before a run, with or without a key.
+- **The examples use current models:** `gpt-6.1-terra` (OpenAI's replacement for `gpt-5-mini`) in the Loom READMEs, the workflow guide, the provider-switching example, the `OpenAiCompatibleProvider` Javadoc, the wiki and the live media test. See [OpenAI-Family-Providers](../src/ai-agent4j/wiki/OpenAI-Family-Providers.md#models-openai-has-shut-down).

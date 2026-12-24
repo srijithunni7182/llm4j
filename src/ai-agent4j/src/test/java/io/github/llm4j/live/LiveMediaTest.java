@@ -78,7 +78,7 @@ class LiveMediaTest {
         return metered(
                 "openai",
                 OpenAiResponsesProvider.openai(
-                        LLMConfig.builder().apiKey(key).defaultModel("gpt-5-mini").build()));
+                        LLMConfig.builder().apiKey(key).defaultModel("gpt-6.1-terra").build()));
     }
 
     private static LLMClient xai() {
@@ -128,7 +128,7 @@ class LiveMediaTest {
 
     @Test
     void openAiChatSeesAPicture() {
-        assertThat(ask(openAiChat("gpt-5-mini"), COLOUR_QUESTION, LiveMedia.redPicture()))
+        assertThat(ask(openAiChat("gpt-6.1-terra"), COLOUR_QUESTION, LiveMedia.redPicture()))
                 .containsIgnoringCase("red");
     }
 
@@ -170,7 +170,7 @@ class LiveMediaTest {
 
     @Test
     void openAiChatReadsAPdf() {
-        assertThat(ask(openAiChat("gpt-5-mini"), TOTAL_QUESTION, LiveMedia.totalPdf()))
+        assertThat(ask(openAiChat("gpt-6.1-terra"), TOTAL_QUESTION, LiveMedia.totalPdf()))
                 .contains(LiveMedia.TOTAL);
     }
 

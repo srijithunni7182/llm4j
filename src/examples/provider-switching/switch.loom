@@ -5,13 +5,13 @@
 provider Local { use: openai_compatible  base_url: "http://localhost:8000/v1" }
 
 agent Answerer {
-    model: "gpt-5-mini"                      // OpenAI, found by its name; "xai/grok-4" and "perplexity/openai/gpt-5.6-terra" work the same way
-    temperature: 0.2                         // left out for models that reject it (gpt-5 reasoning models do)
+    model: "gpt-6.1-terra"                   // OpenAI, found by its name; "xai/grok-4" and "perplexity/openai/gpt-5.6-terra" work the same way
+    temperature: 0.2                         // left out for models that reject it (OpenAI reasoning models do)
 }
 
 routing Vendors {
     strategy: fallback
-    primary: "gpt-5-mini"
+    primary: "gpt-6.1-terra"
     fallbacks: ["xai/grok-3", "perplexity/openai/gpt-5.6-terra", "Local/llama-3.3-70b"]
 }
 
