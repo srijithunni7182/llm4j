@@ -259,9 +259,9 @@ class OpenAiFamilyProvidersTest {
     @Test
     void theResolverHandlesTheNewNamesAndKeepsTheAmbiguousOnesUnresolved() {
         DefaultLLMClientFactory none = new DefaultLLMClientFactory(n -> null);
-        assertThat(none.problem("gpt-5-mini"))
+        assertThat(none.problem("gpt-6.1-terra"))
                 .isEqualTo(
-                        "model gpt-5-mini needs OPENAI_API_KEY in the environment or the secret store");
+                        "model gpt-6.1-terra needs OPENAI_API_KEY in the environment or the secret store");
         assertThat(none.problem("grok-4")).contains("XAI_API_KEY");
         assertThat(none.problem("kimi/kimi-k3")).contains("MOONSHOT_API_KEY");
         assertThat(none.problem("qwen/qwen3-max")).contains("DASHSCOPE_API_KEY");
@@ -295,17 +295,31 @@ class OpenAiFamilyProvidersTest {
                                 ::get);
         for (String m :
                 new String[] {
-                    "gpt-5-mini",
-                    "o3-mini",
+                    "gpt-6.1-terra",
+                    "gpt-5.6-sol",
                     "grok-4",
                     "kimi-k3",
                     "qwen/qwen3-max",
                     "perplexity/preset:medium",
-                    "chatgpt-4o-latest"
+                    "perplexity/openai/gpt-5-mini"
                 }) {
             assertThat(keyed.problem(m)).as(m).isNull();
             assertThat(keyed.createClient(m)).as(m).isNotNull();
         }
+    }
+
+    @Test
+    void aModelItsVendorShutDownIsAProblemThatNamesItsReplacement() {
+        DefaultLLMClientFactory keyed =
+                new DefaultLLMClientFactory(Map.of("OPENAI_API_KEY", "k")::get);
+        assertThat(keyed.problem("gpt-5-mini"))
+                .isEqualTo(
+                        "model gpt-5-mini: OpenAI shut down gpt-5-mini on 2026-12-11; use gpt-6.1-terra"
+                                + " instead (see https://developers.openai.com/api/docs/deprecations)");
+        assertThat(keyed.problem("openai/o3")).startsWith("model openai/o3: OpenAI shut down o3");
+        // reported whether or not the key is there: the call would fail either way
+        assertThat(new DefaultLLMClientFactory(n -> null).problem("chatgpt-4o-latest"))
+                .contains("OpenAI shut down chatgpt-4o-latest", "use gpt-5.6-sol");
     }
 
     @Test

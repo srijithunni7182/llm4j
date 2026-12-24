@@ -16,9 +16,10 @@ import java.util.stream.Stream;
  * The vendors served by {@link OpenAiCompatibleProvider} and {@link OpenAiResponsesProvider}, as
  * configuration layers (a Loom script, a Spring starter) need to know them: the kind a user writes
  * ({@code use: kimi}), the model-name prefix, the environment variables for the key and the base
- * URL, the hosts a stored key may go to, and how a bare model name ({@code gpt-5-mini}, {@code
- * grok-4}) is told apart from other vendors' names. It is data over the dialects, so a layer asks
- * here instead of naming vendors.
+ * URL, the hosts a stored key may go to, and how a bare model name ({@code gpt-6.1-terra}, {@code
+ * grok-4}) is told apart from other vendors' names, and which models the vendor has shut down
+ * ({@link #retirement(String)}). It is data over the dialects, so a layer asks here instead of
+ * naming vendors.
  */
 public enum Vendor {
     /** OpenAI (chat completions; {@code api: responses} selects the Responses API). */
@@ -124,6 +125,22 @@ public enum Vendor {
         return preview;
     }
 
+    /**
+     * The retirement of {@code model} when this vendor has shut it down, so a layer can refuse it
+     * before a call with a sentence that names the replacement ({@link RetiredModel#message()}).
+     * {@code model} is the name sent to the vendor, or the name with this vendor's prefix ({@code
+     * openai/gpt-5-mini}). Empty for a model still served and for a vendor that keeps no list; only
+     * OpenAI does today.
+     */
+    public Optional<RetiredModel> retirement(String model) {
+        if (model == null) return Optional.empty();
+        String bare =
+                prefix() != null && model.toLowerCase(Locale.ROOT).startsWith(prefix())
+                        ? model.substring(prefix().length())
+                        : model;
+        return chat != null ? chat.retirement(bare) : responses.retirement(bare);
+    }
+
     /** Whether a call without a key is allowed (a local server). */
     public boolean keyOptional() {
         return this == OPENAI_COMPATIBLE;
@@ -155,7 +172,7 @@ public enum Vendor {
     public record Resolved(Vendor vendor, String model) {}
 
     /**
-     * Resolves a model name: an explicit prefix always works ({@code openai/gpt-5-mini}, {@code
+     * Resolves a model name: an explicit prefix always works ({@code openai/gpt-6.1-terra}, {@code
      * perplexity/openai/gpt-5.6-sol}, {@code sarvam/glm5.3}); a bare name only when no other vendor
      * could own it ({@code gpt-*}, {@code o1}/{@code o3}/{@code o4}, {@code chatgpt-*} → OpenAI;
      * {@code grok-*} → xAI; {@code kimi-*}, {@code moonshot-*} → Kimi). {@code qwen3} stays

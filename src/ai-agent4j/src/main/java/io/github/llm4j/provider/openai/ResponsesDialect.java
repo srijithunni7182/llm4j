@@ -42,6 +42,7 @@ public final class ResponsesDialect {
     private final java.util.Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern>
             mediaModels;
     private final io.github.llm4j.batch.BatchCapability batchCapability;
+    private final RetiredModels retiredModels;
 
     /** Where a vendor takes a JSON-Schema response format on the Responses schema. */
     public enum StructuredStyle {
@@ -74,6 +75,7 @@ public final class ResponsesDialect {
         this.mediaModels = java.util.Map.copyOf(b.mediaModels);
         this.structuredStyle = b.structuredStyle;
         this.batchCapability = io.github.llm4j.batch.BatchCapability.NONE;
+        this.retiredModels = b.retiredModels;
     }
 
     private ResponsesDialect(ResponsesDialect other, io.github.llm4j.batch.BatchCapability batch) {
@@ -97,6 +99,7 @@ public final class ResponsesDialect {
         this.mediaModels = other.mediaModels;
         this.structuredStyle = other.structuredStyle;
         this.batchCapability = batch;
+        this.retiredModels = other.retiredModels;
     }
 
     /**
@@ -160,6 +163,19 @@ public final class ResponsesDialect {
     /** Where the vendor's API lives. */
     public String defaultBaseUrl() {
         return defaultBaseUrl;
+    }
+
+    /**
+     * The retirement of {@code model} when the vendor has shut it down ({@code gpt-5-mini} on
+     * OpenAI), so that a call fails naming the replacement; empty for a model still served.
+     */
+    public java.util.Optional<RetiredModel> retirement(String model) {
+        return retiredModels.find(model);
+    }
+
+    /** The vendor's retired models; {@link RetiredModels#NONE} when none were declared. */
+    RetiredModels retiredModels() {
+        return retiredModels;
     }
 
     /**
@@ -280,6 +296,7 @@ public final class ResponsesDialect {
                     .baseUrlEnv("OPENAI_BASE_URL")
                     .hosts(List.of("api.openai.com"))
                     .traits(ModelTraits::openai)
+                    .retiredModels(RetiredModels.OPENAI)
                     .structuredOutput(
                             java.util.regex.Pattern.compile(
                                     "^(?:gpt-(?:4o|4\\.1|[5-9])|o[134])(?:[-.].*)?$"),
@@ -388,6 +405,7 @@ public final class ResponsesDialect {
         private ResponsesGrounding grounding;
         private java.util.regex.Pattern structuredOutputModels;
         private StructuredStyle structuredStyle = StructuredStyle.TEXT_FORMAT;
+        private RetiredModels retiredModels = RetiredModels.NONE;
         private final java.util.Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern>
                 mediaModels = new java.util.EnumMap<>(io.github.llm4j.model.MediaKind.class);
 
@@ -490,6 +508,12 @@ public final class ResponsesDialect {
 
         public Builder grounding(ResponsesGrounding grounding) {
             this.grounding = grounding;
+            return this;
+        }
+
+        /** The models this vendor has shut down ({@link RetiredModels#OPENAI}). */
+        public Builder retiredModels(RetiredModels retired) {
+            this.retiredModels = Objects.requireNonNull(retired, "retired");
             return this;
         }
 
