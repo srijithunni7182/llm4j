@@ -9,7 +9,7 @@ export OPENAI_API_KEY=...          # and/or XAI_API_KEY, PERPLEXITY_API_KEY (a m
 weave check switch.loom             # lists any model whose key is missing
 ```
 
-- `gpt-5-mini`, `xai/grok-3`, `kimi/kimi-k3`, `qwen/qwen3-max` and `perplexity/openai/gpt-5.6-terra` are resolved by name; the key comes from the environment
+- `gpt-6.1-terra`, `xai/grok-3`, `kimi/kimi-k3`, `qwen/qwen3-max` and `perplexity/openai/gpt-5.6-terra` are resolved by name; the key comes from the environment
   (`OPENAI_API_KEY`, `XAI_API_KEY`, `MOONSHOT_API_KEY`, `DASHSCOPE_API_KEY`, `PERPLEXITY_API_KEY`) or a secret store, bound to the vendor's host
   (`weave secrets set OPENAI_API_KEY` binds it to `api.openai.com`).
 - `routing Vendors` tries the primary and falls back, in order, when a vendor is unavailable or rate limited.

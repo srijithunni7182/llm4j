@@ -115,6 +115,7 @@ Most changes below are **additive**: a script or program that does not use the n
 | 6.2.0 | A2A: `parseRequest` throws `UnsupportedOperation` and `PushNotificationNotSupported` where it threw `MethodNotFound` | [A2A server half](#a2a-server-half-phase-32-follow-up) |
 | 6.2.0 | `ReActAgent.Builder.autoPlayAudio` is off by default, and `speak` leaves the model to the provider (it sent `bulbul:v2`) | [Speech and playback](#speech-playback-and-the-policed-http-layer-for-your-own-code) |
 | 6.2.0 | `JavaAudioPlayer` writes nothing to disk and skips MP3 with a warning | [Speech and playback](#speech-playback-and-the-policed-http-layer-for-your-own-code) |
+| after 6.2.0 | A call to a model OpenAI has shut down (`gpt-5-mini`, `o3`, …) fails before it is sent, on OpenAI's own server, with a message naming the replacement; in Loom it is a load error | [Retired models](#retired-openai-models-after-620) |
 
 ---
 
@@ -498,6 +499,15 @@ Additive, plus one behaviour change:
 - **Behaviour change:** the four native batch providers send a batch create (and a file upload or request add) once, with no retry on a 429 or 5xx, because a retry after a lost reply could create and bill a second batch. Reads, polls and result downloads still retry.
 - `BudgetedLLMClient`'s batch provider releases a batch's reservation on `cancel`.
 
+
+### Retired OpenAI models (after 6.2.0)
+
+Additive, plus one behaviour change:
+
+- `RetiredModel` (a record: vendor, model, shutdown date, replacement, note, source; `message()`) and `RetiredModels` (`NONE`, `OPENAI`, `find`, `isEmpty`, `builder(vendor, source)` with `shutDown(...)` and `build()`) in `io.github.llm4j.provider.openai`.
+- `Vendor.retirement(String)`, `Dialect.retirement(String)`, `ResponsesDialect.retirement(String)`, and `retiredModels(RetiredModels)` on `Dialect.Builder` and `ResponsesDialect.Builder`. `Dialect.toBuilder()` carries the list, so a variant of `Dialect.OPENAI` keeps it.
+- **Behaviour change:** `OpenAiCompatibleProvider` and `OpenAiResponsesProvider` on `Dialect.OPENAI` / `ResponsesDialect.OPENAI` at OpenAI's own base URL throw `InvalidRequestException` for a model on `RetiredModels.OPENAI` without sending it (OpenAI answered 404 before). At another base URL the request is sent as before, and a 404 for a retired model becomes an `InvalidRequestException` whose message names the replacement, with the original as its cause.
+- **Behaviour change, Loom:** `DefaultLLMClientFactory.problem` reports a retired model, so a script naming one fails `weave check` and loading. Scripted and mock model factories are unaffected.
 ### Batch requests: the trace, prices, inspect and Fabric (phase 38i, after 6.2.0)
 
 - **Changed before release:** `ModelCallEvent.Batched` gains a third component, `id` (the provider's batch id); the two-argument shape is kept as a constructor and gives `id == null`. `ModelCallEvent.Builder.batch(mode, provider, id)` is new. `Batched` came in 38f, which has not been released.

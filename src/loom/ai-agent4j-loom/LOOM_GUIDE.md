@@ -1534,7 +1534,10 @@ workflow Main(recording) {
   and `perplexity/<creator>/<model>` or `perplexity/preset:<name>` (`PERPLEXITY_API_KEY`; Perplexity's Agent API, e.g. `perplexity/openai/gpt-5.6-sol`). Each vendor's
   address can be overridden with `OPENAI_BASE_URL`, `XAI_BASE_URL`, `MOONSHOT_BASE_URL`, `DASHSCOPE_BASE_URL` and `PERPLEXITY_BASE_URL`;
 - a bare name that only one vendor could own works without a prefix: `gpt-…`, `o1`, `o3`, `o4`, `chatgpt-…` (OpenAI), `grok-…` (xAI), `kimi-…`, `moonshot-…` (Kimi).
-  A bare `qwen3` or `gpt-oss` is **not** guessed (they usually mean a local Ollama model): write `qwen/qwen3-max` or `ollama/qwen3`.
+  A bare `qwen3` or `gpt-oss` is **not** guessed (they usually mean a local Ollama model): write `qwen/qwen3-max` or `ollama/qwen3`;
+- a model its vendor has shut down is a load error that names the model to use instead (`model gpt-5-mini: OpenAI shut down gpt-5-mini on
+  2026-12-11; use gpt-6.1-terra instead`), so `weave check` finds it before a run. The list is OpenAI's deprecations page; see
+  [OpenAI-Family-Providers](../../ai-agent4j/wiki/OpenAI-Family-Providers.md#models-openai-has-shut-down).
 
 Agents that use tools talk to Gemini, Claude and the OpenAI-family vendors through their native tool calling (structured calls, not parsed text), and Sarvam is one of them; Ollama uses the
 text protocol. See [Native Tool Calling](../../ai-agent4j/wiki/Native-Tool-Calling.md).

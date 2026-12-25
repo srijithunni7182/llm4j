@@ -56,7 +56,7 @@ class MediaDocsExamplesTest {
                 LLMConfig.builder()
                         .apiKey("test-key")
                         .baseUrl(server.url("/v1").toString().replaceAll("/$", ""))
-                        .defaultModel("gpt-5-mini")
+                        .defaultModel("gpt-6.1-terra")
                         .build();
         return new DefaultLLMClient(OpenAiCompatibleProvider.openai(cfg));
     }
@@ -84,7 +84,7 @@ class MediaDocsExamplesTest {
     void askWhatAModelTakes() {
         LLMClient client = client();
         // --- sample: capability
-        MediaCapabilities caps = client.mediaCapabilities("gpt-5-mini");   // null: the model this client is configured with
+        MediaCapabilities caps = client.mediaCapabilities("gpt-6.1-terra");   // null: the model this client is configured with
         boolean sees = caps.accepts(MediaKind.IMAGE);
         // --- end sample
         assertThat(sees).isTrue();
@@ -112,7 +112,7 @@ class MediaDocsExamplesTest {
         // --- sample: masking
         LLMClient client = new MaskingLLMClient(base).allowUnscannedMedia();
         // --- end sample
-        assertThat(client.mediaCapabilities("gpt-5-mini").accepts(MediaKind.IMAGE)).isTrue();
+        assertThat(client.mediaCapabilities("gpt-6.1-terra").accepts(MediaKind.IMAGE)).isTrue();
     }
 
     @Test

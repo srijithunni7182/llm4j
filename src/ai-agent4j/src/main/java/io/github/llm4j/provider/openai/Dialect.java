@@ -46,6 +46,7 @@ public final class Dialect {
     private final io.github.llm4j.batch.BatchCapability batchCapability;
     private final BatchFormat batchFormat;
     private final java.util.regex.Pattern batchModels;
+    private final RetiredModels retiredModels;
 
     /** How a server takes a batch. */
     public enum BatchFormat {
@@ -86,6 +87,7 @@ public final class Dialect {
         this.batchCapability = b.batchCapability;
         this.batchFormat = b.batchFormat;
         this.batchModels = b.batchModels;
+        this.retiredModels = b.retiredModels;
     }
 
     /**
@@ -281,6 +283,20 @@ public final class Dialect {
     }
 
     /**
+     * The retirement of {@code model} when the vendor has shut it down ({@code gpt-5-mini} on
+     * OpenAI), so that a call fails naming the replacement; empty for a model still served, and
+     * always for a dialect with no list (the generic one).
+     */
+    public java.util.Optional<RetiredModel> retirement(String model) {
+        return retiredModels.find(model);
+    }
+
+    /** The vendor's retired models; {@link RetiredModels#NONE} when none were declared. */
+    RetiredModels retiredModels() {
+        return retiredModels;
+    }
+
+    /**
      * A builder holding everything of this dialect, to derive a variant (another base URL, header
      * or query parameters).
      */
@@ -305,7 +321,8 @@ public final class Dialect {
                 .fallbackModel(fallbackModel)
                 .structuredOutputModels(structuredOutputModels)
                 .copyMediaModels(mediaModels)
-                .batch(batchCapability, batchFormat, batchModels);
+                .batch(batchCapability, batchFormat, batchModels)
+                .retiredModels(retiredModels);
     }
 
     /**
@@ -351,6 +368,7 @@ public final class Dialect {
                     .baseUrlEnv("OPENAI_BASE_URL")
                     .hosts(List.of("api.openai.com"))
                     .traits(ModelTraits::openai)
+                    .retiredModels(RetiredModels.OPENAI)
                     // gpt-4o and later, o1/o3/o4 (docs: structured outputs); not gpt-4-turbo,
                     // gpt-3.5 or gpt-oss
                     .structuredOutputModels(
@@ -486,6 +504,7 @@ public final class Dialect {
                 io.github.llm4j.batch.BatchCapability.NONE;
         private BatchFormat batchFormat = BatchFormat.FILES;
         private java.util.regex.Pattern batchModels;
+        private RetiredModels retiredModels = RetiredModels.NONE;
         private java.util.regex.Pattern structuredOutputModels;
         private final Map<io.github.llm4j.model.MediaKind, java.util.regex.Pattern> mediaModels =
                 new java.util.EnumMap<>(io.github.llm4j.model.MediaKind.class);
@@ -634,6 +653,12 @@ public final class Dialect {
 
         public Builder fallbackModel(String model) {
             this.fallbackModel = model;
+            return this;
+        }
+
+        /** The models this vendor has shut down ({@link RetiredModels#OPENAI}). */
+        public Builder retiredModels(RetiredModels retired) {
+            this.retiredModels = Objects.requireNonNull(retired, "retired");
             return this;
         }
 

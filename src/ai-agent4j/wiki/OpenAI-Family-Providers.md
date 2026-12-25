@@ -30,7 +30,7 @@ The Orchestrator is a gateway in private preview; the Agent API above is Perplex
 ## OpenAI
 
 ```java
-LLMConfig cfg = LLMConfig.builder().apiKey(apiKey).defaultModel("gpt-5-mini").build();
+LLMConfig cfg = LLMConfig.builder().apiKey(apiKey).defaultModel("gpt-6.1-terra").build();
 LLMClient openai = new DefaultLLMClient(OpenAiCompatibleProvider.openai(cfg));
 ```
 
@@ -57,6 +57,27 @@ safe defaults for its vendor and never fails because a catalog does not list it.
 > **Found against the real API (2026-10-22):** the gpt-6 models refuse *function tools* on chat completions unless `reasoning_effort` is `none`
 > (`HTTP 400: Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions`). Either pass
 > `.addParameter("reasoning_effort", "none")` on a request that offers tools, or use [OpenAI's Responses API](Responses-Schema-and-Perplexity.md#openais-own-responses-api).
+
+### Models OpenAI has shut down
+
+OpenAI shuts models down on dates it lists on its [deprecations page](https://developers.openai.com/api/docs/deprecations); after that a call
+gets a bare `404 model_not_found`. llm4j keeps that list (`RetiredModels.OPENAI`, read on 2026-12-24) so the call fails with a sentence that says
+what happened and what to use instead:
+
+```text
+InvalidRequestException: OpenAI shut down gpt-5-mini on 2026-12-11; use gpt-6.1-terra instead (see https://developers.openai.com/api/docs/deprecations)
+```
+
+- On OpenAI's own server the call is refused **before anything is sent**. At another base URL (a gateway in front of OpenAI) the request goes
+  out, because the gateway may still serve the name, and only its 404 is explained this way.
+- The replacement is the one OpenAI names. When OpenAI's suggestion was itself shut down later (it named `gpt-5` for `gpt-4-0314`), the
+  model that replaced that one is given instead.
+- `Vendor.OPENAI.retirement("gpt-5-mini")` answers without a key or a call, and Loom's `weave check` reports a retired model at load.
+- Shut down on 2026-12-11: `gpt-5` → `gpt-6.2-sol`, `gpt-5-mini` → `gpt-6.1-terra`, `gpt-5-nano` → `gpt-6-luna`, `o3` → `gpt-6.2-sol`,
+  `gpt-5-pro` and `o3-pro` → `gpt-6.2-sol` with `reasoning.mode: pro` on the Responses API (and their dated snapshots). Earlier in 2026:
+  `o1`, `o3-mini`, `o4-mini`, `gpt-4`, `gpt-4-turbo`, `gpt-4.1-nano`, `gpt-3.5-turbo`, `chatgpt-4o-latest`, the `-chat-latest` and `-codex`
+  models before 5.4, and the deep-research previews.
+- The list is updated by hand when OpenAI shuts more models down. A name not on it is never refused.
 
 ### Structured output
 
@@ -168,7 +189,7 @@ OpenAI and xAI listings were recorded from the real APIs on 2026-10-22 (`list-mo
 ## Picking the vendor from a model name
 
 ```java
-Vendor.ofModel("gpt-5-mini");                          // OPENAI, sends "gpt-5-mini"
+Vendor.ofModel("gpt-6.1-terra");                       // OPENAI, sends "gpt-6.1-terra"
 Vendor.ofModel("perplexity/openai/gpt-5.6-sol");       // PERPLEXITY, sends "openai/gpt-5.6-sol"
 Vendor.ofModel("sarvam/glm5.3");                       // SARVAM, sends "glm5.3"
 Vendor.ofModel("qwen3");                               // empty: it usually means a local Ollama model

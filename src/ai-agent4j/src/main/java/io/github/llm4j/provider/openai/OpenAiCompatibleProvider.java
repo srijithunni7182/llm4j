@@ -32,14 +32,15 @@ import org.slf4j.LoggerFactory;
  * what differs between one vendor's models is in {@link ModelTraits}; this class names no vendor.
  *
  * <pre>{@code
- * LLMConfig cfg = LLMConfig.builder().apiKey(System.getenv("OPENAI_API_KEY")).defaultModel("gpt-5-mini").build();
+ * LLMConfig cfg = LLMConfig.builder().apiKey(System.getenv("OPENAI_API_KEY")).defaultModel("gpt-6.1-terra").build();
  * LLMClient openai = new DefaultLLMClient(OpenAiCompatibleProvider.openai(cfg));
  * }</pre>
  *
  * <p>It behaves like the other providers: system messages stay in the message list, tools are
  * offered as functions, a refusal throws {@link io.github.llm4j.exception.ContentBlockedException},
  * reasoning text is never part of the answer, and streams end with one final chunk that carries the
- * finish reason and the token usage.
+ * finish reason and the token usage. A model the vendor has shut down ({@link RetiredModels}) fails
+ * with an {@link InvalidRequestException} that names the model to use instead.
  */
 public class OpenAiCompatibleProvider implements DescribableProvider {
 
@@ -50,6 +51,7 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
     private final LLMConfig config;
     private final HttpClientWrapper http;
     private final String baseUrl;
+    private final boolean vendorsOwnServer;
 
     /**
      * The provider for {@code dialect}, calling the dialect's default base URL unless the
@@ -76,6 +78,9 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
                                     : " (" + dialect.baseUrlEnv() + ")"));
         }
         this.baseUrl = url.replaceAll("/+$", "");
+        this.vendorsOwnServer =
+                dialect.defaultBaseUrl() != null
+                        && this.baseUrl.equals(dialect.defaultBaseUrl().replaceAll("/+$", ""));
         validate();
     }
 
@@ -116,6 +121,7 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
     public LLMResponse chat(LLMRequest request) {
         Providers.requireMedia(this, request);
         String model = model(request);
+        refuseRetired(model);
         try {
             String body =
                     http.post(
@@ -124,7 +130,10 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
                             headers());
             return ChatResponseReader.read(dialect, body, model);
         } catch (IOException | LLMException e) {
-            throw Providers.typed(getProviderName(), "Failed to process chat request", e);
+            throw Providers.typed(
+                    getProviderName(),
+                    "Failed to process chat request",
+                    dialect.retiredModels().explain(model, e));
         }
     }
 
@@ -139,6 +148,7 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
     public Stream<LLMResponse> chatStream(LLMRequest request) {
         Providers.requireMedia(this, request);
         String model = model(request);
+        refuseRetired(model);
         StreamingBody body;
         try {
             body =
@@ -147,7 +157,10 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
                             ChatRequestWriter.write(dialect, request, model, true),
                             headers());
         } catch (IOException | LLMException e) {
-            throw Providers.typed(getProviderName(), "Failed to start streaming", e);
+            throw Providers.typed(
+                    getProviderName(),
+                    "Failed to start streaming",
+                    dialect.retiredModels().explain(model, e));
         }
         String[] answering = {model};
         String[] finish = {null};
@@ -346,6 +359,15 @@ public class OpenAiCompatibleProvider implements DescribableProvider {
     /** The dialect this provider speaks. */
     public Dialect dialect() {
         return dialect;
+    }
+
+    /**
+     * A model the vendor has shut down is refused before anything is sent, but only on the vendor's
+     * own server: a gateway at another base URL may still serve the name, and its 404 is explained
+     * instead.
+     */
+    private void refuseRetired(String model) {
+        if (vendorsOwnServer) dialect.retiredModels().refuse(model);
     }
 
     private String model(LLMRequest request) {

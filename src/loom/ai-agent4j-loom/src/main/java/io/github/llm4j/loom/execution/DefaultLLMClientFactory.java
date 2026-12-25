@@ -30,6 +30,10 @@ import java.util.function.Function;
  *       chatgpt-*} (OpenAI), {@code grok-*} (xAI), {@code kimi-*}, {@code moonshot-*} (Kimi). A
  *       bare {@code qwen3} is not guessed: it usually means a local Ollama model.
  * </ul>
+ *
+ * <p>A model its vendor has shut down ({@code gpt-5-mini}, see {@link
+ * io.github.llm4j.provider.openai.Vendor#retirement(String)}) is a {@link #problem(String)}, naming
+ * the model to use instead, so {@code weave check} reports it before a run.
  */
 public class DefaultLLMClientFactory implements LLMClientFactory {
 
@@ -196,10 +200,12 @@ public class DefaultLLMClientFactory implements LLMClientFactory {
                     + modelName
                     + " needs ANTHROPIC_API_KEY in the environment or the secret store";
         if (kind == Kind.VENDOR) {
-            io.github.llm4j.provider.openai.Vendor vendor =
-                    io.github.llm4j.provider.openai.Vendor.ofModel(modelName)
-                            .orElseThrow()
-                            .vendor();
+            io.github.llm4j.provider.openai.Vendor.Resolved resolved =
+                    io.github.llm4j.provider.openai.Vendor.ofModel(modelName).orElseThrow();
+            io.github.llm4j.provider.openai.Vendor vendor = resolved.vendor();
+            // a shut-down model fails on every call, key or not: say so at load, with its successor
+            var retired = vendor.retirement(resolved.model());
+            if (retired.isPresent()) return "model " + modelName + ": " + retired.get().message();
             if (!hasKey(vendor.keyEnv()))
                 return "model "
                         + modelName

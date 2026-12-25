@@ -62,7 +62,7 @@ vLLM, LM Studio) is one `provider` declaration:
 provider Local { use: openai_compatible  base_url: "http://localhost:8000/v1" }          // no key needed
 provider Gate  { use: openai_compatible  base_url: "https://gateway.example/v1"  api_key: secret.GATE_KEY  header: "api-key"  query: "api-version=2025-01-01" }
 
-agent Draft    { model: "gpt-5-mini" }                       // OPENAI_API_KEY
+agent Draft    { model: "gpt-6.1-terra" }                    // OPENAI_API_KEY
 agent Check    { model: "xai/grok-4" }                       // XAI_API_KEY
 agent Research { model: "perplexity/openai/gpt-5.6-sol" }    // PERPLEXITY_API_KEY: plain model access unless the step asks for web grounding (coming)
 agent Offline  { model: "Local/llama-3.3-70b" }

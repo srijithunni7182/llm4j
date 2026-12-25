@@ -56,6 +56,7 @@ public class OpenAiResponsesProvider implements DescribableProvider {
     private final LLMConfig config;
     private final HttpClientWrapper http;
     private final String baseUrl;
+    private final boolean vendorsOwnServer;
 
     /**
      * The provider for {@code dialect}, calling the dialect's default base URL unless the
@@ -78,6 +79,9 @@ public class OpenAiResponsesProvider implements DescribableProvider {
                     dialect.name() + " has no default address: configure a base URL");
         }
         this.baseUrl = url.replaceAll("/+$", "");
+        this.vendorsOwnServer =
+                dialect.defaultBaseUrl() != null
+                        && this.baseUrl.equals(dialect.defaultBaseUrl().replaceAll("/+$", ""));
         validate();
     }
 
@@ -100,6 +104,7 @@ public class OpenAiResponsesProvider implements DescribableProvider {
     public LLMResponse chat(LLMRequest request) {
         Providers.requireMedia(this, request);
         String model = model(request);
+        refuseRetired(model);
         try {
             String body =
                     http.post(
@@ -112,7 +117,10 @@ public class OpenAiResponsesProvider implements DescribableProvider {
                     model,
                     request.getGrounding() != null);
         } catch (IOException | LLMException e) {
-            throw Providers.typed(getProviderName(), "Failed to process chat request", e);
+            throw Providers.typed(
+                    getProviderName(),
+                    "Failed to process chat request",
+                    dialect.retiredModels().explain(model, e));
         }
     }
 
@@ -127,6 +135,7 @@ public class OpenAiResponsesProvider implements DescribableProvider {
     public Stream<LLMResponse> chatStream(LLMRequest request) {
         Providers.requireMedia(this, request);
         String model = model(request);
+        refuseRetired(model);
         StreamingBody body;
         try {
             body =
@@ -135,7 +144,10 @@ public class OpenAiResponsesProvider implements DescribableProvider {
                             ResponsesRequestWriter.write(dialect, request, model, true),
                             headers());
         } catch (IOException | LLMException e) {
-            throw Providers.typed(getProviderName(), "Failed to start streaming", e);
+            throw Providers.typed(
+                    getProviderName(),
+                    "Failed to start streaming",
+                    dialect.retiredModels().explain(model, e));
         }
         String[] answering = {model};
         boolean[] finished = {false};
@@ -375,6 +387,15 @@ public class OpenAiResponsesProvider implements DescribableProvider {
     /** The dialect this provider speaks. */
     public ResponsesDialect dialect() {
         return dialect;
+    }
+
+    /**
+     * A model the vendor has shut down is refused before anything is sent, but only on the vendor's
+     * own server: a gateway at another base URL may still serve the name, and its 404 is explained
+     * instead.
+     */
+    private void refuseRetired(String model) {
+        if (vendorsOwnServer) dialect.retiredModels().refuse(model);
     }
 
     private String model(LLMRequest request) {

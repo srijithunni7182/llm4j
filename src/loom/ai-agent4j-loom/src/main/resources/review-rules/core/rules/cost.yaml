@@ -17,7 +17,7 @@
   explain: >
     This rule needs to know which models you consider expensive, so it only runs when
     data.top-models lists them in review.properties (for example data.top-models =
-    claude-opus-5-5, gpt-5). It looks for agents that only choose: no tools, an output_schema, and
+    claude-opus-5-5, gpt-6.3-astra). It looks for agents that only choose: no tools, an output_schema, and
     a prompt of ten lines or fewer. Check the quality with weave eval before and after switching.
   examples:
     fires:

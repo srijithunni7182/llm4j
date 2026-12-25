@@ -18,6 +18,13 @@ class EveryProviderTimestampIsWholeSecondsTest {
     private static final List<String> ADAPTERS_THAT_SEND_A_TIME =
             List.of("GoogleGrounding.java", "GoogleProvider.java");
 
+    /**
+     * Hold a vendor's shutdown dates as values: they name {@code LocalDate} but send no time and
+     * must never read the clock.
+     */
+    private static final List<String> DATES_AS_VALUES =
+            List.of("RetiredModel.java", "RetiredModels.java");
+
     @Test
     void onlyTheAdaptersWithAWholeSecondTestReadTheClock() throws IOException {
         try (Stream<Path> files = Files.walk(Path.of("src/main/java/io/github/llm4j/provider"))) {
@@ -27,7 +34,23 @@ class EveryProviderTimestampIsWholeSecondsTest {
                             .map(f -> f.getFileName().toString())
                             .toList();
 
-            assertThat(readers).isSubsetOf(ADAPTERS_THAT_SEND_A_TIME);
+            assertThat(readers)
+                    .isSubsetOf(
+                            Stream.concat(
+                                            ADAPTERS_THAT_SEND_A_TIME.stream(),
+                                            DATES_AS_VALUES.stream())
+                                    .toList());
+        }
+    }
+
+    @Test
+    void theFilesThatHoldDatesAsValuesNeverReadTheClock() {
+        for (String name : DATES_AS_VALUES) {
+            Path file = Path.of("src/main/java/io/github/llm4j/provider/openai", name);
+            assertThat(contains(file, "Instant.now(") || contains(file, "LocalDate.now("))
+                    .as(name)
+                    .isFalse();
+            assertThat(contains(file, "Clock")).as(name).isFalse();
         }
     }
 

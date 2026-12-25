@@ -36,7 +36,7 @@ Confirmed means a real call on 2026-11-06 returned the right answer ([the record
 What a model takes is recorded **by model name**, and a model nobody recorded takes nothing: a new model is refused until it is added, which is the safe direction. Ask first:
 
 ```java
-MediaCapabilities caps = client.mediaCapabilities("gpt-5-mini");   // null: the model this client is configured with
+MediaCapabilities caps = client.mediaCapabilities("gpt-6.1-terra");   // null: the model this client is configured with
 boolean sees = caps.accepts(MediaKind.IMAGE);
 ```
 

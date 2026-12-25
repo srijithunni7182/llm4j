@@ -52,12 +52,12 @@ class ProvidersDocsExamplesTest {
         reply(CHAT);
         LLMConfig base = LLMConfig.builder().apiKey(apiKey).baseUrl(serverUrl("/v1")).build();
         // --- sample: openai
-        LLMConfig cfg = LLMConfig.builder().apiKey(apiKey).defaultModel("gpt-5-mini").build();
+        LLMConfig cfg = LLMConfig.builder().apiKey(apiKey).defaultModel("gpt-6.1-terra").build();
         LLMClient openai = new DefaultLLMClient(OpenAiCompatibleProvider.openai(cfg));
         // --- end sample
         assertThat(openai).isNotNull();
         LLMClient local = new DefaultLLMClient(OpenAiCompatibleProvider.openai(base));
-        assertThat(local.chat(LLMRequest.builder().addUserMessage("Capital of France?").model("gpt-5-mini").build()).getContent()).isEqualTo("Paris.");
+        assertThat(local.chat(LLMRequest.builder().addUserMessage("Capital of France?").model("gpt-6.1-terra").build()).getContent()).isEqualTo("Paris.");
         assertThat(server.takeRequest().getHeader("Authorization")).isEqualTo("Bearer " + apiKey);
     }
 
@@ -139,7 +139,7 @@ class ProvidersDocsExamplesTest {
     @Test
     void reasoningModelsAndTheEscapeHatch() throws Exception {
         reply(CHAT);
-        LLMClient client = new DefaultLLMClient(OpenAiCompatibleProvider.of(Dialect.OPENAI, LLMConfig.builder().apiKey(apiKey).baseUrl(serverUrl("/v1")).defaultModel("gpt-5-mini").build()));
+        LLMClient client = new DefaultLLMClient(OpenAiCompatibleProvider.of(Dialect.OPENAI, LLMConfig.builder().apiKey(apiKey).baseUrl(serverUrl("/v1")).defaultModel("gpt-6.1-terra").build()));
         // --- sample: reasoning
         LLMRequest request = LLMRequest.builder()
                 .addUserMessage("Plan the migration.")
@@ -155,7 +155,7 @@ class ProvidersDocsExamplesTest {
 
     @Test
     void listingModels() throws Exception {
-        String list = "{\"object\":\"list\",\"data\":[{\"id\":\"gpt-5-mini\"},{\"id\":\"gpt-5\"}]}";
+        String list = "{\"object\":\"list\",\"data\":[{\"id\":\"gpt-6.1-terra\"},{\"id\":\"gpt-6.2-sol\"}]}";
         reply(list);
         reply(list);
         LLMConfig cfg = LLMConfig.builder().apiKey(apiKey).baseUrl(serverUrl("/v1")).build();
@@ -164,19 +164,19 @@ class ProvidersDocsExamplesTest {
         String[] ids = provider.listModels();               // GET /v1/models: ids, in the vendor's order
         String first = provider.getFirstAvailableModel();   // the first id, or null when there are none
         // --- end sample
-        assertThat(ids).containsExactly("gpt-5-mini", "gpt-5");
-        assertThat(first).isEqualTo("gpt-5-mini");
+        assertThat(ids).containsExactly("gpt-6.1-terra", "gpt-6.2-sol");
+        assertThat(first).isEqualTo("gpt-6.1-terra");
     }
 
     @Test
     void theVendorsRegistry() {
         // --- sample: vendors
-        Vendor.ofModel("gpt-5-mini");                          // OPENAI, sends "gpt-5-mini"
+        Vendor.ofModel("gpt-6.1-terra");                       // OPENAI, sends "gpt-6.1-terra"
         Vendor.ofModel("perplexity/openai/gpt-5.6-sol");       // PERPLEXITY, sends "openai/gpt-5.6-sol"
         Vendor.ofModel("sarvam/glm5.3");                       // SARVAM, sends "glm5.3"
         Vendor.ofModel("qwen3");                               // empty: it usually means a local Ollama model
         // --- end sample
-        assertThat(Vendor.ofModel("gpt-5-mini").orElseThrow().vendor()).isEqualTo(Vendor.OPENAI);
+        assertThat(Vendor.ofModel("gpt-6.1-terra").orElseThrow().vendor()).isEqualTo(Vendor.OPENAI);
         assertThat(Vendor.ofModel("perplexity/openai/gpt-5.6-sol").orElseThrow().model()).isEqualTo("openai/gpt-5.6-sol");
         assertThat(Vendor.ofModel("sarvam/glm5.3").orElseThrow().vendor()).isEqualTo(Vendor.SARVAM);
         assertThat(Vendor.ofModel("sarvam/glm5.3").orElseThrow().model()).isEqualTo("glm5.3");
