@@ -660,12 +660,17 @@ final class ChildLauncher {
                 return;
             }
             long left = deadline - executor.nowMillis();
-            Live running = firstActive(handles);
-            if (left <= 0 || (running == null && !anySignalWaiting(handles) && nothingCanRun(handles))) {
+            Live running;
+            boolean signalWaiting;
+            synchronized (tasks) { // one look, as in settle: a wake must not fall between the two
+                running = firstActive(handles);
+                signalWaiting = anySignalWaiting(handles);
+            }
+            if (left <= 0 || (running == null && !signalWaiting && nothingCanRun(handles))) {
                 finishAny(stmt, stepId, timeoutEvent(handles), handles);
                 return;
             }
-            if (running == null && !anySignalWaiting(handles)) suspendIfNothingCanRun(stepId, handles); // asleep, or waiting for a person
+            if (running == null && !signalWaiting) suspendIfNothingCanRun(stepId, handles); // asleep, or waiting for a person
             try {
                 parkOnce(running, seen, left);
             } catch (InterruptedException e) {
@@ -1051,8 +1056,15 @@ final class ChildLauncher {
         long deadline = executor.signalRunner().deadlineOf(executor.journal(), stepId, timeoutMillis); // written once: a restart never lengthens it
         while (true) {
             long seen = monitor.version();
-            Live running = firstActive(handles);
-            if (running == null && !anySignalWaiting(handles)) return;
+            Live running;
+            boolean signalWaiting;
+            // one look under the lock a wake holds: a wake between two looks would show a child that is no longer
+            // waiting for its signal but whose new run has not been seen yet, and the wait would end while it runs
+            synchronized (tasks) {
+                running = firstActive(handles);
+                signalWaiting = anySignalWaiting(handles);
+            }
+            if (running == null && !signalWaiting) return;
             long left = deadline - executor.nowMillis();
             if (left <= 0) return;
             try {

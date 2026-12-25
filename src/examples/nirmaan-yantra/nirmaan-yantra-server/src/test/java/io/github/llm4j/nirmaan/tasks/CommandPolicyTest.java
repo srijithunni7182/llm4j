@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 class CommandPolicyTest {
 
     @ParameterizedTest(name = "{0} -> {1}")
-    @CsvSource(delimiter = '#', textBlock = """
+    // JUnit 6 refuses '#' as the delimiter while it is also the comment character, so comments use '%' here
+    @CsvSource(delimiter = '#', commentCharacter = '%', textBlock = """
             mvn test                                   # APPROVED
             mvn clean package -DskipTests              # APPROVED
             npm install && npm run build               # APPROVED
