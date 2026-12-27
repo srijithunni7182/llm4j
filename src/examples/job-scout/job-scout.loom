@@ -1,0 +1,147 @@
+// Job Scout: once a day it reads your mail, follows the links to the job pages, picks the openings worth applying to,
+// builds a resume for each from your master data, and sends the application.
+//
+// Two things here are not handed over on day one, because there is no record yet that the agents get them right:
+//   1. choosing which jobs to apply to (decision Apply), and
+//   2. sending an application in your name (decision Send).
+// Each starts supervised and earns its own freedom from a ledger of what you decided. Everything else is plain code:
+// reading the mail, building the resume (only facts from your master data), checking the email, and the send itself.
+
+import "loom/autonomy"
+
+budget { tokens: 400000  calls: 200 }
+
+// ---- the agents -----------------------------------------------------------------------------------------------------
+
+agent Scout {
+    model: "ollama/llama3.1:8b"
+    prompt: "scout"
+    output_schema: { choice: enum["apply", "skip", "escalate"], reasoning: string, confidence: number }
+    temperature: 0
+    memory { transcript: none }     // each opening is judged on its own, not on what the run saw before
+}
+
+agent Tailor {
+    model: "ollama/llama3.1:8b"
+    prompt: "tailor"
+    output_schema: { facts: string, reasoning: string }
+    temperature: 0
+    memory { transcript: none }
+}
+
+agent Writer {
+    model: "ollama/llama3.1:8b"
+    prompt: "writer"
+    output_schema: { email: string, reasoning: string }
+    temperature: 0.2
+    memory { transcript: none }
+}
+
+// ---- decision 1: is this job worth applying to? -----------------------------------------------------------------------
+
+decision Apply {
+    proposed by:            Scout
+    choices:                apply, skip, escalate
+    group cases by:         source
+    remember:               title, company, location, level, source, fit, details
+    dangerous mistake:      propose apply, person decides skip
+    ask:                    you
+    keep records for:       180 days
+    when the agent changes: test it on past cases
+
+    trust {
+        start at watch                  // it proposes quietly; you decide; you never see its proposal
+        never go above act
+
+        to suggest:  after 20 cases over 5 days, agreeing at least 80%
+        to act:      after 30 cases over 10 days, agreeing at least 85%, with no dangerous mistakes
+        judge on the latest 60 cases
+
+        check 25% of cases with a person who doesn't see the proposal   // the cost of trust: some checks never stop
+
+        drop to suggest when 2 dangerous mistakes in 30 cases
+        drop to suggest when 1 reversals in 30 cases
+        drop to suggest when agreement falls below 80%
+
+        moving up needs approval from: you
+    }
+}
+
+// ---- decision 2: may this email go out in your name? ------------------------------------------------------------------
+
+measure careful(c) = c.review_time >= 20s
+
+ladder SendLadder {
+    rung review { mode: confirm }       // you read every email; accept it, fix it, or stop it
+
+    rung send {
+        mode: autonomous                // it sends on its own, except what escalate sends back to you
+        climb when history.where(careful).count >= 10
+               and history.where(careful).median(edit_size) <= 5%
+               and history.where(careful).rate(rejected) <= 0.1
+        slip to review when history.last(20).count(reversed) >= 1,
+                            history.last(10).median(edit_size) > 20%
+        sample 10% blind                // now and then you write the email yourself, and it is compared with its draft
+        escalate when case.source == "recruiter"
+    }
+
+    climbing needs approval from you
+}
+
+decision Send {
+    proposed by:            Writer
+    proposes:               email
+    group cases by:         source
+    remember:               company, title, source, greet, facts_text
+    ask:                    you
+    ladder:                 SendLadder
+    ceiling:                send
+    when the agent changes: start over
+}
+
+// ---- the daily run ----------------------------------------------------------------------------------------------------
+
+workflow Daily(day) {
+    run CollectOpenings(day = day) -> found
+    for each opening in found.openings max 30 {
+        call Consider(id = opening.id, title = opening.title, company = opening.company, location = opening.location,
+                      level = opening.level, source = opening.source, contact = opening.contact, greet = opening.greet, fit = opening.fit,
+                      details = opening.details, requirements = opening.requirements, catalogue = found.catalogue) -> considered
+    }
+    return { day: day, openings: found.count }
+}
+
+workflow Consider(id, title, company, location, level, source, contact, greet, fit, details, requirements, catalogue) {
+    decide Apply -> verdict
+    alt (verdict == "skip") {
+        return { id: id, outcome: "skipped" }
+    }
+    alt (verdict == "escalate") {
+        return { id: id, outcome: "left_for_you" }
+    }
+
+    delegate "<job> {title} at {company}. Needs: {requirements} </job>\n<catalogue> {catalogue} </catalogue>" to Tailor -> picks
+    run BuildResume(job_id = id, company = company, title = title, fact_ids = picks.facts) -> resume
+    alt (resume.outcome == "rejected") {
+        return { id: id, outcome: "resume_refused", reason: "{resume.reason}" }
+    }
+    call Deliver(id = id, company = company, title = title, source = source, contact = contact, greet = greet,
+                 facts_text = resume.facts_text, resume_path = resume.path) -> delivered
+    return delivered
+}
+
+workflow Deliver(id, company, title, source, contact, greet, facts_text, resume_path) {
+    decide Send -> email
+    alt (email == "") {
+        return { id: id, outcome: "stopped_by_you" }
+    }
+
+    run CheckEmail(company = company, title = title, body = email, job_id = id) -> check
+    alt (check.outcome == "rejected") {
+        return { id: id, outcome: "email_refused", reason: "{check.reason}" }
+    }
+
+    run SendApplication(job_id = id, to = contact, company = company, title = title, body = email, resume = resume_path) -> sent
+        on_failure { halt "The application to {company} may not have gone out: {_error}. Check the outbox before trying again." }
+    return { id: id, outcome: "sent", reference: "{sent.value}" }
+}

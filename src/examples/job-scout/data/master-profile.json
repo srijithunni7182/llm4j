@@ -1,0 +1,24 @@
+{
+  "_note": "A made-up person. Every line a tailored resume may hold comes from this file, by id; nothing else can be added.",
+  "name": "Asha Rao",
+  "email": "asha.rao@example.com",
+  "location": "Bengaluru",
+  "headline": "Backend engineer, 11 years in Java, payments and retail platforms",
+  "facts": [
+    { "id": "role-lumen", "kind": "role", "text": "Senior Software Engineer, Lumen Retail, Bengaluru (2019 to now)", "skills": ["java", "spring", "microservices"] },
+    { "id": "role-paycrest", "kind": "role", "text": "Software Engineer, Paycrest, Bengaluru (2015 to 2019)", "skills": ["java", "payments"] },
+    { "id": "role-orbit", "kind": "role", "text": "Associate Engineer, Orbit Systems, Pune (2014 to 2015)", "skills": ["java", "sql"] },
+    { "id": "ach-latency", "kind": "achievement", "text": "Cut checkout API latency from 900 ms to 180 ms by moving price rules into a cache", "skills": ["java", "performance", "redis"] },
+    { "id": "ach-kafka", "kind": "achievement", "text": "Moved order events from nightly batches to Kafka streams, so stock levels update within a minute", "skills": ["kafka", "java", "event-driven"] },
+    { "id": "ach-payments", "kind": "achievement", "text": "Built the refund service at Paycrest that handles about 40,000 refunds a day", "skills": ["payments", "java", "spring"] },
+    { "id": "ach-mentor", "kind": "achievement", "text": "Mentored six engineers; two now lead teams of their own", "skills": ["mentoring", "leadership"] },
+    { "id": "ach-k8s", "kind": "achievement", "text": "Led the move of 30 services to Kubernetes with no customer-facing downtime", "skills": ["kubernetes", "docker", "cloud"] },
+    { "id": "ach-oncall", "kind": "achievement", "text": "Wrote the incident runbooks the platform team still uses", "skills": ["reliability", "observability"] },
+    { "id": "ach-api", "kind": "achievement", "text": "Designed the public partner API used by 120 merchants", "skills": ["api-design", "rest", "java"] },
+    { "id": "skill-java", "kind": "skill", "text": "Java 21, Spring Boot, JUnit, Maven", "skills": ["java", "spring"] },
+    { "id": "skill-data", "kind": "skill", "text": "PostgreSQL, Redis, Kafka", "skills": ["sql", "redis", "kafka"] },
+    { "id": "skill-cloud", "kind": "skill", "text": "AWS, Kubernetes, Docker, Terraform", "skills": ["cloud", "kubernetes", "docker", "aws"] },
+    { "id": "skill-obs", "kind": "skill", "text": "OpenTelemetry, Prometheus, Grafana", "skills": ["observability"] },
+    { "id": "edu-btech", "kind": "education", "text": "B.Tech in Computer Science (2014)", "skills": [] }
+  ]
+}

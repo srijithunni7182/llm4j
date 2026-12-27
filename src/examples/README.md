@@ -14,6 +14,9 @@ runs locally with `./launch.sh`, with no API key needed.
 ### [expense-desk](./expense-desk/)
 A small web application: a model reads an expense claim, Java policy decides, a person approves the larger payouts and a journaled task pays exactly once. A Loom workflow on a `LoomHost`, served by the JDK's HTTP server, with the workflow's graph and security audit on the page. Runs with `./run.sh` and no API key.
 
+### [job-scout](./job-scout/)
+A daily job-application workflow where autonomy is earned, not granted. Once a day it reads the mail, follows the job links, picks the openings worth applying to, builds a resume from a master data set (only facts that are in it) and sends the application. Choosing jobs and sending emails each start supervised, climb a ladder as the ledger of your decisions supports it, and drop back after a mistake. Runs with `./run.sh` and no key, no network and no mail: four weeks of daily runs in about five seconds.
+
 ### [a2a-starter](./a2a-starter/)
 The code around llm4j's A2A support that you provide: a transport, a channel, a serving route, a runner per caller and a task store, in the JDK only. It compiles and need not run, and it marks every decision that is yours.
 
