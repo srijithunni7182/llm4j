@@ -37,6 +37,7 @@ src/examples/injection-weather/weather.loom	dd8e7ded64aeaf72	4f91d4ef7c45fb34	e3
 src/examples/inspect-security/support.loom	90a6e70c3224a209	55bae2edc64ca5ca	90faf148b907f364
 src/examples/inspect-soak/soak.loom	0c25d14666d58e1e	79087ada98dfe885	e3b0c44298fc1c14
 src/examples/inspect-tools/research.loom	3a20f91eb01f93e7	0f4b0294a2b665c8	57dbb4479885d267
+src/examples/job-scout/job-scout.loom	335d2a3df5ac1fc8	bfb51b133b2631d3	036b00783a0f0a5f
 src/examples/loom-context/research.loom	89a5b680002690f5	8f58c6f988490ccc	970156131ecaebf3
 src/examples/newsletter/main.loom	c11cd416dc44f865	e1a2fa5667d623da	e3b0c44298fc1c14
 src/examples/nirmaan-yantra/nirmaan-yantra-server/src/main/resources/agents/crew.loom	85617f6c75916afb	d22b1944f9106f76	6e505797d999ecac
