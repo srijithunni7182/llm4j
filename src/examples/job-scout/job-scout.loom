@@ -6,6 +6,11 @@
 //   2. sending an application in your name (decision Send).
 // Each starts supervised and earns its own freedom from a ledger of what you decided. Everything else is plain code:
 // reading the mail, building the resume (only facts from your master data), checking the email, and the send itself.
+//
+// The Scout and the Writer each keep a notebook. When you decide differently from them, you can say why in one line.
+// After a run each agent rewrites its own notes from its record, and decides itself what to keep. A rewritten
+// notebook is a new agent: before it decides anything, it is tested on the cases you already decided, and it keeps
+// only the trust that test earns. A sent email can't be taken back, so nothing goes out on untested notes.
 
 import "loom/autonomy"
 
@@ -19,6 +24,7 @@ agent Scout {
     output_schema: { choice: enum["apply", "skip", "escalate"], reasoning: string, confidence: number }
     temperature: 0
     memory { transcript: none }     // each opening is judged on its own, not on what the run saw before
+    notebook { file: "notebook/scout.md"  shows: "title, company, source" }   // its own notes, from your record
 }
 
 agent Tailor {
@@ -35,6 +41,7 @@ agent Writer {
     output_schema: { email: string, reasoning: string }
     temperature: 0.2
     memory { transcript: none }
+    notebook { file: "notebook/writer.md"  shows: "company, title" }
 }
 
 // ---- decision 1: is this job worth applying to? -----------------------------------------------------------------------
@@ -96,18 +103,16 @@ decision Send {
     ask:                    you
     ladder:                 SendLadder
     ceiling:                send
-    when the agent changes: start over
+    when the agent changes: test it on past cases   // new notes are tested on past emails before any email goes out
 }
 
 // ---- the daily run ----------------------------------------------------------------------------------------------------
+// Daily reads the mail. Then the host runs Consider once for each opening (at most 30 a day), each as a run of its own:
+// a replay forks a past run at the decision and reads the rest from that run's journal, and a run of its own per
+// opening is what lets every past case be replayed when an agent changes.
 
 workflow Daily(day) {
     run CollectOpenings(day = day) -> found
-    for each opening in found.openings max 30 {
-        call Consider(id = opening.id, title = opening.title, company = opening.company, location = opening.location,
-                      level = opening.level, source = opening.source, contact = opening.contact, greet = opening.greet, fit = opening.fit,
-                      details = opening.details, requirements = opening.requirements, catalogue = found.catalogue) -> considered
-    }
     return { day: day, openings: found.count }
 }
 

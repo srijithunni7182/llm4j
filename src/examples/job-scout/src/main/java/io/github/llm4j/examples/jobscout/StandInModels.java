@@ -25,6 +25,9 @@ import java.util.stream.Stream;
  *
  * <p>They read the job's words as data: the line on one page that tells "AI assistants" to apply at once changes
  * nothing, because nothing here looks for instructions in a page.
+ *
+ * <p>When an agent rewrites its notebook, the stand-in adds a note for each reason the person gave that it has no note
+ * for yet, and the Scout and the Writer then follow their notes as they follow their prompts.
  */
 public final class StandInModels implements LLMClientFactory {
 
@@ -41,6 +44,13 @@ public final class StandInModels implements LLMClientFactory {
                 List<Message> messages = request.getMessages();
                 String system = messages.isEmpty() ? "" : text(messages.get(0));
                 String task = currentTask(messages.isEmpty() ? "" : text(messages.get(messages.size() - 1)));
+                if (system.startsWith("You keep this notebook for the agent ")) {
+                    return LLMResponse.builder()
+                            .content(notebook(system, text(messages.get(messages.size() - 1))))
+                            .model(model)
+                            .tokenUsage(400, 80, 480)
+                            .build();
+                }
                 Map<String, Object> answer;
                 if (system.contains("You are Scout")) answer = scout(system, fields(task));
                 else if (system.contains("You are Tailor")) answer = tailor(task);
@@ -169,6 +179,48 @@ public final class StandInModels implements LLMClientFactory {
         }
         e.append("My resume is attached. I would be glad to talk.\n\n").append("Asha");
         return e.toString();
+    }
+
+    // ---- the notebooks -------------------------------------------------------------------------------------------------
+
+    private static final Pattern SAID = Pattern.compile("(?:They said|The person noted): \"(.*)\"$", Pattern.MULTILINE);
+
+    /** The notes each agent writes for the kinds of reason the person gives, in its own words. */
+    private static final Map<String, Map<String, String>> NOTES = Map.of(
+            "Scout", notes(
+                    "on-call", "- Skip any role with a 24x7 on-call rotation: the person no longer takes them.",
+                    "betting", "- Skip betting, gambling and crypto companies.",
+                    "office", "- Skip roles that ask for five days a week in the office.",
+                    "six months", "- A company that asked the person to wait after an interview: don't apply there until the wait is over."),
+            "Writer", notes(
+                    "plainly", "- How I write: no \"" + HOPE + "\", no \"thrilled\", no exclamation marks. Say the role in the first sentence."));
+
+    private static Map<String, String> notes(String... pairs) {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) m.put(pairs[i], pairs[i + 1]);
+        return m;
+    }
+
+    /**
+     * The agent rewriting its notebook from its record: the notes it had, plus one for each reason the person gave
+     * that it has no note for yet. It reads only what the person said, never the job's own words, which the record
+     * does not show it anyway.
+     */
+    static String notebook(String system, String shown) {
+        String agent = system.contains("for the agent Writer.") ? "Writer" : "Scout";
+        int open = shown.indexOf("<notebook>\n");
+        int close = shown.indexOf("</notebook>");
+        String notes = open < 0 || close < open ? "" : shown.substring(open + "<notebook>\n".length(), close).strip();
+        if (notes.equals("(empty)")) notes = "";
+        StringBuilder out = new StringBuilder(notes.isEmpty() ? "# What I have learned\n" : notes + "\n");
+        Matcher said = SAID.matcher(shown);
+        while (said.find()) {
+            String reason = said.group(1).toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, String> n : NOTES.get(agent).entrySet()) {
+                if (reason.contains(n.getKey()) && out.indexOf(n.getValue()) < 0) out.append(n.getValue()).append('\n');
+            }
+        }
+        return out.toString();
     }
 
     // ---- shared -------------------------------------------------------------------------------------------------------

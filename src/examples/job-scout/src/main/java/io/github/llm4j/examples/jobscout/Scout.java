@@ -1,5 +1,6 @@
 package io.github.llm4j.examples.jobscout;
 
+import io.github.llm4j.agent.prompt.MarkdownFolderPromptRegistry;
 import io.github.llm4j.agent.task.TaskRegistry;
 import io.github.llm4j.loom.ast.DecisionDef;
 import io.github.llm4j.loom.ast.LoomScript;
@@ -17,6 +18,8 @@ import io.github.llm4j.loom.ladder.LCase;
 import io.github.llm4j.loom.ladder.LadderEngine;
 import io.github.llm4j.loom.ladder.LadderPolicy;
 import io.github.llm4j.loom.ladder.LevelLog;
+import io.github.llm4j.loom.notebook.Notebook;
+import io.github.llm4j.loom.notebook.Reflection;
 import io.github.llm4j.loom.runtime.HumanInterface;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -35,12 +38,17 @@ import java.util.Optional;
 /**
  * The daily run, on a {@link LoomHost}: each day it runs the {@code Daily} workflow, then reads back from the ledger
  * what happened (which jobs each side chose, which emails you fixed, what went out) and where each ladder stands.
- * The rules for earning trust live in the script; this class owns none of them.
+ * After a day, each agent may rewrite its notebook from its record ({@link #reflect()}); the new notes are tested on
+ * the recorded cases before the next day decides anything with them. The rules for earning trust live in the script;
+ * this class owns none of them.
  */
 public final class Scout implements AutoCloseable {
 
     /** The two decisions the script declares. */
     public static final List<String> DECISIONS = List.of("Apply", "Send");
+
+    /** The agents that keep a notebook: the one that chooses jobs and the one that writes the emails. */
+    public static final List<String> LEARNERS = List.of("Scout", "Writer");
 
     /** What happened to one opening on one day, read from the ledger. */
     public record Line(String company, String title, String source, String rung, String agent, String you, String send) {}
@@ -56,12 +64,11 @@ public final class Scout implements AutoCloseable {
 
     /**
      * @param script the Loom script
-     * @param dataDir where run journals, the ledger, resumes and the outbox are kept
-     * @param promptVersion the version every prompt is held at ({@code v1}, {@code v2})
+     * @param dataDir where run journals, the ledger, the notebooks, resumes and the outbox are kept
      * @param you who answers the questions: {@link SimulatedYou} or {@link TerminalYou}
      */
     public Scout(Path script, Path dataDir, Profile profile, SampleWorld world, LLMClientFactory models,
-            SimClock clock, HumanInterface you, Outbox outbox, String promptVersion) {
+            SimClock clock, HumanInterface you, Outbox outbox) {
         Objects.requireNonNull(script, "script");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.outbox = Objects.requireNonNull(outbox, "outbox");
@@ -82,22 +89,45 @@ public final class Scout implements AutoCloseable {
                 .scriptFile(script)
                 .clock(clock)
                 .autonomy(ledger, new FileLevelStore(store))
+                .notebooks(dataDir)
+                .replayPastCases(true)
                 .humanInterface(you)
-                .promptRegistry(new PinnedPrompts(script.toAbsolutePath().getParent().resolve("prompts"), promptVersion))
+                .promptRegistry(new MarkdownFolderPromptRegistry(script.toAbsolutePath().getParent().resolve("prompts")))
                 .taskRegistry(tasks)
                 .build();
         host.validate();
     }
 
-    /** Runs one day: reads the mail, considers every opening, and returns what happened to each. */
+    /** The most openings considered in a day. */
+    static final int MAX_OPENINGS = 30;
+
+    /**
+     * Runs one day: reads the mail, then considers every opening in a run of its own, and returns what happened to
+     * each. A run per opening is what a replay needs: it forks a past run at its decision.
+     */
+    @SuppressWarnings("unchecked")
     public List<Line> runDay(LocalDate day) {
         clock.set(day.atTime(9, 0).toInstant(ZoneOffset.UTC));
-        RunOutcome outcome = host.run(RunRequest.of("Daily", Map.of("day", day.toString()))
-                .withRunId("day-" + day + "-" + Long.toHexString(System.nanoTime())));
-        if (!(outcome instanceof RunOutcome.Completed)) {
-            throw new IllegalStateException("the run for " + day + " did not finish: " + outcome);
+        String stamp = day + "-" + Long.toHexString(System.nanoTime());
+        Map<String, Object> found = (Map<String, Object>) completed(host.run(RunRequest.of("Daily", Map.of("day", day.toString()))
+                .withRunId("day-" + stamp)), "the run for " + day).get("found");
+        List<Map<String, Object>> openings = (List<Map<String, Object>>) found.get("openings");
+        String catalogue = String.valueOf(found.get("catalogue"));
+        int n = 0;
+        for (Map<String, Object> opening : openings.subList(0, Math.min(MAX_OPENINGS, openings.size()))) {
+            Map<String, String> inputs = new LinkedHashMap<>();
+            for (String key : List.of("id", "title", "company", "location", "level", "source", "contact", "greet", "fit",
+                    "details", "requirements")) inputs.put(key, String.valueOf(opening.get(key)));
+            inputs.put("catalogue", catalogue);
+            completed(host.run(RunRequest.of("Consider", inputs).withRunId("job-" + stamp + "-" + n++)),
+                    "considering " + inputs.get("company"));
         }
         return linesOf(day);
+    }
+
+    private static Map<String, Object> completed(RunOutcome outcome, String what) {
+        if (outcome instanceof RunOutcome.Completed done) return done.variables();
+        throw new IllegalStateException(what + " did not finish: " + outcome);
     }
 
     /** What the ledger holds for one day: one line per opening considered. */
@@ -138,6 +168,21 @@ public final class Scout implements AutoCloseable {
         }
         out.sort(Comparator.comparing(LCase::at));
         return out;
+    }
+
+    /**
+     * Each agent rewrites its notebook from its record since it last did. The new notes take effect from the next day,
+     * after a replay of recorded cases has decided which rung they keep.
+     */
+    public Map<String, Reflection.Result> reflect() {
+        Map<String, Reflection.Result> out = new LinkedHashMap<>();
+        for (String agent : LEARNERS) out.put(agent, host.reflect(agent));
+        return out;
+    }
+
+    /** The notebook of one agent: its notes, their versions, and rollback. */
+    public Notebook notebook(String agent) {
+        return host.notebook(agent);
     }
 
     /** Where every ladder stands: decision, then scope, then the rung it is on. */

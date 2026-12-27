@@ -9,6 +9,21 @@ final class Questions {
      * The draft a review question shows (each of its lines is marked {@code | }), or null when the question shows no
      * draft.
      */
+    /** Whether the question asks why the person decided differently from the agent. */
+    static boolean isWhy(String question) {
+        return question.contains(", one more question about ");
+    }
+
+    /** Whether a why question is about an email (a draft) rather than a choice. */
+    static boolean aboutEmail(String question) {
+        return question.contains("the agent's email");
+    }
+
+    /** Whether a why question is about an email the person stopped. */
+    static boolean stopped(String question) {
+        return question.contains("You stopped the agent's");
+    }
+
     static String proposal(String question) {
         int start = question.indexOf("The agent proposes:\n");
         if (start < 0) return null;
