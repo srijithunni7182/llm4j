@@ -172,6 +172,11 @@ public class HarnessExecutor implements LoomEngine {
                         public Path baseDir() {
                             return baseDir;
                         }
+
+                        @Override
+                        public String notebookText(AgentDef agent) {
+                            return HarnessExecutor.this.notebookText(agent);
+                        }
                     });
     /** The variables a text being filled in has taken values from (docs/specs/26, R7). */
     private final ThreadLocal<java.util.Set<String>> touches = new ThreadLocal<>();
@@ -1953,6 +1958,35 @@ public class HarnessExecutor implements LoomEngine {
      */
     public void setBaseDir(Path dir) {
         this.baseDir = dir != null ? dir.toAbsolutePath() : Path.of("").toAbsolutePath();
+    }
+
+    private Path notebookRoot;
+    private final Map<String, String> notebookTexts =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The folder agents' notebooks ({@code notebook { file: … }}) are kept in; the script's folder
+     * when none is set.
+     */
+    public void setNotebookRoot(Path root) {
+        this.notebookRoot = root == null ? null : root.toAbsolutePath();
+    }
+
+    /** The folder agents' notebooks are kept in. */
+    public Path notebookRoot() {
+        return notebookRoot != null ? notebookRoot : baseDir;
+    }
+
+    /**
+     * The notes {@code agent} runs with, read once per executor so that every call and the agent's
+     * identity see the same notes for the whole run; empty when it keeps none. A notebook rewritten
+     * during a run takes effect from the next run.
+     */
+    public String notebookText(AgentDef agent) {
+        if (agent == null || agent.getNotebook() == null) return "";
+        return notebookTexts.computeIfAbsent(
+                agent.getName(),
+                n -> io.github.llm4j.loom.notebook.Notebook.of(notebookRoot(), agent).text());
     }
 
     /**

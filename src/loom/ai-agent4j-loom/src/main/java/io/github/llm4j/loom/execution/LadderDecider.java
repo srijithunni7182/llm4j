@@ -52,20 +52,36 @@ final class LadderDecider {
                     // "when the agent changes: test it on past cases": the new agent starts on the
                     // rung the replay of the old one's cases under it supports
                     engine.inheritWith(
-                            (scope, old, identity) -> {
-                                HarnessExecutor.Inherited inherited =
-                                        run.inheritedRung(
-                                                def, scope, old.rungName(), old.epoch(), identity);
-                                log.info(
-                                        "Decision "
-                                                + def.getName()
-                                                + ", scope "
-                                                + scope
-                                                + ": "
-                                                + inherited.reason());
-                                return inherited.rung() == null
-                                        ? 0
-                                        : Math.max(0, policy.indexOf(inherited.rung()));
+                            new LadderEngine.Inheritance() {
+                                @Override
+                                public int rungFor(
+                                        String scope, LevelLog.Standing old, String identity) {
+                                    return earned(scope, old, identity).rung();
+                                }
+
+                                @Override
+                                public LadderEngine.Earned earned(
+                                        String scope, LevelLog.Standing old, String identity) {
+                                    HarnessExecutor.Inherited inherited =
+                                            run.inheritedRung(
+                                                    def,
+                                                    scope,
+                                                    old.rungName(),
+                                                    old.epoch(),
+                                                    identity);
+                                    log.info(
+                                            "Decision "
+                                                    + def.getName()
+                                                    + ", scope "
+                                                    + scope
+                                                    + ": "
+                                                    + inherited.reason());
+                                    return new LadderEngine.Earned(
+                                            inherited.rung() == null
+                                                    ? 0
+                                                    : Math.max(0, policy.indexOf(inherited.rung())),
+                                            inherited.reason());
+                                }
                             });
                     try {
                         for (LadderEngine.Change change : engine.reevaluate())
@@ -220,6 +236,7 @@ final class LadderDecider {
             result.put("millis", Math.max(0, run.clock().millis() - askedAt));
         }
         if (p != null) p.flush();
+        if (mode != RungDef.Mode.AUTONOMOUS) askWhy(def, agent, step, fields, proposedText, result);
         if (artifact(def))
             result.put(
                     "final",
@@ -382,6 +399,79 @@ final class LadderDecider {
         result.put("choice", choice);
         result.put("verdict", choice);
         result.put("kind", choice.equals(proposedText) ? "accept" : "reject");
+    }
+
+    /** The longest reason kept from a person's answer to "why?". */
+    static final int MAX_BECAUSE = 500;
+
+    /**
+     * When the agent keeps a notebook and the person decided differently from its proposal (another
+     * choice, an edited or stopped draft), one optional question: why? It is asked after the answer
+     * is in, so a case decided blind stays blind, and the reason goes into the ledger with the
+     * response, where the agent's meter reads it. It counts in no statistic.
+     */
+    private void askWhy(
+            DecisionDef def,
+            AgentDef agent,
+            String step,
+            Map<String, String> fields,
+            String proposedText,
+            Map<String, Object> result) {
+        if (agent.getNotebook() == null || run.humanInterface() == null) return;
+        String kind = Decider.text(result.get("kind"));
+        if (!kind.equals("reject") && !kind.equals("edit")) return;
+        StringBuilder q = new StringBuilder();
+        q.append(def.getAsk())
+                .append(", one more question about ")
+                .append(def.getName())
+                .append('\n');
+        fields.forEach(
+                (k, v) ->
+                        q.append(Decider.neutralise(k))
+                                .append(" = ")
+                                .append(Decider.neutralise(v))
+                                .append('\n'));
+        if (artifact(def))
+            q.append(
+                    kind.equals("edit")
+                            ? "\nYou changed the agent's " + def.getProposes() + "."
+                            : "\nYou stopped the agent's " + def.getProposes() + ".");
+        else
+            q.append("\nThe agent would have chosen ")
+                    .append(Decider.neutralise(proposedText))
+                    .append("; you chose ")
+                    .append(Decider.neutralise(Decider.text(result.get("choice"))))
+                    .append('.');
+        q.append(
+                " Why? One line helps the agent learn; leave it empty to skip. Your answer is"
+                        + " already recorded and this does not change it.\n");
+        String question = q.toString();
+        String key = step + "#decide-why";
+        String answer =
+                run.atStep(
+                        key,
+                        () -> {
+                            String recorded = run.recordedAnswer(question);
+                            if (recorded != null) return recorded;
+                            String got =
+                                    run.humanInterface()
+                                            .promptHuman(
+                                                    key,
+                                                    question,
+                                                    new io.github.llm4j.loom.runtime.HumanInterface
+                                                            .Hints(
+                                                            io.github.llm4j.loom.runtime
+                                                                    .HumanInterface.Hints.Kind
+                                                                    .PROMPT,
+                                                            List.of(),
+                                                            def.getAsk()));
+                            run.recordAnswer(question, got == null ? "" : got);
+                            return got;
+                        });
+        String because = answer == null ? "" : answer.strip();
+        if (because.isEmpty()) return;
+        if (because.length() > MAX_BECAUSE) because = because.substring(0, MAX_BECAUSE);
+        result.put("because", d.mask(def, because));
     }
 
     private void answerArtifact(
@@ -579,7 +669,9 @@ final class LadderDecider {
                         "shown",
                         Boolean.TRUE.equals(result.get("shown")),
                         "millis",
-                        result.get("millis"));
+                        result.get("millis"),
+                        "because",
+                        result.get("because"));
         body.putAll(
                 io.github.llm4j.loom.ladder.Blobs.keep(
                         rec -> d.write(def, rec),

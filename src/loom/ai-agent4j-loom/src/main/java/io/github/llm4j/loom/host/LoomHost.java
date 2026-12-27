@@ -717,8 +717,8 @@ public final class LoomHost implements AutoCloseable {
     }
 
     /**
-     * An executor for one of the host's own runs: its questions reach the listeners once the run
-     * is recorded as suspended and released, so a listener can answer at once.
+     * An executor for one of the host's own runs: its questions reach the listeners once the run is
+     * recorded as suspended and released, so a listener can answer at once.
      */
     private HarnessExecutor executorFor(String runId) {
         return assemble(runId, true, tell -> toTell(runId, tell));
@@ -804,6 +804,7 @@ public final class LoomHost implements AutoCloseable {
         if (o.embeddingFactory != null) ex.setEmbeddingFactory(o.embeddingFactory);
         if (o.memoryEngine != null) ex.setMemoryEngine(o.memoryEngine);
         if (o.auditLogger != null) ex.setAuditLogger(o.auditLogger);
+        if (o.notebooks != null) ex.setNotebookRoot(o.notebooks);
         HumanInterface human = o.humanInterface;
         if (persistence.durable()) {
             if (forRun) {
@@ -827,13 +828,21 @@ public final class LoomHost implements AutoCloseable {
                                     answers,
                                     o.listeners,
                                     clock,
-                                    Runnable::run); // so a script that asks a person passes validation; a
+                                    Runnable::run); // so a script that asks a person passes
+                // validation; a
                 // task has no run to wait in
             }
-            if (!script.getDecisions().isEmpty() || !script.getLadders().isEmpty())
-                ex.setAutonomy(
-                        o.ledger != null ? o.ledger : persistence.ledger(),
-                        o.levels != null ? o.levels : persistence.levels());
+            if (!script.getDecisions().isEmpty() || !script.getLadders().isEmpty()) {
+                ex.setAutonomy(ledger(), o.levels != null ? o.levels : persistence.levels());
+                if (o.replayPastCases)
+                    ex.setInheritance(
+                            new HostReplay(
+                                    ledger(),
+                                    persistence.dir(),
+                                    o.scriptFile,
+                                    this::forReplay,
+                                    clock));
+            }
         } else if (human == null) {
             human =
                     new HumanInterface() {
@@ -854,6 +863,77 @@ public final class LoomHost implements AutoCloseable {
         if (o.customizer != null) o.customizer.accept(ex);
         ex.initialize();
         return ex;
+    }
+
+    private io.github.llm4j.loom.autonomy.Ledger ledger() {
+        return o.ledger != null ? o.ledger : persistence.ledger();
+    }
+
+    /** An executor for a replayed case: the host's models, tools, tasks, prompts and notebooks. */
+    private HarnessExecutor forReplay(LoomScript loaded) {
+        HarnessExecutor ex = new HarnessExecutor(loaded, tools, models);
+        if (o.baseDir != null) ex.setBaseDir(o.baseDir);
+        if (o.secretStore != null) ex.setSecretStore(o.secretStore);
+        if (o.envLookup != null) ex.setEnvLookup(o.envLookup);
+        ex.setClock(clock);
+        if (o.sleeper != null) ex.setSleeper(o.sleeper);
+        ex.setLenient(o.lenient);
+        if (!o.toolReach.isEmpty()) ex.setToolReach(o.toolReach);
+        if (o.taskRegistry != null) ex.setTaskRegistry(o.taskRegistry);
+        if (o.promptRegistry != null) ex.setPromptRegistry(o.promptRegistry);
+        if (o.notebooks != null) ex.setNotebookRoot(o.notebooks);
+        return ex;
+    }
+
+    // ── notebooks ──────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * The notebook of {@code agent}: its notes, versions and rollback.
+     *
+     * @throws IllegalArgumentException when the script has no such agent, or it keeps no notebook
+     */
+    public io.github.llm4j.loom.notebook.Notebook notebook(String agent) {
+        return io.github.llm4j.loom.notebook.Notebook.of(notebookRoot(), agentNamed(agent));
+    }
+
+    /**
+     * {@code agent} rewrites its notebook from its record in the ledger since it last did, with the
+     * notebook's {@code reflect_with} model or else its own. Call it between runs: the new notes
+     * take effect from the next run, where a decision that says {@code test it on past cases} tests
+     * them on recorded cases before they decide anything.
+     *
+     * @throws IllegalArgumentException when the script has no such agent, or it keeps no notebook
+     */
+    public io.github.llm4j.loom.notebook.Reflection.Result reflect(String agent) {
+        io.github.llm4j.loom.ast.AgentDef def = agentNamed(agent);
+        io.github.llm4j.loom.notebook.Notebook notebook =
+                io.github.llm4j.loom.notebook.Notebook.of(notebookRoot(), def);
+        // a notebook needs a decision the agent proposes, and a host with decisions needs a ledger
+        io.github.llm4j.loom.autonomy.Ledger ledger = ledger();
+        io.github.llm4j.loom.notebook.Meter meter =
+                io.github.llm4j.loom.notebook.Meter.of(
+                        script, def, ledger, clock, notebook.lastReflection().orElse(null));
+        String model =
+                def.getNotebook().getReflectWith() != null
+                        ? def.getNotebook().getReflectWith()
+                        : def.getModel();
+        return new io.github.llm4j.loom.notebook.Reflection(models.createClient(model), clock)
+                .reflect(notebook, meter, def.getNotebook().getMaxTokens());
+    }
+
+    private Path notebookRoot() {
+        if (o.notebooks != null) return o.notebooks;
+        return o.baseDir != null ? o.baseDir : Path.of("").toAbsolutePath();
+    }
+
+    private io.github.llm4j.loom.ast.AgentDef agentNamed(String name) {
+        return script.getAgents().stream()
+                .filter(a -> a.getName().equals(name))
+                .findFirst()
+                .orElseThrow(
+                        () ->
+                                new IllegalArgumentException(
+                                        "the script has no agent named " + name));
     }
 
     // ── shutdown ───────────────────────────────────────────────────────────────────────────────
@@ -982,6 +1062,8 @@ public final class LoomHost implements AutoCloseable {
         private boolean allowNonDurable;
         private io.github.llm4j.loom.autonomy.Ledger ledger;
         private io.github.llm4j.loom.autonomy.LevelStore levels;
+        private Path notebooks;
+        private boolean replayPastCases;
 
         private Builder(LoomScript script, ToolRegistry tools, LLMClientFactory models) {
             this.script = java.util.Objects.requireNonNull(script, "script");
@@ -1117,8 +1199,8 @@ public final class LoomHost implements AutoCloseable {
 
         /**
          * Tells {@code listener} how each run ended, with the values it ended with: the way an
-         * application learns the result of a run it started in the background or that was
-         * resumed. Several may be added; one that throws is logged and the others are still told.
+         * application learns the result of a run it started in the background or that was resumed.
+         * Several may be added; one that throws is logged and the others are still told.
          */
         public Builder runListener(RunListener listener) {
             this.runListeners.add(java.util.Objects.requireNonNull(listener, "listener"));
@@ -1164,7 +1246,30 @@ public final class LoomHost implements AutoCloseable {
             return this;
         }
 
+        /**
+         * The folder agents keep their notebooks in ({@code notebook { file: … }}); the base
+         * directory when none is given.
+         */
+        public Builder notebooks(Path dir) {
+            this.notebooks = java.util.Objects.requireNonNull(dir, "dir");
+            return this;
+        }
+
+        /**
+         * Honour {@code when the agent changes: test it on past cases}: before the first case under
+         * a changed agent, its decision's recorded cases are replayed under it, and it keeps only
+         * the rung the replay earns. Without this a changed agent starts over. Needs file
+         * persistence and {@link #scriptFile}.
+         */
+        public Builder replayPastCases(boolean replay) {
+            this.replayPastCases = replay;
+            return this;
+        }
+
         public LoomHost build() {
+            if (replayPastCases && (scriptFile == null || persistence.dir() == null))
+                throw new IllegalStateException(
+                        "replayPastCases needs file persistence (Persistence.file) and the script file (scriptFile), to find each case's run and load the changed agent");
             return new LoomHost(this);
         }
     }

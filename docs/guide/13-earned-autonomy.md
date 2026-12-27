@@ -76,6 +76,7 @@ weave audit refund.loom                       # LA10 notes a decision that may r
 - The agent cannot see or change its level or the ledger. Never put them in a prompt or a tool.
 - Record what happens later (a refund reversed, a post's views) with `weave autonomy outcome`.
 - Before a changed prompt or model goes live, `weave replay` re-runs past cases under it (nothing is sent, nothing is written) and `when the agent changes: test it on past cases` makes the new agent inherit only the rung the old record supports.
+- If the agent should learn from what people say when they overrule it, give it a `notebook { file: "..." shows: "..." }` (the Notebooks section of `LOOM_GUIDE.md`). It rewrites its own notes after a run (`LoomHost.reflect`); nobody approves them. Rewritten notes are a new agent, so keep `when the agent changes: test it on past cases`, build the host with `replayPastCases(true)`, and give each case a run of its own so its decision can be replayed. A step after the decision that can't be undone (a send, a payment) never runs in a replay. Ask the user which fields the agent may see when it rewrites its notes, and keep text from mail or web pages out of `shows:`.
 - Operate it: `weave autonomy status|history|approve|promote|demote|freeze <store>`.
 - `weave autonomy verify <store>` shows whether the level record was edited outside Loom. If it does not verify, a decision asks a person until the operator looks and decides (`--accept --reason R --by B`). That is the operator's call, not yours.
 

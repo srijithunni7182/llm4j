@@ -200,6 +200,7 @@ public class LoomParser {
                     "skills",
                     "memory",
                     "voice",
+                    "notebook",
                     "guard",
                     "routing",
                     "knowledge",
@@ -340,6 +341,10 @@ public class LoomParser {
                 int line = advance().getLine();
                 match(TokenType.COLON);
                 agent.setVoice(parseSettings(new AgentDef.VoiceConfig(), "voice", line));
+            } else if (isSettingsBlock("notebook")) {
+                int line = advance().getLine();
+                match(TokenType.COLON);
+                agent.setNotebook(parseSettings(new AgentDef.NotebookConfig(), "notebook", line));
             } else if (isSettingsBlock("context")) {
                 int line = advance().getLine();
                 match(TokenType.COLON);

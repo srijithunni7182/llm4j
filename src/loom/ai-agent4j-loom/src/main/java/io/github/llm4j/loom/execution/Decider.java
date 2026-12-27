@@ -185,7 +185,17 @@ final class Decider {
     String identityOf(DecisionDef def) {
         return identities.computeIfAbsent(
                 def.getName(),
-                n -> AgentIdentity.of(run.script(), def, run.baseDir(), run.promptCatalog()));
+                n ->
+                        AgentIdentity.of(
+                                run.script(),
+                                def,
+                                run.baseDir(),
+                                run.promptCatalog(),
+                                run.notebookText(
+                                        run.script().getAgents().stream()
+                                                .filter(a -> a.getName().equals(def.getAgent()))
+                                                .findFirst()
+                                                .orElse(null))));
     }
 
     static String text(Object o) {

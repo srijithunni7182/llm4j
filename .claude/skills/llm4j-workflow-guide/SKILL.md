@@ -167,7 +167,8 @@ Optional, and most workflows do not need it: raise it only when an agent will ta
 unasked. Chapter 13 (`weave guide 13`) is the step-by-step; the full summary is in `references/guiding-rules.md`. In short: the agent **proposes**, a
 person **decides**, and a ledger of both moves it up a ladder (`blind`, `confirm`, `autonomous`). **The person writes the policy; you do not choose it
 for them.** The agent cannot see or change its own level. Before it goes live: `weave ladder describe`, `weave ladder test`. An untried ladder is not
-trusted: say that no real case has run, so no level has been earned.
+trusted: say that no real case has run, so no level has been earned. An agent that should learn from being overruled keeps a
+`notebook { }`; its rewritten notes are a new agent, tested on past cases before they decide anything.
 
 ## Things that look like success and are not
 

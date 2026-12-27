@@ -3,8 +3,8 @@ package io.github.llm4j.loom.execution;
 import io.github.llm4j.loom.ast.AgentDef;
 import io.github.llm4j.loom.ast.KnowledgeDef;
 import io.github.llm4j.loom.ast.LoomScript;
-import io.github.llm4j.loom.ast.TranscriptMode;
 import io.github.llm4j.loom.ast.RoutingPolicyDef;
+import io.github.llm4j.loom.ast.TranscriptMode;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -327,7 +327,9 @@ final class ExecutorValidation {
      * The backend of each {@code intentclassifier}: a Jev model needs its key; any other must be a
      * model the client factory can serve.
      */
-    /** A {@code batch for each} whose model cannot batch natively needs {@code fallback concurrent}. */
+    /**
+     * A {@code batch for each} whose model cannot batch natively needs {@code fallback concurrent}.
+     */
     void checkBatchLoops(ScriptValidator.Checker c) {
         if (!host.modelsOffline()) BatchLoopChecks.capability(c, host);
     }
@@ -422,6 +424,8 @@ final class ExecutorValidation {
                     "max_tokens",
                     "compact",
                     "transcript");
+    private static final java.util.Set<String> NOTEBOOK_KEYS =
+            java.util.Set.of("file", "max_tokens", "reflect_with", "shows");
     private static final java.util.Set<String> VOICE_KEYS =
             java.util.Set.of("listen", "speak", "language", "voice", "out");
     private static final java.util.Set<String> GUARD_KEYS =
@@ -459,6 +463,7 @@ final class ExecutorValidation {
             if (a.getGrounding() != null) checkGrounding(c, who, a);
             if (a.getMemory() != null) checkMemory(c, who, a.getMemory());
             if (a.getVoice() != null) checkVoice(c, who, a.getVoice());
+            if (a.getNotebook() != null) checkNotebook(c, who, a);
             if (a.getGuard() != null) checkGuard(c, who, a.getGuard());
             if (a.getContext() != null)
                 ContextSettings.check(
@@ -724,6 +729,56 @@ final class ExecutorValidation {
                     s.lineOf(key),
                     who,
                     key + " must be a positive whole number, got " + s.getValues().get(key));
+        }
+    }
+
+    /**
+     * A notebook needs a file inside the notebook folder, learns from the decisions its agent
+     * proposes (so it needs one), and may show the reflection only fields those decisions remember.
+     */
+    void checkNotebook(ScriptValidator.Checker c, String who, AgentDef a) {
+        AgentDef.NotebookConfig n = a.getNotebook();
+        checkKeys(c, who, "notebook", n, NOTEBOOK_KEYS);
+        String file = n.getFile();
+        if (file == null || file.isBlank()) {
+            c.error(n.getLine(), who, "notebook needs file: \"<file>\", e.g. notebook/scout.md");
+        } else if (file.contains("://")) {
+            c.error(n.lineOf("file"), who, "notebook file: must be a local file, got " + file);
+        } else {
+            try {
+                io.github.llm4j.tools.SafePaths.inside(host.baseDir(), file);
+            } catch (IllegalArgumentException e) {
+                c.error(n.lineOf("file"), who, "notebook file: " + e.getMessage());
+            }
+        }
+        wholeNumber(c, who, n, "max_tokens");
+        if (n.getReflectWith() != null)
+            checkModel(c, n.lineOf("reflect_with"), who, n.getReflectWith());
+        List<io.github.llm4j.loom.ast.DecisionDef> decisions =
+                host.script().getDecisions().stream()
+                        .filter(d -> a.getName().equals(d.getAgent()))
+                        .toList();
+        if (decisions.isEmpty()) {
+            c.error(
+                    n.getLine(),
+                    who,
+                    "a notebook learns from the decisions its agent proposes, and "
+                            + a.getName()
+                            + " proposes none: add proposed by: "
+                            + a.getName()
+                            + " to a decision, or remove the notebook");
+            return;
+        }
+        for (String field : n.getShows()) {
+            if (decisions.stream().noneMatch(d -> d.getRemember().contains(field)))
+                c.error(
+                        n.lineOf("shows"),
+                        who,
+                        "notebook shows: "
+                                + field
+                                + " is not remembered by any decision "
+                                + a.getName()
+                                + " proposes; add it to remember:, or leave it out");
         }
     }
 

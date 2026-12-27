@@ -143,8 +143,8 @@ public class AgentDef implements Node {
 
     /**
      * How much of the run's transcript this agent is briefed with: what {@code memory { transcript:
-     * … }} says, else {@link TranscriptMode#ALL}. A host's own {@code MemoryEngine} should honour it
-     * (an engine that ignores it keeps today's behaviour).
+     * … }} says, else {@link TranscriptMode#ALL}. A host's own {@code MemoryEngine} should honour
+     * it (an engine that ignores it keeps today's behaviour).
      */
     public TranscriptMode getTranscriptMode() {
         if (transcriptMode != null) return transcriptMode;
@@ -156,7 +156,9 @@ public class AgentDef implements Node {
         this.transcriptMode = mode;
     }
 
-    /** True for {@code shared_prompt: none}: the script's shared prompt is not put in front of it. */
+    /**
+     * True for {@code shared_prompt: none}: the script's shared prompt is not put in front of it.
+     */
     public boolean isSharedPromptExcluded() {
         return sharedPromptExcluded;
     }
@@ -399,6 +401,46 @@ public class AgentDef implements Node {
         }
     }
 
+    /**
+     * {@code notebook { file: "notebook/scout.md" max_tokens: 3000 reflect_with: "…" shows: "title,
+     * company" }}: notes the agent keeps across runs and reads on every call. It rewrites them
+     * itself after a run, from its record in the ledger (see {@code
+     * io.github.llm4j.loom.notebook.Reflection}); the file is part of the agent's identity, so a
+     * changed notebook is a new agent to earned autonomy.
+     */
+    public static class NotebookConfig extends Settings {
+        /** The default bound on the notebook, in tokens (about four characters each). */
+        public static final int DEFAULT_MAX_TOKENS = 3000;
+
+        /** The notebook file, relative to the host's notebook folder. */
+        public String getFile() {
+            return get("file");
+        }
+
+        /** The most the notebook may hold, in tokens; a longer rewrite is refused. */
+        public int getMaxTokens() {
+            return getInt("max_tokens", DEFAULT_MAX_TOKENS);
+        }
+
+        /** The model that rewrites the notebook, or null for the agent's own model. */
+        public String getReflectWith() {
+            return get("reflect_with");
+        }
+
+        /**
+         * The case fields the reflection is shown, in order; empty for none. Kept short on purpose:
+         * a field a page or a mail wrote is text the agent did not choose to trust.
+         */
+        public java.util.List<String> getShows() {
+            String shows = get("shows");
+            if (shows == null || shows.isBlank()) return java.util.List.of();
+            return java.util.Arrays.stream(shows.split(","))
+                    .map(String::strip)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+        }
+    }
+
     /** {@code guard { pii: mask|block|warn bias: warn|block bias_model: "…" }}. */
     public static class GuardConfig extends Settings {
         public String getPii() {
@@ -414,8 +456,8 @@ public class AgentDef implements Node {
         }
 
         /**
-         * Whether the guard accepts sending pictures, sound, video and documents, which {@code pii:}
-         * cannot inspect ({@code media: unscanned}).
+         * Whether the guard accepts sending pictures, sound, video and documents, which {@code
+         * pii:} cannot inspect ({@code media: unscanned}).
          */
         public boolean isUnscannedMedia() {
             return "unscanned".equals(get("media"));
@@ -566,6 +608,7 @@ public class AgentDef implements Node {
     }
 
     private VoiceConfig voice;
+    private NotebookConfig notebook;
     private GuardConfig guard;
     private ContextConfig context;
     private GroundingConfig grounding;
@@ -576,6 +619,15 @@ public class AgentDef implements Node {
 
     public void setGrounding(GroundingConfig grounding) {
         this.grounding = grounding;
+    }
+
+    /** The agent's notebook ({@code notebook { }}), or null when it keeps none. */
+    public NotebookConfig getNotebook() {
+        return notebook;
+    }
+
+    public void setNotebook(NotebookConfig notebook) {
+        this.notebook = notebook;
     }
 
     public VoiceConfig getVoice() {

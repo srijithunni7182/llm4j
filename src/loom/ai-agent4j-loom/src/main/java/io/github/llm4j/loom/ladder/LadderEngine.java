@@ -77,7 +77,18 @@ public final class LadderEngine {
     @FunctionalInterface
     public interface Inheritance {
         int rungFor(String scope, LevelLog.Standing old, String identity);
+
+        /**
+         * The rung the new agent has earned and why (what the replay found), for the record of the
+         * new epoch; the why is null when there is nothing to say beyond the rung.
+         */
+        default Earned earned(String scope, LevelLog.Standing old, String identity) {
+            return new Earned(rungFor(scope, old, identity), null);
+        }
     }
+
+    /** The rung a new agent inherits (an index), and what the replay that earned it found. */
+    public record Earned(int rung, String why) {}
 
     private Inheritance inherit;
 
@@ -258,16 +269,14 @@ public final class LadderEngine {
                     how = "keep the trust";
                     break;
                 case TEST_ON_PAST:
-                    rung =
-                            inherit == null
-                                    ? 0
-                                    : Math.min(
-                                            cur.rung(),
-                                            Math.max(0, inherit.rungFor(scope, cur, identity)));
+                    Earned earned = inherit == null ? null : inherit.earned(scope, cur, identity);
+                    rung = earned == null ? 0 : Math.min(cur.rung(), Math.max(0, earned.rung()));
                     how =
-                            inherit == null
+                            earned == null
                                     ? "start over (no replay available)"
-                                    : "test it on past cases";
+                                    : earned.why() == null
+                                            ? "test it on past cases"
+                                            : "test it on past cases: " + earned.why();
                     break;
                 default:
                     rung = 0;
