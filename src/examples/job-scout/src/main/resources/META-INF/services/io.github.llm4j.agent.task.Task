@@ -1,0 +1,4 @@
+io.github.llm4j.examples.jobscout.CollectOpenings
+io.github.llm4j.examples.jobscout.BuildResume
+io.github.llm4j.examples.jobscout.CheckEmail
+io.github.llm4j.examples.jobscout.SendApplication

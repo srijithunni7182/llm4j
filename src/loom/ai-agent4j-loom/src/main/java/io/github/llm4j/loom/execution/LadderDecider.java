@@ -416,7 +416,7 @@ final class LadderDecider {
                                 .append('\n'));
         if (shown != null) {
             q.append("\nThe agent proposes:\n")
-                    .append(Decider.neutralise(proposedText))
+                    .append(quoted(proposedText))
                     .append("\nIts reasoning: ")
                     .append(Decider.neutralise(Decider.text(shown.get("reasoning"))))
                     .append("\n\nAnswer accept, reject, or send the corrected ")
@@ -467,6 +467,18 @@ final class LadderDecider {
             result.put("final", masked);
             result.put("verdict", masked);
         }
+    }
+
+    /**
+     * A proposed artifact as a person reads it: every line kept, each made safe on its own and
+     * marked with {@code | }, so a draft of several lines (an email, a script) reads as it was
+     * written, and no line of it can pass for a line of the question.
+     */
+    static String quoted(String text) {
+        StringBuilder out = new StringBuilder();
+        for (String line : (text == null ? "" : text).split("\\r?\\n", -1))
+            out.append(line.isEmpty() ? "|" : "| " + Decider.neutralise(line)).append('\n');
+        return out.toString().stripTrailing();
     }
 
     // ---- the ledger
