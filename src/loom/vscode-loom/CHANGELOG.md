@@ -1,8 +1,11 @@
 # Changelog
 
-## 1.13.0
+## 1.14.0
 
 - **`notebook { … }`** on an agent (Loom 6.3.0) is highlighted and has hover help: notes the agent keeps across runs and rewrites itself from what the people who overrule it say.
+
+## 1.13.0
+
 - **`batch for each`** (Loom 6.3.0) is highlighted, has hover help, and has a `batch-for-each` snippet: one `extract` or `intentclassify` per item, sent as one provider batch at about half the price.
 - **Evaluate at batch price.** **Loom: Evaluate Workflow...** has a fourth choice that types `weave eval --batch --max-tokens <cap>` (the cap is `loom.observe.maxTokens`). It asks first: it is a real run with your keys, may take hours, and falls back to ordinary calls where a provider has no batch API.
 
