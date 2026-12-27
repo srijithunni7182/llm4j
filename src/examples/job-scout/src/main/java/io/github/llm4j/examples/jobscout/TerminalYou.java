@@ -36,7 +36,10 @@ public final class TerminalYou implements HumanInterface {
         out.println("──────────────────────────────────────────────────────────────────────");
         out.println(message.strip());
         String answer;
-        if (!hints.choices().isEmpty()) {
+        if (Questions.isWhy(message)) {
+            out.print("Why? (one line, or press Enter to skip): ");
+            answer = line();
+        } else if (!hints.choices().isEmpty()) {
             out.print("Your answer (" + String.join(" / ", hints.choices()) + "): ");
             answer = line();
         } else if (Questions.proposal(message) == null) {

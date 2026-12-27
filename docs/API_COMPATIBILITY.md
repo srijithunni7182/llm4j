@@ -87,6 +87,7 @@ Most changes below are **additive**: a script or program that does not use the n
 
 | Release | Change | Entry |
 |---|---|---|
+| after 6.2.0 | The reason recorded with a new epoch under `test it on past cases` ends with what the replay found | [Notebooks](#notebooks-an-agent-learns-from-being-overruled-after-630-work-unreleased) |
 | 6.2.0 | The spend table shows `no price` (or `$X + ?` in a total) for a model with no price, where it showed `$0` | [Spend](#spend-tests-and-keys) |
 | 6.2.0 | A scripted task result in a test that has an `outcome` keeps its other keys as data (they were dropped) | [Spend](#spend-tests-and-keys) |
 | 6.2.0 | An agent's answer is checked against its `output_schema` / `expecting`; one retry with a correction, then `on_failure` | [Run controls](#output-checked-against-a-schema) |
@@ -421,6 +422,18 @@ All additive. Nothing existing changes. The default transcript behaviour is unch
 - A `run` of a task whose effect is `CHANGES`, and a `use` of a tool that changes things, write `<step>#effect-args` (kind `effect_args`: the arguments, and for a task the effect key and the idempotency key) before the first try.
 - **Behaviour change:** a retried or resumed step, and one an operator retries, sends those recorded arguments, not arguments worked out again. Before, arguments that came out different on resume made a new effect record and a new idempotency key, so an unknown outcome did not stop the step and a finished call could be made again. The audit log gains `task_args_replayed` and `use_args_replayed`.
 - A journal written by an earlier version has no such entry. A `run` step then finds its effect record by the step and the task (in the same attempt of the step), so an unknown outcome still stops it and a finished call is reused. Keys and kinds that were there before are unchanged, and an older reader ignores the new key.
+
+### Notebooks: an agent learns from being overruled (after 6.3.0 work, unreleased)
+
+**Additive; one behaviour change for hosts that opt in.**
+
+- **Language:** `notebook { file  max_tokens  reflect_with  shows }` inside an agent. A script without it loads and runs as before. An unknown key, a missing `file`, a file outside the script's folder, a `shows:` field no decision of the agent remembers, and a notebook on an agent that proposes no decision are load errors.
+- **Identity:** an agent's identity now covers the notes in its notebook. An agent with no notebook, or an empty one, has the same identity as before, so no existing record starts a new epoch.
+- **Ledger:** a `responded` record may carry `because` (the person's answer to "why?"). Older readers ignore it. A run journal gains `<step>#decide-why`, written only when the agent keeps a notebook and the person decided differently.
+- **Files:** a notebook is a Markdown file; its versions are `<file>.history/vNNNN.md` with `<file>.history/log.jsonl` (one JSON object a line: `version`, `at`, `kind` of `reflection`, `edit` or `rollback`, `note`, `chars`).
+- **New public API:** `io.github.llm4j.loom.notebook.Notebook`, `Meter`, `Reflection`; `LoomHost.notebook(String)`, `LoomHost.reflect(String)`, `LoomHost.Builder.notebooks(Path)`, `LoomHost.Builder.replayPastCases(boolean)`; `HarnessExecutor.setNotebookRoot(Path)`, `notebookRoot()`, `notebookText(AgentDef)`; `AgentIdentity.of(LoomScript, DecisionDef, Path, PromptCatalog, String)`; `AgentDef.NotebookConfig`, `getNotebook()`, `setNotebook(...)`; `LadderEngine.Earned` and the default method `LadderEngine.Inheritance.earned(...)`. `AgentPrompts.Host` gains a default method.
+- **Behaviour change (opt-in):** a `LoomHost` built with `replayPastCases(true)` replays a changed agent's recorded cases when its decision says `when the agent changes: test it on past cases`; without it a host starts the agent over, as before.
+- **Behaviour change:** the reason recorded with a new epoch under `test it on past cases` now ends with what the replay found (`test it on past cases: replay … over N past cases: …`). Code that compared the reason to the exact text `test it on past cases` should look for it at the start.
 
 ### The OpenAPI tool left the core (after 6.2.0)
 

@@ -185,5 +185,6 @@ at once. Declare a `decision` and let it earn the freedom; the full language is 
 - `weave autonomy verify <store>` checks the level record was not edited outside Loom. If it says it does not verify, tell the user and
   do not use `--accept` on your own: that is their decision, with a reason.
 - Large proposals (a script, a document) are kept by reference in the ledger; `proposes: Name` is for a decision that writes something.
+- An agent that should learn from what people say when they overrule it gets a `notebook { file: "..." shows: "..." }`: a person who decides differently is asked why, and after a run the agent rewrites its own notes from the ledger (`LoomHost.reflect`). Nobody approves the notes; rewritten notes are a new agent, so keep `when the agent changes: test it on past cases` (and `replayPastCases(true)` on a host), and give each case a run of its own so it can be replayed. Keep mail and web text out of `shows:`.
 - An untried ladder is not trusted. State in the report that no real case has run, so no level has been earned yet.
 

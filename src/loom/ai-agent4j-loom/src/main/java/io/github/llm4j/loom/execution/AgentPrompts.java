@@ -23,6 +23,11 @@ final class AgentPrompts {
         io.github.llm4j.loom.prompt.PromptCatalog promptCatalog();
 
         Path baseDir();
+
+        /** The notes the agent keeps ({@code notebook { }}), or empty for none. */
+        default String notebookText(AgentDef agent) {
+            return "";
+        }
     }
 
     private final Host host;
@@ -38,12 +43,7 @@ final class AgentPrompts {
      * → used verbatim
      */
     String resolveSystemPrompt(AgentDef agentDef) {
-        String base = basePrompt(agentDef);
-        // Skills always apply, whatever the base prompt came from.
-        String own =
-                agentDef.getSkills().isEmpty()
-                        ? base
-                        : base + "\n\n" + resolveSkills(agentDef.getSkills());
+        String own = resolveOwnPrompt(agentDef);
         // The workflow's shared prompt comes first, byte for byte the same for every agent, so a
         // provider that reuses the start of a prompt can reuse it.
         String shared = agentDef.isSharedPromptExcluded() ? null : sharedPrompt();
@@ -56,10 +56,25 @@ final class AgentPrompts {
      */
     String resolveOwnPrompt(AgentDef agentDef) {
         String base = basePrompt(agentDef);
-        return agentDef.getSkills().isEmpty()
-                ? base
-                : base + "\n\n" + resolveSkills(agentDef.getSkills());
+        // Skills always apply, whatever the base prompt came from.
+        String own =
+                agentDef.getSkills().isEmpty()
+                        ? base
+                        : base + "\n\n" + resolveSkills(agentDef.getSkills());
+        return withNotebook(own, host.notebookText(agentDef));
     }
+
+    /** The prompt, followed by the agent's notebook when it has written one. */
+    static String withNotebook(String prompt, String notes) {
+        if (notes == null || notes.isBlank()) return prompt;
+        String section = NOTEBOOK_HEADING + "\n" + notes.strip();
+        return prompt.isBlank() ? section : prompt + "\n\n" + section;
+    }
+
+    /** What introduces an agent's notebook in its prompt. */
+    static final String NOTEBOOK_HEADING =
+            "## Your notebook\nNotes you wrote yourself from your past cases and the feedback you"
+                    + " were given:";
 
     /**
      * The text put in front of every agent's prompt, or null; resolved once so every agent gets the

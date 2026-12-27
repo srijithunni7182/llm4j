@@ -1207,7 +1207,7 @@ The block reads aloud: it is plain phrases in a fixed order, with units as words
 
 **Rules.** `to suggest: after 100 cases over 14 days, agreeing at least 90%` needs the cases, the days they span, and an agreement floor. Agreement is judged by the lower end of the 95% Wilson interval, not the raw rate: 20 of 20 is not 100% evidence. `with no dangerous mistakes` (or `with at most 1% dangerous mistakes`) uses the pairs you named. `drop to suggest when …` rules take effect from the next case; a promotion needs the named approver (`moving up needs approval from:`) unless you write `moving up is automatic`. Levels are held **per scope** (`group cases by: tier`): gold and basic earn separately. `never go above suggest` is the default, so reaching `act` is a sentence someone had to write.
 
-**When the agent changes.** Each case records the *identity* of the agent behind it: a hash of its model, prompt, persona, tools and their options (never their secrets), schema and guard settings, and the decision block, taken from the parsed script so a comment changes nothing. A different identity starts a new evidence epoch, and `when the agent changes:` says what happens: `start over`, `keep the trust` (only sensible with a ceiling of `suggest`), or `test it on past cases`, which replays the old agent's blind cases under the new one before its first case and lets it inherit the highest level that replay earns, never more than before.
+**When the agent changes.** Each case records the *identity* of the agent behind it: a hash of its model, prompt, persona, tools and their options (never their secrets), schema and guard settings, the notes in its notebook, and the decision block, taken from the parsed script so a comment changes nothing. A different identity starts a new evidence epoch, and `when the agent changes:` says what happens: `start over`, `keep the trust` (only sensible with a ceiling of `suggest`), or `test it on past cases`, which replays the old agent's blind cases under the new one before its first case and lets it inherit the highest level that replay earns, never more than before.
 
 **From your phone.** `watch` is a person answering every case, so the person has to be reachable: with a channel configured, each question arrives as a chat message and the answer comes back as a reply ([Answering from Your Phone](#answering-from-your-phone)).
 
@@ -1393,7 +1393,7 @@ weave ladder test refund.loom Refund --store runs/.loom-triggers       # the run
 
 **What it guarantees.** The ledger and the rung are written only by the runtime and these commands, never by an agent, a tool, a measure or a value in a case. At a `blind` rung nothing the run prints, traces or audits shows the proposal before the person has answered. A rung's mode is read from the script and cannot be changed by an expression. A ledger or level that cannot be read never means the agent acts alone. Every change of rung is recorded with its reason, the rules in force, and who approved it. `weave audit` lists every autonomous rung that can be reached and whether it climbs without a person, has no `slip`, or has no `sample`.
 
-**What it does not do.** It does not learn: the ledger grades, it never trains or rewrites a prompt. It does not find out by itself that a verdict was wrong (record that with `weave autonomy outcome`). It does not certify compliance with anything: it produces evidence. It replays a changed agent over past cases for a ladder too (`when the agent changes: test it on past cases` starts the new agent on the rung the replay supports, judged by the ladder's own conditions, at most what the old agent had). It does not yet offer an autonomous rung that acts after a delay unless a person vetoes. A `trust` block and a ladder are two forms of the same idea; a decision uses one or the other.
+**What it does not do.** It does not train anything: the ledger grades, and never rewrites a prompt. (An agent with a [notebook](#notebooks-agents-that-learn-from-feedback) rewrites its own notes from the ledger, and is tested on past cases each time.) It does not find out by itself that a verdict was wrong (record that with `weave autonomy outcome`). It does not certify compliance with anything: it produces evidence. It replays a changed agent over past cases for a ladder too (`when the agent changes: test it on past cases` starts the new agent on the rung the replay supports, judged by the ladder's own conditions, at most what the old agent had). It does not yet offer an autonomous rung that acts after a delay unless a person vetoes. A `trust` block and a ladder are two forms of the same idea; a decision uses one or the other.
 
 **A ladder on an agent.** If every decision an agent proposes for should earn trust the same way, write the ladder once on the agent:
 
@@ -1445,6 +1445,61 @@ Three things in a `trust` block cannot be written as one ladder condition, so a 
 **The record is tamper-evident.** Every level change, promotion proposal and answer, and freeze that the runtime writes carries a seal (an HMAC under a key kept with the store, in `autonomy/.seal-key`, or in `LOOM_LEDGER_KEY` if you set it so the key never sits beside the ledger). An *anchor* record states the hash of everything of that kind before it, which includes what an earlier release wrote without seals, and level versions must keep counting. If someone edits the file to give an agent a rung it did not earn (changes a record, adds one, removes one), the record no longer verifies: the decision then sends every case to a person, `weave autonomy status` says `DOES NOT VERIFY`, `history` warns, and the commands that change a level refuse. `weave autonomy verify <store>` says what it found; `weave autonomy verify <store> --decision D --accept --reason "..."` is how an operator who has looked says the record as it stands is to be trusted. What this is: evidence that something that did not hold the key changed the file. What it is not: protection against someone who can read both the key and the ledger, or against losing the last few records. A decision still on the original engine (the three forms above) keeps its level store as before and is not covered.
 
 **Large artifacts.** A proposal or an edit longer than 16,000 characters is kept once, apart from the record of the case, under the hash of its content; the case says which, how big it is and how it begins. Two cases with the same text share one copy. Retention removes the text from that one place, and a measure that needed it becomes unknown (never small). Tested with 100 KB, 1 MB and 5 MB artifacts; `distance` is bounded in work, and two huge unlike documents give unknown rather than a guess.
+### Notebooks: Agents That Learn From Feedback
+
+A **notebook** is notes an agent keeps across runs, reads at the start of every call, and rewrites itself from what the
+people who supervise it decided and said. It learns from the decisions it proposes, so it needs at least one:
+
+```loom
+agent Scout {
+    model: "ollama/llama3.1:8b"
+    prompt: "scout"
+    output_schema: { choice: enum["apply", "skip"], reasoning: string, confidence: number }
+    notebook { file: "notebook/scout.md"  shows: "title, company" }
+}
+
+decision Apply {
+    proposed by:            Scout
+    choices:                apply, skip
+    remember:               title, company, details
+    ask:                    you
+    when the agent changes: test it on past cases
+    trust {
+        start at watch
+        never go above act
+        to suggest: after 20 cases over 5 days, agreeing at least 80%
+        to act:     after 30 cases over 10 days, agreeing at least 85%
+    }
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `file` | Where the notes are kept, relative to the host's notebook folder (`LoomHost.Builder.notebooks`, else the script's folder). Every version is kept beside it, in `<file>.history/` |
+| `max_tokens` | The most the notes may hold (default 3000, about four characters a token). A longer rewrite is refused and the notes stay as they were |
+| `reflect_with` | The model that rewrites the notes; the agent's own model when left out |
+| `shows` | The remembered case fields the agent is shown when it rewrites its notes, comma-separated; none when left out |
+
+1. **The person says why.** When a person decides differently from the agent (another choice, an edited or stopped
+   draft), they are asked one optional question after their answer is saved, so a case decided blind stays blind: why?
+   The line goes into the ledger beside the answer and counts in no statistic.
+2. **The agent rewrites its notes.** `LoomHost.reflect("Scout")`, between runs, shows the agent its notes and its
+   *meter*: its rung and epoch on each ladder, how often the person agreed, where they differed and what they said,
+   how they changed its drafts, and what was reversed. The meter is read from the ledger alone and shows only the
+   fields `shows:` names, each cut to one line, so a mail or a page the run read never reaches it. The runtime tells the
+   agent how it works and never what to write: the agent answers with its notebook as it wants it to read.
+3. **New notes are tested, not approved.** The notes are part of the agent's identity, so rewritten notes are a new
+   agent and a new epoch. With `when the agent changes: test it on past cases` and a host built with
+   `replayPastCases(true)` (`weave run` always replays), the recorded cases are replayed under the new notes before the
+   first case is decided with them, and the agent keeps only the rung that replay earns, never more than it had.
+
+A replay forks each past run at its decision, reads what that run saw from its journal, and stops as soon as the agent
+has proposed, so no step after the decision runs again: nothing is sent, paid or written twice. Rolling the notes back
+(`Notebook.rollback`) is a new version, tested like any other, and changes the notes, not what the agent did under the
+later ones. A replay covers only what has happened before: a note that misleads the agent about something new is caught
+by the blind samples and slip rules, after the fact. A decision inside a `for each` of a longer run can't be forked, so
+give each case a run of its own when its decision should be replayable.
+
 ### Memory, Voice and Languages
 
 **Agent memory** lets an agent remember conversations and facts across runs. It's separate from Loom's

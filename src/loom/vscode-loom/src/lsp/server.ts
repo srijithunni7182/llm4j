@@ -243,6 +243,8 @@ const LOOM_KEYWORDS: Record<string, string> = {
         '**persona** `Name { role: "…" expertise: "…" tone: "…" constraints: ["…"] }`\n\nA persona for agents (`persona: Name`); an agent\'s `system:` prompt follows it.',
     memory:
         '**memory** `{ conversation: "chats"  session: "{user}"  facts: "facts.json"  embedding: "…" }`\n\nOn an agent: its conversation per session and long-term facts, kept across runs.',
+    notebook:
+        '**notebook** `{ file: "notebook/scout.md"  shows: "title, company"  max_tokens: 3000  reflect_with: "…" }`\n\nOn an agent that proposes a decision: notes it keeps across runs and reads on every call. A person who overrules it is asked why; after a run it rewrites the notes itself from the ledger (`LoomHost.reflect`). Rewritten notes are a new agent, so pair it with `when the agent changes: test it on past cases`.',
     voice:
         '**voice** `{ listen: "sarvam/…"  speak: "sarvam/…"  language: "hi-IN" }`\n\nOn an agent: audio-file tasks are transcribed; answers are spoken to `{result_audio}`.',
     context:

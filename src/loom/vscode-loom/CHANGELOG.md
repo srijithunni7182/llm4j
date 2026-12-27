@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0
+
+- **`notebook { … }`** on an agent (Loom 6.3.0) is highlighted and has hover help: notes the agent keeps across runs and rewrites itself from what the people who overrule it say.
+
 ## 1.13.0
 
 - **`batch for each`** (Loom 6.3.0) is highlighted, has hover help, and has a `batch-for-each` snippet: one `extract` or `intentclassify` per item, sent as one provider batch at about half the price.

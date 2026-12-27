@@ -88,7 +88,8 @@ class LadderGuideTest {
         String text = section();
         assertThat(text)
                 .contains("**What it does not do.**")
-                .contains("It does not learn")
+                .contains("It does not train anything")
+                .contains("rewrites its own notes from the ledger")
                 .contains("It does not certify compliance")
                 .contains("**What it guarantees.**")
                 .contains("missing data never lets an agent climb");

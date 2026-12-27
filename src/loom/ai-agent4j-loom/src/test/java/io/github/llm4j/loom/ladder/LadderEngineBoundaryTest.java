@@ -311,6 +311,37 @@ class LadderEngineBoundaryTest {
     }
 
     @Test
+    void theRecordOfANewEpochSaysWhatTheReplayFoundAndNothingMoreWhenItFoundNothingToSay() {
+        for (String why :
+                new String[] {"replay r1 over 12 past cases: every rule up to act is met", null}) {
+            LadderHarness g =
+                    new LadderHarness(
+                            LadderEngineTest.script(
+                                    "climbing is automatic", "act", "test it on past cases"));
+            g.engine.standing("all", "id-a", "m-1");
+            g.answeredMany(5, "all", "approve", "approve");
+            g.engine.afterResponse("all"); // suggest
+            g.engine.inheritWith(
+                    new LadderEngine.Inheritance() {
+                        @Override
+                        public int rungFor(String scope, LevelLog.Standing old, String identity) {
+                            throw new AssertionError("earned() is asked, not rungFor()");
+                        }
+
+                        @Override
+                        public LadderEngine.Earned earned(
+                                String scope, LevelLog.Standing old, String identity) {
+                            return new LadderEngine.Earned(-1, why);
+                        }
+                    });
+            LevelLog.Standing next = g.engine.standing("all", "id-b", "m-1");
+            assertThat(next.rungName()).as("a negative rung is the first").isEqualTo("watch");
+            if (why == null) assertThat(next.reason()).endsWith(": test it on past cases");
+            else assertThat(next.reason()).endsWith(": test it on past cases: " + why);
+        }
+    }
+
+    @Test
     void theFirstTimeAProviderNamesTheModelItIsRememberedWithoutAnEpoch() {
         LadderHarness h = new LadderHarness(AUTO);
         LevelLog.Standing first = h.engine.standing("all", "id-a", null);

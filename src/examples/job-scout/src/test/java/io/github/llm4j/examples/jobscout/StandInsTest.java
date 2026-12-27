@@ -55,4 +55,32 @@ class StandInsTest {
         assertThat(Questions.proposal(question)).isEqualTo("Hello,\n\nI am applying.");
         assertThat(Questions.proposal("you, please write the email for Send\ncompany = Ledgerly\n")).isNull();
     }
+
+    @Test
+    void askedWhyThePersonGivesTheirReasonInOneLine() {
+        String apply = "you, one more question about Apply\ntitle = Staff Engineer\ncompany = Pixelpeak\nlocation = Bengaluru\nlevel = staff\nfit = 100\n"
+                + "details = We make games. " + SampleWorld.ON_CALL + "\n\nThe agent would have chosen apply; you chose skip. Why? One line helps.\n";
+        assertThat(Questions.isWhy(apply)).isTrue();
+        assertThat(SimulatedYou.why(apply)).isEqualTo("I don't take jobs with a 24x7 on-call rotation any more.");
+        String email = "you, one more question about Send\ncompany = Ledgerly\n\nYou changed the agent's email. Why?\n";
+        assertThat(SimulatedYou.why(email)).contains("I never open with");
+        assertThat(SimulatedYou.why(email.replace("You changed", "You stopped"))).isEqualTo("Not this one.");
+        assertThat(Questions.isWhy("you, please review the email for Send\n")).isFalse();
+    }
+
+    @Test
+    void theStandInWritesANoteForEachNewReasonAndOnlyFromWhatThePersonSaid() {
+        String record = "<notebook>\n(empty)\n</notebook>\n\n<record>\nDecision Apply\n"
+                + "  - title Staff Engineer: you proposed apply; the person chose skip. They said: \"I won't work for betting or crypto companies.\"\n"
+                + "  - title Lead: you proposed apply; the person chose skip. They said: \"I won't work for betting or crypto companies.\"\n"
+                + "</record>";
+        String notes = StandInModels.notebook("You keep this notebook for the agent Scout.", record);
+        assertThat(notes).startsWith("# What I have learned\n").containsOnlyOnce("betting");
+        assertThat(StandInModels.Rules.of(notes).betting()).isTrue();
+        assertThat(StandInModels.notebook("You keep this notebook for the agent Writer.", record))
+                .as("the Writer takes nothing from a reason about which jobs to choose")
+                .isEqualTo("# What I have learned\n");
+        String again = record.replace("(empty)", notes.strip());
+        assertThat(StandInModels.notebook("You keep this notebook for the agent Scout.", again)).isEqualTo(notes);
+    }
 }

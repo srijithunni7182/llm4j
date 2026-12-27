@@ -4,6 +4,8 @@ import io.github.llm4j.loom.execution.DefaultLLMClientFactory;
 import io.github.llm4j.loom.execution.LLMClientFactory;
 import io.github.llm4j.loom.ladder.LCase;
 import io.github.llm4j.loom.ladder.LevelLog;
+import io.github.llm4j.loom.notebook.Notebook;
+import io.github.llm4j.loom.notebook.Reflection;
 import io.github.llm4j.loom.runtime.HumanInterface;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -50,12 +52,10 @@ public final class JobScout {
         List<String> rest = new ArrayList<>();
         Path data = Path.of("var/job-scout");
         boolean live = false;
-        String prompts = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--data" -> data = Path.of(args[++i]);
                 case "--live" -> live = true;
-                case "--prompts" -> prompts = args[++i];
                 default -> rest.add(args[i]);
             }
         }
@@ -65,9 +65,10 @@ public final class JobScout {
         String command = rest.isEmpty() ? "story" : rest.get(0);
         switch (command) {
             case "story" -> app.story();
-            case "days" -> app.days(rest.size() > 1 ? Integer.parseInt(rest.get(1)) : 7, prompts == null ? "v2" : prompts);
-            case "today" -> app.today(prompts == null ? "v2" : prompts);
+            case "days" -> app.days(rest.size() > 1 ? Integer.parseInt(rest.get(1)) : 7);
+            case "today" -> app.today();
             case "status" -> app.status();
+            case "notebook" -> app.notebook(rest.subList(1, rest.size()));
             case "outbox" -> app.outbox();
             case "regret" -> app.regret(String.join(" ", rest.subList(1, rest.size())));
             case "reset" -> app.reset();
@@ -79,49 +80,58 @@ public final class JobScout {
 
     void story() {
         reset();
-        heading("Week 1-2: the agents are watched, and you decide everything (prompts v1)");
+        heading("Week 1: the agents are watched, and learn from what you tell them");
         out.println("Scout proposes apply or skip for every opening, but you never see its proposal: you decide blind, so");
         out.println("the ledger can tell whether it would have got it right. Writer drafts every email; you read each one.");
-        simulate(8, "v1", true);
+        out.println("When you decide differently, you are asked why, in one line. After each day both agents rewrite their");
+        out.println("own notebooks from their record. Nobody approves the notes: they are tested instead (see below).");
+        simulate(8, true);
         status();
         disagreements();
+        notebooks();
 
-        heading("You write the unwritten rules down (prompts v2)");
-        out.println("The ledger shows every disagreement had the same causes: on-call rotations, betting and crypto");
-        out.println("companies, five days in the office, and an email style you always fix. Version 2 of the prompts says so.");
-        out.println("To Loom that is a different agent: its record starts again (a new epoch), and Apply first replays the");
-        out.println("old cases under the new prompt to see what it would have earned.");
-        simulate(30, "v2", true, sc -> sc.sentAlone().isPresent());
+        heading("New notes are tested before they are trusted");
+        out.println("Every rewritten notebook is a new agent to Loom: a new record (an epoch). Before the first case under");
+        out.println("new notes, Loom replays the cases you already decided under them, reading each run from its journal and");
+        out.println("stopping as soon as the agent has proposed: nothing is sent again. The agent keeps only the rung that");
+        out.println("replay earns. A sent email can't be taken back, so no email goes out on notes that haven't passed.");
+        simulate(30, true, sc -> sc.sentAlone().isPresent());
         status();
 
         heading("A mistake costs the trust it earned");
         String company = lastSentByAgent();
         out.println("Scout chose a job at " + company + " and Writer sent the application, with nobody looking. Then you remember you interviewed");
         out.println("there six weeks ago and were told to wait six months: one more rule nobody wrote down. You mark it");
-        out.println("a mistake (./run.sh regret " + company + "), and the rules in the script do the rest:");
+        out.println("a mistake (./run.sh regret " + company + "), and the rules in the script do the rest. Rolling a notebook back");
+        out.println("would change the notes, not the email: it has gone.");
         regret(company);
-        simulate(2, "v2", true);
+        out.println("You also wrote down why, so after the next run the Scout has something to learn from. Its new note is");
+        out.println("a new agent at suggest, and it is tested on your past cases before it decides anything: it keeps the");
+        out.println("rung the replay earns, never more than it had. Going back to act waits for you, as it always does.");
+        simulate(3, false);
         status();
         out.println();
-        out.println("Everything is in " + data + ": the outbox (outbox.json, nothing was mailed), the resumes, the run journals and");
-        out.println("the ledger. Try: ./run.sh status | ./run.sh outbox | ./run.sh today | weave autonomy status " + data);
+        out.println("Everything is in " + data + ": the outbox (outbox.json, nothing was mailed), the notebooks and every version");
+        out.println("of them, the resumes, the run journals and the ledger. Try: ./run.sh notebook | ./run.sh status |");
+        out.println("./run.sh outbox | ./run.sh today | weave autonomy status " + data);
     }
 
     // ---- commands -----------------------------------------------------------------------------------------------------
 
-    void days(int n, String prompts) {
-        simulate(n, prompts, true);
+    void days(int n) {
+        simulate(n, true);
         status();
     }
 
-    void today(String prompts) {
+    void today() {
         SimClock clock = new SimClock(start());
         LocalDate day = nextDay();
-        out.println("Today is " + DAY.format(day) + " in the example. Prompts " + prompts + ".");
+        out.println("Today is " + DAY.format(day) + " in the example.");
         try (Scout scout = new Scout(script, data, profile(), new SampleWorld(), models(), clock,
-                new TerminalYou(in, out, clock), outboxOf(clock), prompts)) {
+                new TerminalYou(in, out, clock), outboxOf(clock))) {
             report(day, scout.runDay(day));
             saveNextDay(day.plusDays(1));
+            reflections(scout.reflect());
             for (Scout.Promotion p : scout.openPromotions()) {
                 out.print("\n" + p.decision() + " has earned " + p.to() + " for " + p.scope() + " (" + p.why() + "). Approve? (yes/no): ");
                 String answer = line();
@@ -133,7 +143,7 @@ public final class JobScout {
     }
 
     void status() {
-        try (Scout scout = scout("v2", new SimulatedYou(new SimClock(start())))) {
+        try (Scout scout = scout(new SimulatedYou(new SimClock(start())))) {
             out.println();
             out.println("Where trust stands:");
             for (Map.Entry<String, Map<String, String>> d : scout.standings().entrySet()) {
@@ -163,9 +173,36 @@ public final class JobScout {
             out.println("Say which company: ./run.sh regret Ledgerly");
             return;
         }
-        try (Scout scout = scout("v2", new SimulatedYou(new SimClock(start())))) {
-            for (String line : scout.regret(company, "you wished it had not gone out")) out.println("  " + line);
+        try (Scout scout = scout(new SimulatedYou(new SimClock(start())))) {
+            for (String line : scout.regret(company, "I interviewed there six weeks ago and was told to wait six months."))
+                out.println("  " + line);
         }
+    }
+
+    /** {@code notebook}: both notebooks and their versions; {@code notebook rollback Scout 2}: brings a version back. */
+    void notebook(List<String> args) {
+        if (args.size() == 3 && args.get(0).equals("rollback")) {
+            try (Scout scout = scout(new SimulatedYou(new SimClock(start())))) {
+                Notebook book = scout.notebook(args.get(1));
+                int version = Integer.parseInt(args.get(2));
+                String before = book.text();
+                book.rollback(version, "you", new SimClock(start()).instant()).ifPresentOrElse(
+                        v -> {
+                            out.println(args.get(1) + "'s notebook is back to version " + version + " (now version " + v.number() + "):");
+                            Notebook.diff(before, book.text()).forEach(l -> out.println("  " + l));
+                            out.println("The notes changed, nothing else did: whatever went out under the later notes has gone.");
+                            out.println("The next run tests these notes on your past cases before they decide anything.");
+                        },
+                        () -> out.println(args.get(1) + "'s notebook already reads as version " + version + "."));
+            }
+            return;
+        }
+        if (!args.isEmpty()) {
+            out.println("./run.sh notebook                     both notebooks and their versions");
+            out.println("./run.sh notebook rollback Scout 2    bring version 2 of Scout's notebook back");
+            return;
+        }
+        notebooks();
     }
 
     void reset() {
@@ -184,9 +221,11 @@ public final class JobScout {
                 Job Scout: a daily job-application workflow on llm4j where choosing jobs and sending applications are earned.
 
                 ./run.sh                  the whole story in under a minute: weeks of days with a stand-in for you
-                ./run.sh days 7           seven more days, the stand-in answering (add --prompts v1 for the old prompts)
+                ./run.sh days 7           seven more days, the stand-in answering
                 ./run.sh today            one day where you answer every question yourself, at the terminal
                 ./run.sh status           where each ladder stands
+                ./run.sh notebook         what each agent has written in its notebook, and every version
+                ./run.sh notebook rollback Scout 2   bring back an earlier version of a notebook
                 ./run.sh outbox           every application that went out (to a file: nothing is ever mailed)
                 ./run.sh regret Ledgerly  mark the last application to a company as a mistake
                 ./run.sh reset            start again
@@ -198,18 +237,18 @@ public final class JobScout {
 
     // ---- helpers ------------------------------------------------------------------------------------------------------
 
-    private void simulate(int n, String prompts, boolean approve) {
-        simulate(n, prompts, approve, null);
+    private void simulate(int n, boolean approve) {
+        simulate(n, approve, null);
     }
 
     /**
      * Runs days with the stand-in answering, until {@code n} days have passed or {@code until} says stop. Prints each
-     * day and every change of a ladder, with the reason the ledger gives.
+     * day, every change of a ladder with the reason the ledger gives, and what each agent changed in its notebook.
      */
-    private void simulate(int n, String prompts, boolean approve, java.util.function.Predicate<Scout> until) {
+    private void simulate(int n, boolean approve, java.util.function.Predicate<Scout> until) {
         SimClock clock = new SimClock(start());
         SimulatedYou you = new SimulatedYou(clock);
-        try (Scout scout = new Scout(script, data, profile(), new SampleWorld(), models(), clock, you, outboxOf(clock), prompts)) {
+        try (Scout scout = new Scout(script, data, profile(), new SampleWorld(), models(), clock, you, outboxOf(clock))) {
             for (int i = 0; i < n; i++) {
                 LocalDate day = nextDay();
                 Map<String, Map<String, LevelLog.Standing>> before = scout.standingDetails();
@@ -217,6 +256,7 @@ public final class JobScout {
                 you.drain();
                 saveNextDay(day.plusDays(1));
                 changes(before, scout.standingDetails());
+                reflections(scout.reflect());
                 if (approve) {
                     for (Scout.Promotion p : scout.openPromotions()) {
                         Map<String, Map<String, LevelLog.Standing>> was = scout.standingDetails();
@@ -244,6 +284,29 @@ public final class JobScout {
         }
     }
 
+    private void reflections(Map<String, Reflection.Result> results) {
+        for (Map.Entry<String, Reflection.Result> r : results.entrySet()) {
+            Reflection.Result result = r.getValue();
+            if (result.refused() != null) out.println("    ✎ " + r.getKey() + "'s rewrite was not kept: " + result.refused());
+            if (!result.changed()) continue;
+            out.println("    ✎ " + r.getKey() + " rewrote its notebook (version " + result.version().orElseThrow().number()
+                    + "); from the next run it is a new agent, tested first on your past cases:");
+            for (String line : result.diff()) if (!line.equals("+ ") && !line.equals("- ")) out.println("        " + line);
+        }
+    }
+
+    private void notebooks() {
+        try (Scout scout = scout(new SimulatedYou(new SimClock(start())))) {
+            for (String agent : Scout.LEARNERS) {
+                Notebook book = scout.notebook(agent);
+                out.println();
+                out.println(agent + "'s notebook (" + book.history().size() + " versions, in " + book.file() + "):");
+                String text = book.text();
+                out.println(text.isBlank() ? "  (empty)" : text.strip().indent(2).stripTrailing());
+            }
+        }
+    }
+
     private void report(LocalDate day, List<Scout.Line> lines) {
         out.println();
         out.println(DAY.format(day) + ": " + lines.size() + " openings");
@@ -259,7 +322,7 @@ public final class JobScout {
     }
 
     private void disagreements() {
-        try (Scout scout = scout("v1", new SimulatedYou(new SimClock(start())))) {
+        try (Scout scout = scout(new SimulatedYou(new SimClock(start())))) {
             out.println();
             out.println("Where Scout and you disagreed (from the ledger):");
             for (LCase c : scout.cases("Apply")) {
@@ -285,7 +348,7 @@ public final class JobScout {
 
     /** The company of the last application that went out with nobody looking. */
     private String lastSentByAgent() {
-        try (Scout scout = scout("v2", new SimulatedYou(new SimClock(start())))) {
+        try (Scout scout = scout(new SimulatedYou(new SimClock(start())))) {
             return scout.sentAlone().map(c -> c.fields().get("company")).orElse("Ledgerly");
         }
     }
@@ -307,9 +370,9 @@ public final class JobScout {
         out.println("═".repeat(Math.min(110, text.length() + 4)));
     }
 
-    private Scout scout(String prompts, HumanInterface you) {
+    private Scout scout(HumanInterface you) {
         SimClock clock = new SimClock(start());
-        return new Scout(script, data, profile(), new SampleWorld(), models(), clock, you, outboxOf(clock), prompts);
+        return new Scout(script, data, profile(), new SampleWorld(), models(), clock, you, outboxOf(clock));
     }
 
     private Outbox outboxOf() {

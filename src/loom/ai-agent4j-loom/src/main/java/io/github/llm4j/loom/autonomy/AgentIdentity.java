@@ -53,6 +53,21 @@ public final class AgentIdentity {
             DecisionDef decision,
             Path baseDir,
             io.github.llm4j.loom.prompt.PromptCatalog prompts) {
+        return of(script, decision, baseDir, prompts, "");
+    }
+
+    /**
+     * As {@link #of(LoomScript, DecisionDef, Path, io.github.llm4j.loom.prompt.PromptCatalog)},
+     * with the notes the agent keeps in its notebook: rewritten notes are a different agent, as an
+     * edited prompt is, so trust earned under one notebook is never credited to another. An empty
+     * notebook adds nothing, since the agent runs as if it had none.
+     */
+    public static String of(
+            LoomScript script,
+            DecisionDef decision,
+            Path baseDir,
+            io.github.llm4j.loom.prompt.PromptCatalog prompts,
+            String notebook) {
         AgentDef agent =
                 script.getAgents().stream()
                         .filter(a -> a.getName().equals(decision.getAgent()))
@@ -138,6 +153,7 @@ public final class AgentIdentity {
                                             .append(';'));
             line(b, "tool", name + "|" + tool.getKind() + "|" + options);
         }
+        if (notebook != null && !notebook.isBlank()) line(b, "notebook", sha(notebook.strip()));
         line(b, "decision.choices", decision.getChoices());
         line(b, "decision.group", decision.getGroupBy());
         line(b, "decision.remember", decision.getRemember());
