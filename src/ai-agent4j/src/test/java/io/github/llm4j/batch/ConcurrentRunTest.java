@@ -75,12 +75,14 @@ class ConcurrentRunTest {
     @Test
     void pastItsDeadlineTheRunCancelsWhatHasNotStartedAndWaitsForTheCallInFlight()
             throws InterruptedException {
+        java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
         ConcurrentRun run =
                 ConcurrentRun.cancellable(
                         List.of(one("a"), one("b"), one("c")),
                         1,
                         (group, cancelled) -> {
                             if (group.get(0).id().equals("a")) {
+                                inside.countDown();
                                 // Holds the first call until the deadline has passed and the run
                                 // is cancelled; it then finishes within the grace.
                                 while (!cancelled.getAsBoolean()) Thread.onSpinWait();
@@ -88,6 +90,8 @@ class ConcurrentRunTest {
                             return answer(group);
                         });
 
+        // "a" must be in flight before the deadline passes, or the cancel rightly reaches it first
+        assertThat(inside.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         run.awaitDone(Duration.ofMillis(1), Duration.ofMinutes(1));
 
         assertThat(run.result("a")).isInstanceOf(BatchResult.Embedded.class);
@@ -99,12 +103,14 @@ class ConcurrentRunTest {
     @Test
     void aCallThatOutlastsTheGraceDoesNotHoldTheWaiterAndHasNoResult() throws InterruptedException {
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
         ConcurrentRun run =
                 ConcurrentRun.cancellable(
                         List.of(one("a"), one("b")),
                         1,
                         (group, cancelled) -> {
                             if (group.get(0).id().equals("a")) {
+                                inside.countDown();
                                 try {
                                     release.await();
                                 } catch (InterruptedException e) {
@@ -114,6 +120,9 @@ class ConcurrentRunTest {
                             return answer(group);
                         });
 
+        // the call must be in flight before the wait times out: a cancel that comes before the pool's
+        // thread has even started "a" rightly answers it Cancelled, which is not what this test is about
+        assertThat(inside.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         long started = System.nanoTime();
         run.awaitDone(Duration.ofMillis(1), Duration.ofMillis(50));
         long waitedMillis = (System.nanoTime() - started) / 1_000_000;
