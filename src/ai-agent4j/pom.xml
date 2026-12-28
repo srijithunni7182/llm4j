@@ -157,7 +157,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.11.0</version>
                 <executions>
                     <execution>
                         <id>weight-rule</id>
@@ -268,7 +268,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -315,7 +315,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -371,7 +371,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -434,7 +434,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -481,7 +481,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -531,7 +531,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -576,7 +576,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
@@ -622,7 +622,7 @@
                     <plugin>
                         <groupId>org.pitest</groupId>
                         <artifactId>pitest-maven</artifactId>
-                        <version>1.31.0</version>
+                        <version>1.31.1</version>
                         <dependencies>
                             <dependency>
                                 <groupId>org.pitest</groupId>
