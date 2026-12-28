@@ -714,11 +714,11 @@
   "dependencies": {
     "vscode-languageclient": "9.0.1",
     "vscode-languageserver": "9.0.1",
-    "vscode-languageserver-textdocument": "1.0.11"
+    "vscode-languageserver-textdocument": "1.0.16"
   },
   "devDependencies": {
     "@types/vscode": "1.101.0",
-    "@types/node": "20.11.0",
+    "@types/node": "20.19.43",
     "typescript": "5.3.3",
     "@vscode/test-electron": "2.5.2"
   },
